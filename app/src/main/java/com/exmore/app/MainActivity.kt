@@ -107,6 +107,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ToDoShiftReminder.createChannel(applicationContext)
+        com.exmore.app.system.ExMoreNotificationBrand.ensureChannels(applicationContext)
         if (savedInstanceState?.getBoolean("neo_entry_consumed") != true) {
             incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
         }

@@ -55,7 +55,7 @@ class DebtReminderReceiver:BroadcastReceiver(){
                 if(allowed)for(event in due){
                     val launch=context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply{data=Uri.parse("cashbook://debt/${event.accountId}");putExtra(AndroidDebtReminderHost.OPEN_DEBT,event.accountId);addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)}?:continue
                     val open=PendingIntent.getActivity(context,event.accountId.hashCode(),launch,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                    notifications.notify(event.accountId,411,Notification.Builder(context,"cashbook.debt").setSmallIcon(com.exmore.cashbook.R.drawable.cb_calendar).setContentTitle(event.title).setContentText(reminderMessage(event)).addExtras(android.os.Bundle().apply{putString("cashbook.event.key",event.key)}).setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(true).build())
+                    notifications.notify(event.accountId,411,Notification.Builder(context,"cashbook.debt").setSmallIcon(com.exmore.cashbook.R.drawable.exmore_notification_small).setColor(0xFFD7A744.toInt()).setContentTitle(event.title).setContentText(reminderMessage(event)).addExtras(android.os.Bundle().apply{putString("cashbook.event.key",event.key)}).setOnlyAlertOnce(true).setContentIntent(open).setAutoCancel(true).build())
                     prefs.edit().putBoolean(event.key,true).commit()
                 }
                 if(allowed)AndroidDebtReminderHost(context).sync(s)

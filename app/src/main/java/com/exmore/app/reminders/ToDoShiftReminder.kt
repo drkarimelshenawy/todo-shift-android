@@ -287,7 +287,7 @@ object ToDoShiftReminder {
                 .setPublicVersion(publicNotification)
                 .setSmallIcon(R.drawable.exmore_notification_small)
                 .setColor(0xFFD7A744.toInt())
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher))
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.exmore_header_icon))
                 .setContentTitle(safeTitle.ifBlank { "تذكير ExMore" })
                 .setContentText(safeDetails.ifBlank { date })
                 .setStyle(

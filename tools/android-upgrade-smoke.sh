@@ -26,3 +26,7 @@ adb pull /sdcard/exmore-upgrade.png emulator-evidence/exmore-upgrade.png
 adb logcat -d -b crash > emulator-evidence/crash-log.txt
 if grep -q 'Process: com.exmore.app' emulator-evidence/crash-log.txt; then exit 1; fi
 echo 'PASS: original-key v81 -> v83 Android package upgrade, UID retained, launch alive. Google, downloader installer UI and content fixtures NOT verified.' > emulator-evidence/RESULT.txt
+adb install -r candidate/ExMore-visual-androidTest.apk
+adb shell am instrument -w -r -e class com.exmore.app.appcore.ExMoreVisualDeviceTest com.exmore.app.test/androidx.test.runner.AndroidJUnitRunner | tee emulator-evidence/visual-instrumentation.txt
+grep -q 'OK (1 test)' emulator-evidence/visual-instrumentation.txt
+adb pull /sdcard/Download/exmore-visual-qa/. emulator-evidence/

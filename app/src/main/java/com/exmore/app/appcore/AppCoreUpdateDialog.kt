@@ -36,6 +36,15 @@ object AppCoreUpdateDialog {
     fun show(activity: Activity, release: AppCorePolicyV2.Release) {
         if(showing?.get()?.isShowing == true) return
         val dialog = ComponentDialog(activity); showing = java.lang.ref.WeakReference(dialog)
+        val lifecycle=(activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+        val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_DESTROY) dialog.dismiss()
+        }
+        lifecycle?.addObserver(observer)
+        dialog.setOnDismissListener {
+            lifecycle?.removeObserver(observer)
+            if(showing?.get()===dialog) showing=null
+        }
         dialog.setContentView(ComposeView(activity).apply { setContent {
             val appearance = remember { NeoAppearanceStore(activity).load() }
             val ar = arabic(activity)

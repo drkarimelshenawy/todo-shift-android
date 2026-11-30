@@ -1,0 +1,55 @@
+package com.exmore.app.appcore
+
+import android.content.Intent
+import android.os.ParcelFileDescriptor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.exmore.app.MainActivity
+import com.exmore.app.BuildConfig
+import com.exmore.app.v11.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real installed app UI. The update dialog is an explicitly labelled visual fixture, not a published policy. */
+@RunWith(AndroidJUnit4::class)
+class ExMoreVisualDeviceTest {
+    @Test fun calendarAndUpdateWindowInEnglishArabicDarkAndAmoled() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val device=UiDevice.getInstance(instrumentation)
+        val store=NeoAppearanceStore(context);val original=store.load()
+        fun shell(command: String)=ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).bufferedReader().use {it.readText()}
+        fun capture(name: String) {
+            shell("mkdir -p /sdcard/Download/exmore-visual-qa")
+            val path="/sdcard/Download/exmore-visual-qa/$name.png"
+            shell("screencap -p $path")
+            assertTrue((shell("stat -c %s $path").trim().toLongOrNull()?:0)>0)
+        }
+        try {
+            for((name,appearance) in listOf(
+                "en-light" to original.copy(language=NeoLanguage.ENGLISH,uiDirection=NeoDirection.LTR,brightness=NeoBrightness.LIGHT),
+                "ar-dark" to original.copy(language=NeoLanguage.ARABIC,uiDirection=NeoDirection.RTL,brightness=NeoBrightness.DARK),
+                "ar-amoled" to original.copy(language=NeoLanguage.ARABIC,uiDirection=NeoDirection.RTL,brightness=NeoBrightness.AMOLED))) {
+                store.save(appearance)
+                val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+                try {
+                    val ar=appearance.language==NeoLanguage.ARABIC
+                    assertTrue(device.wait(Until.hasObject(By.text(if(ar) "التقويم" else "Calendar")),20000))
+                    capture("$name-calendar")
+                    val title=if(ar) "معاينة اختبار التحديث" else "Update UI test preview"
+                    val release=AppCorePolicyV2.Release(BuildConfig.VERSION_CODE+1,"visual-test-only",
+                        "https://github.com/drkarimelshenawy/todo-shift-android/releases/download/visual-test/fixture.apk",1024L*1024,
+                        "a".repeat(64),"b".repeat(64),title,"","",false)
+                    instrumentation.runOnMainSync {AppCoreUpdateDialog.show(activity,release)}
+                    assertTrue(device.wait(Until.hasObject(By.text(title)),5000))
+                    capture("$name-update-preview")
+                    device.pressBack()
+                } finally {instrumentation.runOnMainSync {activity.finish()};instrumentation.waitForIdleSync()}
+            }
+        } finally {store.save(original)}
+    }
+}

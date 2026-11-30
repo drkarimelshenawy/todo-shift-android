@@ -273,7 +273,7 @@ object ToDoShiftReminder {
 
         val publicNotification =
             NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.exmore_notification_small)
                 .setContentTitle("ExMore")
                 .setContentText("افتح التطبيق للتفاصيل / Open the app for details")
                 .setContentIntent(contentIntent)
@@ -284,7 +284,8 @@ object ToDoShiftReminder {
             NotificationCompat.Builder(context, channelId)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicNotification)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.exmore_notification_small)
+                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources,R.drawable.exmore_header_icon))
                 .setContentTitle(safeTitle.ifBlank { "تذكير ExMore" })
                 .setContentText(safeDetails.ifBlank { date })
                 .setStyle(

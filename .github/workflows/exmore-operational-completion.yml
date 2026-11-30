@@ -46,7 +46,7 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
-            :app:testDebugUnitTest --tests 'com.exmore.app.appcore.*' --tests 'com.exmore.app.backup.*' --tests 'com.exmore.app.cloud.*' \
+            :app:testDebugUnitTest --tests 'com.exmore.app.appcore.*' --tests 'com.exmore.app.backup.*' --tests 'com.exmore.app.cloud.*' --tests 'com.exmore.app.v11.ui.CalendarUiRegressionTest' --tests 'com.exmore.app.v11.ui.NeoDarkCalendarContrastTest' \
             :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
       - name: Build original-key APK only after certificate acceptance
         if: steps.signing.outcome == 'success'
@@ -54,7 +54,7 @@ jobs:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
           EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
           EXMORE_SIGNING_ALIAS: todoshift
-        run: gradle --no-daemon --max-workers=2 :app:assembleRelease
+        run: gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true :app:assembleRelease :app:assembleReleaseAndroidTest
       - name: Independently verify candidate
         if: steps.signing.outcome == 'success'
         run: |
@@ -64,7 +64,11 @@ jobs:
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
           grep -q "package: name='com.exmore.app' versionCode='83'" delivery/APK-BADGING.txt
+          grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
           cp "$APK" delivery/ExMore-4.4.4-vc83-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/androidTest/release/app-release-androidTest.apk > delivery/ANDROID-TEST-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/ANDROID-TEST-SIGNATURE.txt
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk delivery/ExMore-visual-androidTest.apk
           sha256sum delivery/*.apk > delivery/SHA256SUMS
           git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
           cp "$RUNNER_TEMP/original-certificate.txt" delivery/ORIGINAL-CERTIFICATE.txt

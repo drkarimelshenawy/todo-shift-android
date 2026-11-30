@@ -91,6 +91,7 @@ import com.exmore.app.data.ShiftPainterEngine
 class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
+        com.exmore.app.appcore.AppCoreUpdateDialog.confirmInstalled(this)
         com.exmore.app.appcore.AppCorePilot.heartbeat(applicationContext)
         com.exmore.app.appcore.AppCoreRegistry.heartbeat(applicationContext, com.exmore.app.BuildConfig.VERSION_CODE)
         com.exmore.app.appcore.AppCoreNotifications.refresh(applicationContext)
@@ -98,7 +99,6 @@ class MainActivity : FragmentActivity() {
         com.exmore.app.appcore.AppCoreConfig.refresh(applicationContext) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                    com.exmore.app.appcore.AppCoreUpdateDialog.confirmInstalled(this)
                     com.exmore.app.appcore.AppCoreUpdatePrompt.check(this)
                     com.exmore.app.appcore.AppCoreBulletin.check(this)
                 }

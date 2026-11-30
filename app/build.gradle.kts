@@ -7,6 +7,7 @@ plugins {
 }
 
 android {
+    if (providers.gradleProperty("EXMORE_RELEASE_TEST").orNull == "true") testBuildType = "release"
     namespace = "com.exmore.app"
     compileSdk = 35
     buildToolsVersion = "35.0.0"

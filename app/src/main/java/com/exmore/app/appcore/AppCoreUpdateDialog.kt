@@ -24,6 +24,7 @@ import com.exmore.app.R
 import com.exmore.app.v11.NeoAppearanceStore
 import com.exmore.app.v11.NeoLanguage
 import com.exmore.app.v11.ui.neoColorScheme
+import com.exmore.app.v11.ui.neoInkOn
 import kotlinx.coroutines.launch
 
 object AppCoreUpdateDialog {
@@ -50,6 +51,9 @@ object AppCoreUpdateDialog {
             val ar = arabic(activity)
             fun label(arabic: String, english: String) = if(ar) arabic else english
             MaterialTheme(colorScheme=neoColorScheme(appearance, androidx.compose.foundation.isSystemInDarkTheme())) {
+                val buttonColors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.primary,
+                    contentColor=neoInkOn(MaterialTheme.colorScheme.primary))
+                val textButtonColors=ButtonDefaults.textButtonColors(contentColor=MaterialTheme.colorScheme.primary)
                 CompositionLocalProvider(LocalLayoutDirection provides if(ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     val session by AppCoreUpdateSession.state.collectAsState()
                     val s = if(session.release?.sha256 == release.sha256) session else AppCoreUpdateSession.State(release,total=release.bytes)
@@ -60,7 +64,8 @@ object AppCoreUpdateDialog {
                             Image(painterResource(R.drawable.exmore_header_icon),null,Modifier.size(56.dp))
                             Text("ExMore",style=MaterialTheme.typography.titleLarge)
                             Text(release.title.ifBlank { label("إصدار جديد متاح","New version available") },style=MaterialTheme.typography.titleMedium)
-                            Text("${BuildConfig.VERSION_NAME} → ${release.version}")
+                            Text(label("الإصدار الحالي: ","Current version: ")+BuildConfig.VERSION_NAME)
+                            Text(label("الإصدار الجديد: ","New version: ")+release.version)
                             Text(android.text.format.Formatter.formatFileSize(activity,release.bytes))
                             if(release.message.isNotBlank()) Text(release.message)
                             if(release.notes.isNotBlank()) Text(release.notes.take(4000))
@@ -84,16 +89,16 @@ object AppCoreUpdateDialog {
                                     Text("${s.received*100/s.total}% • ${android.text.format.Formatter.formatFileSize(activity,s.received)} / ${android.text.format.Formatter.formatFileSize(activity,s.total)}")
                                 } else LinearProgressIndicator(Modifier.fillMaxWidth())
                                 s.speed?.let { speed -> Text(android.text.format.Formatter.formatFileSize(activity,speed)+label("/ثانية","/s")) }
-                                s.remainingSeconds?.let { seconds -> Text(label("الوقت المتبقي تقريبيًا: ","Estimated remaining: ")+"${seconds}s") }
+                                s.remainingSeconds?.let { seconds -> Text(label("الوقت المتبقي تقريبيًا: ","Estimated remaining: ")+seconds+label(" ثانية"," s")) }
                             } else if(s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                             if(release.required) Text(label("يلزم التحديث للخدمات المتصلة. بياناتك ووظائفك المحلية تظل متاحة.","An update is required for connected services. Local data and functions remain available."))
                             if(installError) Text(label("تعذر فتح التثبيت. أعد المحاولة.","Unable to open installation. Try again."),color=MaterialTheme.colorScheme.error)
                             if(s.stage == AppCoreUpdateSession.Stage.INSTALL_PERMISSION) {
-                                Button(onClick={ runCatching { activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))) }.onFailure { installError=true } }) {
+                                Button(colors=buttonColors,onClick={ runCatching { activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))) }.onFailure { installError=true } }) {
                                     Text(label("فتح إذن التثبيت","Open installation permission"))
                                 }
                             }
-                            if(s.file != null && !s.busy) Button(onClick={
+                            if(s.file != null && !s.busy) Button(colors=buttonColors,onClick={
                                 scope.launch {
                                     installError=false
                                     val file=AppCoreUpdateSession.prepareInstall(activity.applicationContext) ?: return@launch
@@ -106,17 +111,18 @@ object AppCoreUpdateDialog {
                                         }.onFailure { installError=true }
                                 }
                             }) { Text(label("تثبيت التحديث","Install update")) }
-                            if(!s.busy && s.file == null) Button(onClick={ AppCoreUpdateSession.start(activity.applicationContext,release) }) {
+                            if(!s.busy && s.file == null) Button(colors=buttonColors,onClick={ AppCoreUpdateSession.start(activity.applicationContext,release) }) {
                                 Text(if(s.stage == AppCoreUpdateSession.Stage.CANCELLED || s.stage == AppCoreUpdateSession.Stage.ERROR) label("استئناف / إعادة المحاولة","Resume / Retry") else label("تحديث الآن","Update now"))
                             }
-                            if(s.busy && s.stage != AppCoreUpdateSession.Stage.CHECKING_POLICY) TextButton(onClick={ AppCoreUpdateSession.cancel() }) { Text(label("إلغاء التنزيل","Cancel download")) }
-                            TextButton(onClick={ dialog.dismiss() }) { Text(if(s.busy) label("متابعة استخدام التطبيق","Keep using the app") else if(release.required) label("الوظائف المحلية","Local functions") else label("لاحقًا","Later")) }
+                            if(s.busy && s.stage != AppCoreUpdateSession.Stage.CHECKING_POLICY) TextButton(colors=textButtonColors,onClick={ AppCoreUpdateSession.cancel() }) { Text(label("إلغاء التنزيل","Cancel download")) }
+                            TextButton(colors=textButtonColors,onClick={ dialog.dismiss() }) { Text(if(s.busy) label("متابعة استخدام التطبيق","Keep using the app") else if(release.required) label("الوظائف المحلية","Local functions") else label("لاحقًا","Later")) }
                         }
                     }
                 }
             }
         } })
         dialog.show()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
     }
     fun confirmInstalled(context: android.content.Context) {
         AppCoreUpdateSession.waitingForInstaller()

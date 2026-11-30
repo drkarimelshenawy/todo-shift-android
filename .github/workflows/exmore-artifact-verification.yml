@@ -1,0 +1,72 @@
+name: ExMore artifact evidence verification
+on:
+  push:
+    branches: [feat/exmore-artifact-verification-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.4-vc83-original-key-CANDIDATE
+          run-id: 46368692260
+          github-token: ${{ github.token }}
+          path: evidence/apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-operational-test-evidence
+          run-id: 46368692260
+          github-token: ${{ github.token }}
+          path: evidence/tests
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-Android-upgrade-smoke-evidence
+          run-id: 46368692260
+          github-token: ${{ github.token }}
+          path: evidence/device
+      - name: Reverify actual APK, test counts and native evidence
+        run: |
+          set -euo pipefail
+          test "$(tr -d '\r\n' < evidence/apk/SOURCE-COMMIT.txt)" = '8d11eabf32f7e2a10cb3a5ed4969a65301812466'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs evidence/apk/ExMore-4.4.4-vc83-CANDIDATE.apk | tee signature.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' signature.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,xml.etree.ElementTree as E,json,base64
+          root=Path('evidence')
+          apk=root/'apk'/'ExMore-4.4.4-vc83-CANDIDATE.apk'
+          digest=hashlib.sha256(apk.read_bytes()).hexdigest()
+          expected=(root/'apk'/'SHA256SUMS').read_text().splitlines()[0].split()[0]
+          assert digest==expected
+          suites=[E.parse(p).getroot().attrib for p in (root/'tests').rglob('TEST-*.xml')]
+          stats={k:sum(int(s.get(k,0)) for s in suites) for k in ['tests','failures','errors']}
+          assert stats=={'tests':73,'failures':0,'errors':0},stats
+          lint=list((root/'tests').rglob('lint-results-debug.xml'))
+          assert len(lint)==1
+          issues=E.parse(lint[0]).getroot().findall('issue')
+          severity={k:sum(i.get('severity')==k for i in issues) for k in ['Error','Fatal','Warning']}
+          assert severity['Error']==severity['Fatal']==0
+          native=(root/'device'/'visual-instrumentation.txt').read_text()
+          assert 'OK (2 tests)' in native
+          assert 'PASS:' in (root/'device'/'RESULT.txt').read_text()
+          print('VERIFIED_SUMMARY '+json.dumps({'source':'8d11eabf32f7e2a10cb3a5ed4969a65301812466','apk_sha256':digest,'apk_bytes':apk.stat().st_size,'junit':stats,'suites':len(suites),'lint':severity,'native_tests':2}))
+          for p in sorted((root/'device').glob('*.png')):
+              if p.name.endswith(('-calendar.png','-update-preview.png')):
+                  assert p.stat().st_size<1024*1024
+                  encoded=base64.b64encode(p.read_bytes()).decode()
+                  for offset in range(0,len(encoded),4096):
+                      print('VERIFIED_IMAGE '+p.name+' '+str(offset//4096)+' '+encoded[offset:offset+4096])
+          PY

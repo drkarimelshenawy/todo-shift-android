@@ -1,74 +1,118 @@
-# ExMore development handover — 30 November 2026
+# ExMore — تقرير التسليم التنفيذي الموحد
+التاريخ: 30 نوفمبر 2026. يستبدل هذا التقرير حالة التسليم القديمة للنسخة 82؛ تبقى الأدلة السابقة محفوظة في تاريخ Git.
 
-## Operational continuation — 4.4.4 / 83 (supersedes the historical candidate-82 status below)
+**الحالة: نسخة تطوير موقّعة؛ لم يثبت اكتمال التشغيل الخارجي.** نجاح البناء والاختبارات لا يثبت تسجيل Google أو Drive أو مزامنة جهازين أو دورة تحديث منشورة من AppCore.
 
-Verified intermediate source `825ef873f0386fc16ef218f3a494aec48d0f7df5`, run `46362506354`: 57 JUnit tests / 13 suites, zero failures/errors, Lint zero errors; original-key Release APK built. Independently downloaded and verified: APK SHA-256 `9a1a8796b08a9e2fa467aa1596c858e8b7625bd02c7a3e0d452c0059bfcdd8ee`, package com.exmore.app, 4.4.4 / 83, certificate aecf41...a6ea9. Disposable API-35 Android emulator upgraded original v81 to v83 with the same UID and successfully launched. This does not establish full content-fixture preservation, in-app updater installation, Google authorization or two physical-device acceptance. Additional source protections now include full settings/attachment/history fingerprints and explicit review after an older manual restore, with additional regression tests; their final run is recorded separately after completion.
+## الهوية والمصدر
+| البند | القيمة |
+|---|---|
+| المستودع | drkarimelshenawy/todo-shift-android — فُحص وهو Public |
+| الفرع المطلوب | feat/exmore-final-user-owned-data-20261130 |
+| مرجع بدء الاستكمال | 7a01baf |
+| مصدر APK | 8d11eabf32f7e2a10cb3a5ed4969a65301812466 |
+| الاسم الخارجي | ExMore - Life Planner |
+| الإصدار / رقم البناء | 4.4.4 / 83 |
+| Application ID / Namespace | com.exmore.app |
+| AppCore Project | exmore |
+| المنصة | Android Native — Kotlin / Jetpack Compose؛ قسم Web غير منطبق |
+| SHA-1 للشهادة الأصلية | b22507fbf2898f42b6cde38e186163bcdd0acd05 |
+| SHA-256 للشهادة الأصلية | aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9 |
 
-Work continues on the same official development branch. Added since 7a01baf:
+تمت مراجعة مرجع AppCore المعتمد 690dfd16690d96b7b22af671f1377743d958d70e ووثائق الفرع الحالي feat/appcore-command-center، بما فيها عقد universal-integration-v2. تقرير التسليم ومهمة قراءة الأدلة يضافان بعد مصدر APK، دون تغيير كود التطبيق أو الادعاء بأن APK بُني من commit توثيق لاحق.
 
-- Process-scoped StateFlow download state; explicit connection/download/hash/signature/ready/installer/wait states; real byte progress; strong-ETag/Range resume; immediate connection cancellation; safe restart when Range is ignored; fresh policy validation before installation; official permission UI; existing ExMore theme/AMOLED/language/logo.
-- Recovered the actual original signing route from run 45530786388: `TODOSHIFT_KEYSTORE_B64`, `TODOSHIFT_KEYSTORE_PASSWORD`, alias `todoshift`. The newer EXMORE secret contains a DIFFERENT certificate: SHA-256 812b9ee20bddd6831d9d88d4fda2819f1e8a9f8a111dcfc6095659e81756ec7d. It is not permitted for the final APK. The original SHA-1 is b22507fbf2898f42b6cde38e186163bcdd0acd05 and original SHA-256 remains aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9. Original-secret verification succeeded in run 46360949840.
-- That run compiled Debug/Release source and passed 51 tests across 11 suites, then Lint rejected two new findings (notification permission check and photo state producer). Both are corrected in the continuation; no rules were disabled. Final updated-source pipeline acceptance remains pending until its run completes.
-- Encrypted immutable Drive sync revisions, vector clocks, stable record keys, tombstones, explicit conflict review, atomic financial bundle, guarded transactional restore and verified successor compaction. Automatic sync is optional, roughly eight-hour WorkManager intervals, deferred while any application activity is visible. Existing foreground reload/draft preservation behavior is retained. No newest-snapshot replacement.
-- Manual/automatic Drive backup still uses the original encrypted backup/restore engines. Drive upload/download now stream ciphertext instead of building multiple in-memory multipart copies. Google-selected account stays pinned. Automatic scheduling passphrases are wrapped by Keystore and excluded from exports; the user's recovery passphrase remains usable on a new device.
-- Consented general/exact-version V2 topics, native message service, branded notification icons, observed deduplicated event counters, safe optional operational analytics, and local privacy controls. Topics match the official AppCore contract. No production capability was approved, broadcast sent or update policy published. FCM notification-payload messages shown by Android in the background bypass the foreground service; globally strict background deduplication/receipt tracking requires upstream data-only delivery and separate acceptance. Counters remain observed samples, not total delivery/account counts.
-- Public config continues the existing V1 endpoint as explicitly required by the V2 integration contract; maintenance and `disable_cloud_services` gate cloud functions only. Local planner/backup data remain accessible. Original owner/pilot paths are retained separately from normal UI.
-- Added disposable Android emulator upgrade/launch check for original-signed v81 to v83. This is explicitly not Google login/Drive/two-physical-device acceptance or a full downloader installer UI test.
+## التعديلات المنفذة برمجيًا
+| المجال | التنفيذ |
+|---|---|
+| AppCore V2 | قراءة قناة Android الرسمية؛ optional/required/deadline/scheduled والتحقق من الهوية والتوقيت والإيقاف والحجم والبصمات والأصل. الرجوع إلى V1 فقط عند 404 يؤكد غياب V2؛ لا رجوع عند توقف التوزيع أو الإصدار المؤجل أو انقطاع الاتصال، ولا إلزام اعتمادًا على سياسة مخزنة. التحقق اليدوي بعد محاولة منتهية يجلب السياسة الحالية. |
+| تنزيل التحديث | Coroutines IO وStateFlow بنطاق العملية، حالات اتصال/تنزيل/اكتمال/سلامة/توافق/استعداد/مثبت/انتظار تأكيد. بايتات ونسبة حقيقيتان، سرعة ووقت تقديريان بعد عينة كافية، إلغاء يغلق الاتصال، منع التنزيلات المتزامنة، HTTP Range مع ETag قوي وربط الاستئناف بهوية الملف. المصدر المتغير والملف التالف يُرفضان، وغياب Range يعيد البداية بأمان. |
+| التثبيت الآمن | فحص SHA-256 والحجم والحزمة وVersion Code والشهادة مقارنة بالمثبتة وبالسياسة؛ إعادة التحقق من السياسة والملف قبل فتح المثبت. إذن Android الرسمي، دون تثبيت صامت. لا يسجل فتح المثبت نجاحًا؛ التأكيد عند تشغيل رقم البناء المنتظر، ثم تحديث تسجيل AppCore دون انتظار نجاح تحديث config. |
+| واجهة التحديث | Compose أصلي وشعار ExMore والثيم الحالي وAMOLED والعربية/الإنجليزية وRTL/LTR؛ أزرار واضحة ومراحل فعلية وإمكانية متابعة الاستخدام المحلي. معالجة زوايا نافذة النظام الداكنة وتباين الأزرار، وفصل الإصدار الحالي والجديد بدل سهم معكوس في RTL. إغلاق Activity ينظف النافذة ويبقي التنزيل في نطاق العملية. |
+| الإشعارات | مواضيع V2 العامة والموجهة لرقم بناء بموافقة المستخدم، إزالة الاشتراك القديم، خدمة رسائل أصلية وتحديث الرمز، أيقونة صغيرة أحادية اللون وشعار كبير، فتح التطبيق الآمن، منع التكرار المرصود وعدادات استلام/فتح مرصودة فقط. تصحيح الأيقونة في التذكيرات المحلية أيضًا. |
+| التسجيل والتحكم والتشخيص | إعادة استخدام الهوية المجهولة المعزولة والتخزين التاريخي؛ تسجيل V2 تلقائي بعد موافقة الخصوصية دون كود ربط، مع الحفاظ على V1. config وفق العقد الحالي؛ الصيانة وتعطيل السحابة والإلزام يؤثران في الخدمات المتصلة، والبيانات والوظائف المحلية متاحة. أدوات المالك منفصلة عن الواجهة العادية. تحليلات تشغيلية اختيارية دون محتوى أو Google IDs، ولا إحصاء حسابات فريد مخترع. |
+| حساب المستخدم | Credential Manager الحقيقي، اسم/بريد/صورة محليًا، تبديل وخروج اختياريان، تفويض Drive منفصل ومثبت للحساب المختار، رموز في الذاكرة. تبديل الحساب أو الخروج يوقف النسخ إلى Drive والمزامنة التلقائيين ويحافظ على البيانات المحلية. معرفات OAuth الحقيقية الموجودة مستخدمة، دون بيانات وهمية. |
+| النسخ والاستعادة | استكمال المحرك القائم للملفات المحلية وSAF والتشفير والمعاينة والاستعادة الانتقائية ونسخة الأمان وسجل التعافي. Drive API v3 appDataFolder: رفع/قائمة/تنزيل/حذف مؤكد، نقل ciphertext بالتدفق والتحقق بإعادة تنزيله ومقارنة بصمته قبل تسجيل النجاح. |
+| النسخ التلقائي | WorkManager لوجهة Drive أو مجلد SAF مختار، يومي/أسبوعي/شهري تقويمي أو إيقاف، Wi-Fi اختياري، احتفاظ بعدد نسخ، آخر نجاح وموعد تقديري وإعادة محاولة. الوجهة المحلية لا تحتاج حسابًا. المهام مرتبطة بنسخة إعداداتها وحسابها/وجهتها؛ تبديلها أو إيقافها يمنع متابعة الخطوات وتسجيل نجاح قديم ضمن إعداد جديد. قراءة مزود مستندات للملف ليست دليلًا على وصوله إلى خادمه. |
+| المزامنة | إصدارات مشفرة غير قابلة للتعديل عبر مساحة المستخدم، مفاتيح سجلات ثابتة وversion vectors وحذف محفوظ، دمج وتعارضات صريحة، حزمة مالية ذرية تحمي العلاقات. بصمة للبيانات والإعدادات والمرفقات وسجل الملاحظات تمنع تطبيق خطة بعد تغير الحالة. الاستعادة اليدوية الأقدم تستلزم مراجعة. حفظ الدمج محليًا ليس نجاح رفع؛ تعاد محاولة رفع أي حالة لا تحتويها نسخة بعيدة متحقق منها، دون استعادة محلية مكررة عند عدم تغير البيانات. لا استبدال أعمى بآخر ملف. المزامنة التلقائية اختيارية نحو 8 ساعات وفق Android، وتؤجل أثناء ظهور التطبيق أو وجود تعارض أو حاجة لموافقة. |
+| حماية البيانات | إعادة استخدام AES-GCM وPBKDF2 بعبارة استعادة يملكها المستخدم؛ الأرشيف لا يعتمد على مفتاح جهاز واحد. Keystore يحمي نسخة العبارة الخاصة بالجدولة فقط. لا كلمات مرور/مفاتيح/رموز/حساب Google في الأرشيف. لا قاعدة بيانات شخصية مركزية أو ExMore Cloud أو خدمة مدفوعة جديدة. |
+| الاسم والتقويم | الحفاظ على التعديلات السابقة: ASCII hyphen بمسافات في الاسم، موضع آمن كامل لرقم اليوم، حلقة Brush شفافة الوسط لليوم الحالي منفصلة عن التحديد، دون زيادة ارتفاع الشبكة أو حجب ألوان الشيفتات. |
 
-Automatic document-provider backup has also been implemented: user-selected persistable tree permission, account-free local/external/provider destinations, encrypted export, streamed read-back checksum, calendar-based scheduling, retention and retry/status UI. It reuses the existing backup engine and Keystore-wrapped recovery passphrase. Providers may defer remote synchronization; acknowledgement/read-back is not proof of a provider's remote replication. Actual SAF provider acceptance is pending.
+## ما تم الحفاظ عليه
+هوية التطبيق وشهادة التوقيع الأصلية، الملاحظات والمهام والتقويم والشيفتات والمالية، التخزين والمعرفات التاريخية، توافق النسخ الاحتياطية السابقة، الاستعادة الانتقائية والتعافي، التذكيرات والودجت والثيمات وحفظ المسودات. لم تُصفّر قاعدة بيانات أو تُحذف بيانات مستخدم. لم يُدمج الفرع مع Main ولم يُنشر Release رسمي أو سياسة تحديث أو إشعار جماعي أو اعتماد قدرة إنتاجية في AppCore.
 
-External operational gates remain: Cloud Browser again returned “Site Unavailable” for Google Cloud Console; OAuth Branding/Audience/Drive API/public policy/production verification cannot be completed from that page. Current config SHA-1 20800a... is not the original b22507... signer; Google clients must be independently checked/updated before calling original-signed login operational. Real Google account consent, cloud restore, two-device sync, AppCore anonymous/App Check/notification acceptance, provider-specific SAF background behavior and exhaustive physical-device UI/accessibility testing are not proven. No connected Android device was present locally. All output remains a development candidate until these gates are satisfied. The previous section below is retained as historical evidence, not current implementation status.
+## البناء والأدلة الفعلية
+استخدام JDK17 وGradle8.9 وAndroid SDK35 والبنية القائمة، دون ترقيات عشوائية أو تعطيل اختبارات. استُعيد مسار توقيع run45530786388 من أسرار TODOSHIFT والاسم المستعار todoshift. أسرار EXMORE الأحدث تحمل شهادة مختلفة؛ لم تُستخدم لإصدار APK النهائي. جرى فحص الشهادة قبل التوزيع، دون كشف كلمات مرور أو مفاتيح.
 
-Status: INCOMPLETE DEVELOPMENT CANDIDATE. This is not an operationally complete final release.
+- [تشغيل البناء والاختبارات ومحاكي Android](https://github.com/drkarimelshenawy/todo-shift-android/actions/runs/46368692260) — النتيجة success على مصدر APK المذكور أعلاه.
+- **73 اختبار JUnit / 15 مجموعة، صفر إخفاقات وصفر أخطاء**، قرئت من XML ملفات الناتج. تشمل سياسات V2 وRange والإلغاء، سلامة الأرشيف والتشفير والتعافي والاستعادة الانتقائية والمالية، السجلات والتعارضات والحذف وحواجز الاستعادة وتغيير إعداد المهمة وإعادة محاولة الرفع، والتقويم وRTL والتباين والارتفاع.
+- cashbook-core:check اجتاز تسعة فحوص نزاهة مستقلة، منها إعادة محاولة المرتبات ومنع تكرارها والتعارضات والتصحيحات والعكس والدمج والكتابة المتوازية. لا تضاف هذه إلى عدد JUnit.
+- Lint: 0 Error، 0 Fatal، 37 Warning. لم تعطل القواعد لإخفاء أخطاء. تشمل التحذيرات إصدارات واعتمادات وواجهات قائمة وتوصيات التخزين ونسخ نظام Android؛ يوجد تحذير Google ID رغم استخدام GoogleIdTokenCredential فعليًا. التشغيل الحقيقي لـGoogle غير مثبت.
+- **اختباران native على محاكي API35 ناجحان**: تشفير/استعادة سجل ثابت ورفض كلمة خاطئة وملف تالف دون تغيير الحالة المحلية؛ ثم التقويم ونافذة التحديث بالإنجليزية الفاتحة والعربية الداكنة وAMOLED. راجعت الصور الست من آخر مصدر. صُححت الزوايا البيضاء وتباين الأزرار وصياغة الإصدار RTL وأعيد الفحص.
+- ترقية APK الأصلي 4.4.2/v81 إلى 4.4.4/v83 نجحت، مع بقاء UID وتشغيل التطبيق. هذا فحص ترقية نظام Android، وليس دورة التنزيل والمثبت داخل ExMore.
+- Release APK وrelease androidTest APK بُنيا بالشهادة الأصلية. فحص CI الهوية والاسم والتوقيع. ثم [مهمة قراءة مستقلة](https://github.com/drkarimelshenawy/todo-shift-android/actions/runs/46370665579) أعادت تنزيل الناتج، وفحص apksigner توقيع APK الأصلي v2/RSA3072 وبصمتي الشهادة، وحسبت SHA-256 وطابقتها بملف SHA256SUMS، وقرأت XML وسجل Android والصور.
+- **SHA-256 لملف APK نفسه**: `688bb1da3a737dec9d0cff66b646c60139ccef957d3b0ab764ed7e61e5cdc464`. الحجم: **22,028,161 بايت**. هذه ليست بصمة ZIP أو شهادة التوقيع.
+- Artifact التطبيق: **15354466143**، الاسم `ExMore-4.4.4-vc83-original-key-CANDIDATE`. ملف التثبيت هو `ExMore-4.4.4-vc83-CANDIDATE.apk`؛ ملف `ExMore-visual-androidTest.apk` للاختبار فقط. الأرشيف يضم SHA256SUMS وSOURCE-COMMIT والشهادة وبيانات الحزمة.
+- Artifact الاختبارات: **15354515788**، `ExMore-operational-test-evidence`. Artifact المحاكي والصور: **15353604322**، `ExMore-Android-upgrade-smoke-evidence`. كلها ضمن تشغيل البناء المرتبط أعلاه.
+- فرع قراءة الأدلة الإضافي: `feat/exmore-artifact-verification-20261130`، مصدره `e539fec7077604e4e1cf0567afbdde5ac08362bd`؛ لا يغير كود التطبيق، ولا يستخدم أسرار التوقيع أو يكتب إلى الإنتاج. ملف مهمته مضمن أيضًا في الفرع المطلوب مع التقرير.
 
-Repository: drkarimelshenawy/todo-shift-android. Verified visibility: public.
-Base branch: feat/exmore-official-identity-migration, HEAD 0dc7d3f at checkout.
-Development branch: feat/exmore-final-user-owned-data-20261130.
-Candidate identity: com.exmore.app, namespace com.exmore.app, AppCore exmore, 4.4.3 / 82.
-Authoritative AppCore V2 reference was inspected at commit 690dfd16690d96b7b22af671f1377743d958d70e and current branch checkout 7f19451130504e2cbca6987275f076568434eddd.
 
-## Implemented changes, with verification limits
+اختبار نافذة التحديث البصري يستخدم fixture معلنًا داخل test APK؛ ليس سياسة منشورة أو إثبات تنزيل/تثبيت من AppCore. ترقية adb تثبت قبول الحزمة الموقعة وبقاء UID وتشغيل التطبيق، ولا تثبت سلامة كل محتوى المستخدم أو دورة المثبت داخل التطبيق. اختبار النسخ native يستعيد سجلًا تجريبيًا عبر streams والمحرك القائم ويرفض كلمة خاطئة وملفًا معدلًا؛ ليس قبولًا لمزود SAF فعلي أو Drive. اختبارات المزامنة تستخدم نقلًا محاكى وسجلين محليين معزولين؛ ليست تجربة حساب حقيقي أو جهازين فعليين.
 
-| Requirements | Implementation | Remaining acceptance |
-|---|---|---|
-| 1–3, 15–16 | Native V2 resolver reads simpleReleases/exmore_android_production, validates target/channel/schema/asset, evaluates optional/required/deadline/scheduled/stopped policies. V1 fallback only after HTTP 404. No offline cached enforcement. | Real published policy and signed-device end-to-end test. Required policy currently informs the user; connected-service enforcement remains incomplete. |
-| 4–5 | Bounded HTTPS APK download, byte progress, average speed/estimated time, cancellation/retry, SHA-256, package/version/size, independently installed-signer match; FileProvider opens Android installer; subsequent startup confirms matching version receipt. Native Compose dialog supports system light/dark. | Build/device test, source-permission flow, branded theme/RTL/accessibility review, independent stage transitions and resumable downloads. UI does not yet inherit every ExMore theme. |
-| 6 | Not applicable: ExMore is Android Native only. | No Web implementation introduced. |
-| 7, 9–11 | Existing notification, config, diagnostics and local recovery implementations preserved. | Unified V2 broadcasts/receipts, token lifecycle and real analytics/crash/performance acceptance still incomplete. No account-analytics protocol invented. |
-| 8, 12 | Isolated existing anonymous identity reports V2 installation contract in addition to V1; optional registration privacy control independent of Google sign-in and push permission. Owner pilot tools removed from normal Advanced entry. | Production rules/anonymous authentication/App Check acceptance. Registration remains consent-based, not enabled silently for all users. V2 failures preserve V1 reporting. Notification capability/metrics are not claimed; metrics=null. |
-| 13, 18 | Isolated development branch, original application identifiers and signing identity retained. | No production change, merge, release publication or update policy publication performed. |
-| 19 | External label ExMore - Life Planner, with ASCII hyphen and spaces. Internal label ExMore retained. | Launcher/device acceptance. |
-| 20–21 | Increased date corner inset and adjusted available measured width without increasing grid height. Replaced CIRCLE with open tapered Canvas brush ring, transparent centre. Other configured decoration styles retained. | Calendar screenshots across small/large devices, AR/EN, dark/AMOLED/themes and selection overlap acceptance. |
-| 22–23 | Credential Manager / Google ID local profile with optional sign-in, switch and sign-out. Separate Drive AuthorizationClient pinned to selected Google account. Reuses real default Web client ID already in google-services.json; optional Gradle override. Tokens remain in memory. | OAuth branding/audience/API activation and real sign-in validation unavailable. Profile photo URL is retained locally but photo rendering remains incomplete. |
-| 24 | Manual Drive upload/list/download/delete in appDataFolder; existing encrypted export and existing inspect/password/restore UI reused. Successful upload requires re-downloading ciphertext and comparing SHA-256. Local SAF path preserved. | Real Drive upload/restore, cancellation and storage/error tests. Large archives currently buffered in memory, limited to 100 MiB cloud transport; streaming/resumable upload remains incomplete. Remote content summary beyond size/time is not yet shown. |
-| 25 | WorkManager one-time chained daily/weekly/calendar-month jobs, network constraints plus Wi-Fi transport check, retries, selectable retention, last-success/estimated-next fields. User recovery passphrase device-wrapped with Android Keystore; account switching/sign-out disables schedule. Background authorization never launches a consent UI. | Actual worker execution after process death/reboot/permission revocation; reliable UI for retries/authorization-required and retry action. Retention cleanup is best effort. Provider-generic automatic SAF backup not implemented. |
-| 26 | Not implemented. Snapshot restore is never used as synchronization. | Stable per-record revisions, tombstones, safe financial relationship merging and two-device conflict/deletion testing. This is outstanding development, not merely a Google setting. |
-| 27 | Reuses password-based AES-GCM/PBKDF2 backup envelope. Recovery uses user passphrase on a new device; no device-only dependency for archives. Tokens/profile/Keystore secrets excluded from existing export whitelist. New AR/EN disclosure accessible in legal hub. | Public policy hosting/operator/support details, security/device review, final policy reconciliation. Older drafts remain explicitly labelled. |
-| 17, 28 | No Google profile, email, subject, token or planner content is sent to AppCore. No unique account totals claimed. | Account Analytics contract adoption and consented aggregate reporting not implemented. |
-| 29 | Account, manual Drive backup/restore and automatic schedule controls integrated into existing protected backup page; privacy/update controls in settings. | Fully unified statuses, image rendering, advanced secure developer access and sync settings remain incomplete. |
-| 14, 30–31 | Necessary policy tests and local checks performed; Termux signed build/check script provided. Existing OAuth IDs discovered. | Google external setup, signed APK build, full native compilation and operational/device acceptance blocked or outstanding below. |
+تعذرت بيئة التنفيذ المحلية في نهاية المهمة. التعديلات كانت مرفوعة قبل ذلك، واكتملت متابعة GitHub والأدلة عبر الموصل. مهمة تحقق مستقلة بصلاحيات قراءة فقط تفحص ملفات الناتج دون بناء التطبيق من جديد أو استخدام أسرار التوقيع.
 
-## Actual verification
+## العوائق ومتطلبات الاستكمال — قائمة واحدة
+1. **Google Cloud:** أعادت محاولات Cloud Browser صفحة Site Unavailable / Unable to access this site قبل إتاحة إعدادات المشروع أو ظهور تسجيل الدخول. لم تُنفذ إعدادات Google، ولا دليل على افتقار حساب المالك إلى الصلاحية. يلزم مسار متاح إلى Console بحساب مخول؛ إذا ظهر تسجيل دخول/تحقق أمني أو إجراء ملكية حينها فهذا تدخل المالك اللازم. لا ترسل كلمات مرور أو رموز في المحادثة.
+2. داخل appcore-2026، يلزم فحص/تفعيل Drive API وBranding/Audience/Data Access، وAndroid OAuth للحزمة الأصلية وSHA-1 الأصلي، وWeb audience، وروابط سياسة HTTPS وبيانات دعم حقيقية وحالة النشر ومتطلبات Google والتحقق. العميل الموجود في google-services.json يشير إلى SHA-1 20800a... مختلف؛ لا يثبت ذلك غياب عميل صحيح آخر في Console. القائمة الفنية والمعرفات الفعلية مجمعة في GOOGLE_CLOUD_SETUP_GUIDE.md.
+3. **تشغيل Google والبيانات:** لم تُجرّب موافقة مستخدم حقيقية أو سحب التفويض، Drive backup/restore/delete، مزودات SAF الفعلية وجدولتها بعد إعادة التشغيل، مزامنة جهازين بالحساب نفسه، أو استعادة مشفرة على جهاز جديد. هذه اختبارات قبول فعلية متبقية، وليست مجرد إدخال Client ID.
+4. **AppCore:** لم يثبت قبول anonymous auth / App Check وقواعد universalInstallations أو تسليم الإشعارات والتحكم والتشخيص على جهاز مسجل فعليًا. يلزم سجل V2 معتمد ودورة تنزيل/إلغاء/استئناف/تثبيت داخل التطبيق بين نسختين أصليتي التوقيع وتحديث الإصدار المسجل. لم تُمنح قدرات إنتاجية بناءً على اختبارات أو تقارير ذاتية.
+5. **حدود الإشعارات:** قد يعرض Android رسالة FCM من نوع notification في الخلفية دون خدمة التطبيق؛ منع التكرار الشامل وتسجيل كل الاستلامات يحتاجان عقد إرسال وعرض data-only معتمدًا وقبولًا فعليًا. العقد الحالي يرسل عنوانًا ومحتوى ومعرفًا ومشروعًا، ولا مسار صفحة؛ إشعار V2 يفتح مدخل التطبيق الآمن، ولا يُدّعى اكتمال توجيه الصفحات منه. المسارات السابقة للأجهزة الفردية والمالك محفوظة. العدادات مرصودة وبالموافقة وليست إحصاءً شاملًا. لا بروتوكول Account Analytics أو عدد حسابات فريد مخترع.
+6. **حدود قبول الأجهزة:** الصور والاختبارات المحددة لا تغطي كل الأجهزة والأحجام والخطوط والثيمات. لم تُختبر كل حالات قطع الشبكة ونقص المساحة وإذن المثبت ومقتل العملية والحفاظ على محتوى مستخدم فعلي أثناء تحديث من التطبيق. تبقى النسخة مرشح تطوير حتى استيفاء معايير القبول الخارجية.
 
-- Six JUnit V2 policy tests passed using a cached Kotlin compiler and JSON-java compiled locally: optional/required, deadline/scheduled, stopped/future without fallback, old versions, wrong project/silent Android, untrusted URL/checksum.
-- DriveFiles.kt also compiled in that focused JVM pass. This does not verify Google access or Android UI code.
-- Gradle compile attempted both offline and online. Both failed before app compilation: Google Services Gradle plugin 4.4.2 could not be resolved from configured repositories. This is not a successful Android build.
-- Shell syntax and git whitespace checks passed.
-- No emulator/device tests, two-device sync tests, live notification sends, real Drive operations, installer round-trip or APK signature extraction were completed here.
+## الملفات المتغيرة منذ 7a01baf
+- `.github/workflows/exmore-artifact-verification.yml`
+- `.github/workflows/exmore-operational-completion.yml`
+- `GOOGLE_CLOUD_SETUP_GUIDE.md`
+- `app/build.gradle.kts`
+- `app/src/androidTest/java/com/exmore/app/appcore/ExMoreVisualDeviceTest.kt`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/assets/legal/user-owned-data.ar.txt`
+- `app/src/main/assets/legal/user-owned-data.en.txt`
+- `app/src/main/java/com/exmore/app/ExMoreApplication.kt`
+- `app/src/main/java/com/exmore/app/MainActivity.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreApkDownload.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreConnectedGate.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreDiagnostics.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreEventCounters.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreNotifications.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCorePolicyV2.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCorePrivacySettings.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreRegistry.java`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreUpdateDialog.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreUpdatePrompt.kt`
+- `app/src/main/java/com/exmore/app/appcore/AppCoreUpdateSession.kt`
+- `app/src/main/java/com/exmore/app/appcore/ResumeProtocol.kt`
+- `app/src/main/java/com/exmore/app/backup/Neo4LocalBackup.kt`
+- `app/src/main/java/com/exmore/app/cloud/AutomaticDocumentBackup.kt`
+- `app/src/main/java/com/exmore/app/cloud/AutomaticDocumentBackupSettings.kt`
+- `app/src/main/java/com/exmore/app/cloud/AutomaticDriveBackup.kt`
+- `app/src/main/java/com/exmore/app/cloud/AutomaticUserSync.kt`
+- `app/src/main/java/com/exmore/app/cloud/CloudContracts.kt`
+- `app/src/main/java/com/exmore/app/cloud/CloudUiTime.kt`
+- `app/src/main/java/com/exmore/app/cloud/DriveFiles.kt`
+- `app/src/main/java/com/exmore/app/cloud/GoogleAccountSettings.kt`
+- `app/src/main/java/com/exmore/app/cloud/GoogleAccountStore.kt`
+- `app/src/main/java/com/exmore/app/cloud/GoogleDriveSettings.kt`
+- `app/src/main/java/com/exmore/app/cloud/PortableSync.kt`
+- `app/src/main/java/com/exmore/app/cloud/RecordSync.kt`
+- `app/src/main/java/com/exmore/app/reminders/ToDoShiftReminder.kt`
+- `app/src/main/java/com/exmore/app/v11/ui/Neo4AccountBackupUi.kt`
+- `app/src/main/res/drawable/exmore_notification_small.xml`
+- `app/src/test/java/com/exmore/app/appcore/AppCoreApkDownloadTest.kt`
+- `app/src/test/java/com/exmore/app/appcore/ResumeProtocolTest.kt`
+- `app/src/test/java/com/exmore/app/cloud/PortableSyncTest.kt`
+- `app/src/test/java/com/exmore/app/cloud/RecordSyncTest.kt`
+- `docs/FINAL-DEVELOPMENT-HANDOVER.md`
+- `tools/PREMIUM_CANDIDATE.json`
+- `tools/android-upgrade-smoke.sh`
+- `tools/termux-final-build.sh`
+- `tools/verify_v2_policy.sh`
 
-## Consolidated external setup / blockers
-
-1. Cloud Browser https://console.cloud.google.com/ displayed “Site Unavailable — Unable to access this site”, including after one reload. No project/consent/API settings were changed. This was not a sign-in prompt or evidence of a specific bot block.
-2. Existing config identifies Google project appcore-2026; Android OAuth client for com.exmore.app and a Web OAuth client already exist in source. Their current active/production status and Drive API enablement are unverified. Reuse is possible subject to owner-project access and Google requirements; no new project/database/server was created.
-3. Configured Android certificate SHA-1: 20800a20913c168e08408020fca373dbf84dcba2. This is config evidence, NOT independently extracted certificate evidence.
-4. Expected original certificate SHA-256 from existing release workflow: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9. Original private signing key/password were not available here; no replacement key generated. Termux script independently checks the provided original key before building and the resulting APK after building.
-5. In the existing Google project, verify Drive API; OAuth Branding/Audience/Data Access; support identity and HTTPS policy links; testing vs production and any required Google verification; selected Web client and Android package/SHA-1; revoke/deny/expiry behavior on real devices. A source client ID alone does not establish operational OAuth.
-6. Build environment needs Gradle 8.9/JDK17/Android SDK35 and reachable dependency repositories. Termux additionally needs an ARM-compatible aapt2 (script uses it when available). This script cannot recover GitHub signing secrets.
-7. AppCore production universalInstallations rules, anonymous auth/App Check and V2 release access must be accepted on the actual signed app. No central production changes were made.
-
-## Termux build
-
-Run `bash tools/termux-final-build.sh` from this branch. It prompts for the original keystore path/password/alias if absent, validates original certificate, runs focused tests/lint/release build, verifies APK signer, records SHA-1/SHA-256/source/package evidence and saves `delivery/ExMore-4.4.3-vc82-CANDIDATE.apk`.
-It never uninstalls an app, clears data, changes production or publishes an update. Build output remains a candidate until operational acceptance. Use `delivery/SOURCE-COMMIT.txt` and Git log for the exact source commit.
-
-Changed files are listed in this commit's Git diff. Main additions: AppCorePolicyV2, AppCoreApkDownload, AppCoreUpdateDialog, AppCorePrivacySettings, GoogleAccountStore/Settings, GoogleDriveSettings, DriveFiles, AutomaticDriveBackup, policy tests, disclosure assets and Termux verification scripts. Existing restore/finance/notes/schema engines were not replaced.

@@ -24,10 +24,12 @@ class PortableSyncTest {
         override fun getCacheDir(): File=File(filesDir,"cache").apply { mkdirs() }
     }
     private class MemoryDrive: SyncTransport {
+        var failUploads=false
         val data=linkedMapOf<String,ByteArray>()
         private val entries=linkedMapOf<String,DriveFiles.Entry>()
         override fun listSync()=entries.values.toList()
         override fun uploadSync(file: File): String {
+            check(!failUploads) {"Simulated transport failure"}
             val id=java.util.UUID.randomUUID().toString();val bytes=file.readBytes();data[id]=bytes
             entries[id]=DriveFiles.Entry(id,file.name,bytes.size.toLong(),java.time.Instant.now().toString(),Neo4BackupFormat.sha256(bytes));return id
         }
@@ -65,6 +67,23 @@ class PortableSyncTest {
         V11Storage(c).save(next)
         assertTrue(runCatching { engine.apply(drive,plan,password,false) }.isFailure)
         assertEquals(next,V11Storage(c).load());assertTrue(drive.data.isEmpty())
+    }
+    @Test fun aFailedUploadIsRetriedEvenWhenTheLocalMergeHasAlreadyBeenPersisted() {
+        val c=device("upload-retry");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val next=V11Storage(c).load().copy(tasks=listOf(TaskV11("retry-task","Keep until uploaded",date="2026-11-30")))
+        V11Storage(c).save(next)
+        val engine=PortableSync(c)
+        drive.failUploads=true
+        assertFalse(engine.apply(drive,engine.prepare(drive,password),password,false).uploaded)
+        assertTrue(drive.data.isEmpty());assertEquals(0L,engine.lastSuccess())
+        drive.failUploads=false
+        val retry=engine.prepare(drive,password)
+        assertTrue(retry.uploadNeeded);assertFalse(retry.changed)
+        val result=engine.apply(drive,retry,password,false)
+        assertTrue(result.uploaded);assertNull(result.restored)
+        assertEquals(next,V11Storage(c).load());assertEquals(1,drive.data.size)
+        val recovered=EncryptedBackup.decrypt(drive.data.values.single(),password)
+        assertTrue(String(recovered).contains("retry-task"))
     }
     @Test fun settingsChangesAfterPlanningAreAlsoProtected() {
         val c=device("settings");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()

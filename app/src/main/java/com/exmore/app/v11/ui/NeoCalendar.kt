@@ -857,7 +857,7 @@ internal fun NeoCalendarCell(
                 maxHeight * if (hasVisibleNote) .34f else .44f,
             ).coerceAtLeast(12.dp)
             val dateScale = minOf(
-                (maxWidth - 6.dp).coerceAtLeast(1.dp) / measured.dateWidth.coerceAtLeast(1.dp),
+                (maxWidth - 14.dp).coerceAtLeast(1.dp) / measured.dateWidth.coerceAtLeast(1.dp),
                 (dateSlot - 6.dp).coerceAtLeast(1.dp) / measured.dateHeight.coerceAtLeast(1.dp),
                 if (calendarFontScale >= 1.8f && maxWidth < 48.dp) .72f else 1f,
             ).coerceAtLeast(.25f)
@@ -937,7 +937,7 @@ internal fun NeoCalendarCell(
                         // the layout to 20px while intrinsic glyph width was
                         // 37px, even after scaling, clipping two-digit dates.
                         .fillMaxWidth().height(dateSlot).clipToBounds()
-                        .padding(horizontal = 1.dp)
+                        .padding(start = 7.dp, end = 7.dp, top = 3.dp)
                         // Date remains transparent; shift paint stays full-height.
                         .semantics {
                             this[NeoDateFitInfo] = "cell=$maxWidth/$maxHeight date=${measured.dateHeight} slot=$dateSlot badge=$badgeReserved caption=${measured.captionHeight} budget=$captionBudget rows=$captionLines scale=$dateScale"

@@ -110,6 +110,7 @@ private fun NeoRescueSettingsContent(
     var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNeoFeatures.current
+    val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val p = LocalNeoAppearance.current
     val update = LocalNeoOnChange.current
     fun back() {
@@ -285,7 +286,10 @@ private fun NeoRescueSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (groupId == "ADVANCED") com.exmore.app.appcore.AppCorePilotSettings(arabic = !LocalNeoEnglish.current)
+                if (groupId == "ADVANCED") TextButton(onClick = {
+                    (settingsContext as? android.app.Activity)?.let { com.exmore.app.appcore.AppCoreUpdatePrompt.check(it, manual = true) }
+                }) { Text(neoLabel("التحقق من وجود تحديثات", "Check for updates")) }
+                if (groupId == "ADVANCED") com.exmore.app.appcore.AppCorePrivacySettings(arabic = !LocalNeoEnglish.current)
                 NeoSettingsHierarchy.children(groupId).forEachIndexed { index, id ->
                     if (groupId == "ADVANCED" && index == 0) Text(
                         neoLabel("حول التطبيق", "About the app"), style = MaterialTheme.typography.titleSmall)

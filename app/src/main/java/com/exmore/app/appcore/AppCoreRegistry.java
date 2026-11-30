@@ -70,6 +70,7 @@ public final class AppCoreRegistry {
             if(user!=null&&!user.isAnonymous())throw new IllegalStateException("Unexpected auth state");
             if(!enable){
                 if(user!=null){
+                    Tasks.await(FirebaseFirestore.getInstance(app).collection("universalInstallations").document("exmore_android").collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
                     Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
                     auth.signOut();
                 }
@@ -79,6 +80,14 @@ public final class AppCoreRegistry {
                 if(user==null){user=Tasks.await(auth.signInAnonymously(),20,TimeUnit.SECONDS).getUser();}
                 if(user==null||!user.isAnonymous()||!enabled(c))throw new IllegalStateException("Auth unavailable");
                 HashMap<String,Object> row=new HashMap<>();row.put("platform","android");row.put("versionCode",version);row.put("lastSeen",FieldValue.serverTimestamp());
+                HashMap<String,Object> universal=new HashMap<>();
+                universal.put("schemaVersion",2);universal.put("projectId",PROJECT);universal.put("platform","android");
+                universal.put("versionCode",version);universal.put("lastSeen",FieldValue.serverTimestamp());
+                universal.put("features",java.util.Arrays.asList("registration-v2"));
+                universal.put("pushEnabled",false);universal.put("broadcastConsent",false);universal.put("metrics",null);
+                // Additive V2 reporting must not break the existing V1 registry when server rules lag.
+                try { Tasks.await(FirebaseFirestore.getInstance(app).collection("universalInstallations").document("exmore_android").collection("items").document(user.getUid()).set(universal),20,TimeUnit.SECONDS); }
+                catch(Exception unavailableV2) { /* Existing V1 registration below remains operational. */ }
                 Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).set(row),20,TimeUnit.SECONDS);
                 lastSuccess=SystemClock.elapsedRealtime();result="accepted";
             }

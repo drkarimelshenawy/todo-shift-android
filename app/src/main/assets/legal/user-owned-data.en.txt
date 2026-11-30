@@ -1,0 +1,16 @@
+ExMore - Life Planner — User-owned data disclosure
+Development candidate, 30 November 2026. Google configuration and signed-device acceptance are not yet verified. This disclosure supersedes older draft descriptions of Google, backup encryption and automatic backup. Operator identity, support contact and public HTTPS policy URLs still require completion before public OAuth publication.
+
+Your notes, tasks, shifts, financial records and attachments remain on your devices. Core functions work offline and without an account. The developer operates no central storage service for this content. AppCore manages application operation, not your planner content.
+
+Google sign-in is optional. The selected email, name and available photo URL are stored locally to show the selected account. They are not sent to AppCore. Sign-in does not grant Drive permission. Drive permission is requested separately when you connect Drive. Access tokens stay in memory; they are not included in backups. Signing out or switching accounts does not erase planner data and disables automatic backup. You can revoke Google permission through your Google account.
+
+Local files use Android's document picker, including supported external or cloud document providers. Direct Drive operations use your account's private app data folder and the drive.appdata permission. Encrypted backups are listed, downloaded and validated before the existing restore review. Deleting a Drive backup is permanent and requires confirmation. Signing out does not delete your backups.
+
+Backup files use password-based authenticated AES-GCM encryption. Keep your recovery passphrase: the developer cannot recover it. It is not included in the archive. Automatic backup stores a device-protected copy of that passphrase using Android Keystore; your original passphrase can still restore the backup on another device. App passwords, device keys, biometric credentials and Google tokens are excluded from backup content.
+
+Automatic Drive backup is optional and uses Android background work with daily, weekly or calendar-month intervals and optional Wi-Fi restriction. Android may delay execution. Retention deletes older automatic copies according to your selected count; manual copies are not deleted by retention. A scheduled job is not a completed backup. Success is recorded only after upload and downloaded-ciphertext checksum verification. Expired authorization may require reconnecting Drive in the foreground.
+
+Multi-device synchronization and conflict merging are not implemented in this candidate. Manual restore is not automatic synchronization. Restore may require your confirmation and recovery passphrase.
+
+Anonymous installation registration is separately optional. It sends platform, build version and last connection to AppCore using an isolated anonymous identity. It does not send your Google profile, planner content, account identifiers or hardware identifiers. Missing analytics are not counted as zero. This candidate does not report unique Google account totals.

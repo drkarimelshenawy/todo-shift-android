@@ -16,8 +16,11 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 81
-        versionName = "4.4.2"
+        versionCode = 82
+        versionName = "4.4.3"
+        val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()
+        require(googleClient.isEmpty() || googleClient.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")))
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClient\"")
         // Keep this release identity synchronized with tools/PREMIUM_CANDIDATE.json.
     }
 
@@ -31,7 +34,7 @@ android {
                 !signingPassword.isNullOrBlank()) {
                 storeFile = file(keyPath)
                 storePassword = signingPassword
-                keyAlias = "exmore"
+                keyAlias = System.getenv("EXMORE_SIGNING_ALIAS") ?: "exmore"
                 keyPassword = signingPassword
             }
         }
@@ -61,6 +64,11 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-messaging")

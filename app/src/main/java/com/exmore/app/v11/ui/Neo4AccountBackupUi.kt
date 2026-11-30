@@ -299,20 +299,23 @@ fun Neo4AccountBackupPage(
             Text(neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"))
         }
         HorizontalDivider()
+        GoogleAccountSettings(arabic = !LocalNeoEnglish.current)
+        GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current)
+        HorizontalDivider()
         var cloudExpanded by remember { mutableStateOf(false) }
         TextButton(onClick = { cloudExpanded = !cloudExpanded }) {
             Text(
                 neoLabel(
-                    "Google Drive — غير متاح حاليًا",
-                    "Google Drive — currently unavailable",
+                    "حالة النسخ التلقائي والمزامنة",
+                    "Automatic backup and sync status",
                 )
             )
         }
         if (cloudExpanded) {
             Text(
                 neoLabel(
-                    "غير متصل: النسخ اليدوي متاح، والنسخ السحابي والجدولة غير مفعّلين.",
-                    "Not connected: manual backup is available; cloud backup and scheduling are inactive.",
+                    "المزامنة بين الأجهزة غير مفعّلة. النسخ التلقائي يحتاج تفعيله من إعدادات Drive والتحقق من أول عملية ناجحة.",
+                    "Multi-device sync is inactive. Automatic backup requires enabling in Drive settings and confirming its first successful run.",
                 )
             )
             Text(

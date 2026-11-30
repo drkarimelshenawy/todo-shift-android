@@ -26,7 +26,7 @@ fun Neo4LegalHub(onBack: () -> Unit) {
         if (selected == null) {
             Text(neoLabel("الخصوصية والسياسات", "Privacy & Legal"), style = MaterialTheme.typography.titleLarge)
             Text(neoLabel("نصوص مراجعة؛ بيانات المطور وروابط النشر لم تُستكمل.", "Review drafts; developer details and publication URLs are incomplete."))
-            listOf("privacy" to neoLabel("سياسة الخصوصية", "Privacy Policy"), "terms" to neoLabel("شروط الاستخدام", "Terms of Use"),
+            listOf("user-owned-data" to neoLabel("ملكية البيانات — الإفصاح الحالي", "User-owned data — current disclosure"), "privacy" to neoLabel("سياسة الخصوصية — مسودة سابقة", "Privacy Policy — earlier draft"), "terms" to neoLabel("شروط الاستخدام", "Terms of Use"),
                 "backup-sync" to neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"), "google-data" to neoLabel("استخدام بيانات Google", "Google data usage")).forEach { (slug, title) ->
                 OutlinedButton(onClick = { selected = slug }, modifier = Modifier.fillMaxWidth()) { Text(title) }
             }

@@ -10,6 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import com.exmore.app.v11.*
 
 @Composable
@@ -40,12 +45,22 @@ fun BoxScope.NeoTodayDecoration(today: Boolean, tomorrow: Boolean, p: NeoAppeara
         when (p.todayStyle) {
             NeoTodayStyle.NONE -> Unit
             NeoTodayStyle.CIRCLE ->
-                Box(
+                Canvas(
                     Modifier.align(Alignment.TopStart)
-                        .padding(1.dp)
-                        .size(28.dp)
-                        .border(2.dp, color, CircleShape)
-                )
+                        .padding(start = 4.dp, top = 3.dp)
+                        .size(27.dp)
+                ) {
+                    // Open, tapered brush ring; transparent centre preserves shift colours.
+                    val inset = 3.dp.toPx()
+                    val oval = Size(size.width - 2 * inset, size.height - 2 * inset)
+                    for (i in 0 until 40) {
+                        val t = i / 39f
+                        drawArc(color.copy(alpha = .45f + .45f * t),
+                            -68f + i * 8f, 9f, false,
+                            Offset(inset, inset), oval,
+                            style = Stroke((.65f + 1.6f * kotlin.math.sin(t * Math.PI).toFloat()).dp.toPx(), cap = StrokeCap.Round))
+                    }
+                }
             NeoTodayStyle.GLOW,
             NeoTodayStyle.PULSE ->
                 Box(

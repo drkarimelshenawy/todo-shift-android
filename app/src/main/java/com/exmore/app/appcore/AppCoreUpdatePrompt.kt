@@ -12,12 +12,24 @@ object AppCoreUpdatePrompt {
     private val executor = Executors.newSingleThreadExecutor()
     private val checked = AtomicBoolean(false)
     @Volatile private var lastAttempt = -3600000L
-    fun check(activity: Activity) {
+    fun check(activity: Activity, manual: Boolean = false) {
         if (AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt")) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastAttempt < 3600000L || !checked.compareAndSet(false, true)) return
+        if ((!manual && now - lastAttempt < 3600000L) || !checked.compareAndSet(false, true)) return
         lastAttempt = now
         executor.execute {
+            val resolution = try { AppCorePolicyV2.check(BuildConfig.VERSION_CODE) } catch (_: Exception) { AppCorePolicyV2.Resolution() }
+            if (!resolution.legacyFallback) {
+                checked.set(false)
+                activity.runOnUiThread {
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        resolution.release?.let { AppCoreUpdateDialog.show(activity, it) }
+                        if (manual && resolution.release == null) android.widget.Toast.makeText(activity,
+                            "No update available / تعذر العثور على تحديث متاح", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+                return@execute
+            }
             val release = try { runCatching { AppCoreReleaseClient.check(BuildConfig.VERSION_CODE) }.getOrNull() } finally { checked.set(false) } ?: return@execute
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed || AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt")) return@runOnUiThread

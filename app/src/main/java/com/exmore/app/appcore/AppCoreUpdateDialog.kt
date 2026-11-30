@@ -2,7 +2,11 @@ package com.exmore.app.appcore
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.ComponentDialog
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,67 +14,94 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.exmore.app.BuildConfig
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import com.exmore.app.R
+import com.exmore.app.v11.NeoAppearanceStore
+import com.exmore.app.v11.NeoLanguage
+import com.exmore.app.v11.ui.neoColorScheme
+import kotlinx.coroutines.launch
 
 object AppCoreUpdateDialog {
-    private val executor = Executors.newSingleThreadExecutor()
-    private fun text(ar: String, en: String) = if (java.util.Locale.getDefault().language == "ar") ar else en
-    fun show(activity: Activity, r: AppCorePolicyV2.Release) {
-        val dialog = androidx.activity.ComponentDialog(activity)
-        val cancel = AtomicBoolean(false)
-        dialog.setOnDismissListener { cancel.set(true) }
+    private var showing: java.lang.ref.WeakReference<ComponentDialog>? = null
+    private fun arabic(context: android.content.Context): Boolean = when(NeoAppearanceStore(context).load().language) {
+        NeoLanguage.ARABIC -> true
+        NeoLanguage.ENGLISH -> false
+        else -> java.util.Locale.getDefault().language == "ar"
+    }
+    fun show(activity: Activity, release: AppCorePolicyV2.Release) {
+        if(showing?.get()?.isShowing == true) return
+        val dialog = ComponentDialog(activity); showing = java.lang.ref.WeakReference(dialog)
         dialog.setContentView(ComposeView(activity).apply { setContent {
-            MaterialTheme(colorScheme = if (androidx.compose.foundation.isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                var phase by remember { mutableStateOf("") }
-                var done by remember { mutableLongStateOf(0L) }
-                var elapsed by remember { mutableLongStateOf(0L) }
-                var busy by remember { mutableStateOf(false) }
-                var error by remember { mutableStateOf(false) }
-                Surface(shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("ExMore", style = MaterialTheme.typography.titleLarge)
-                        Text(r.title.ifBlank { text("إصدار جديد متاح", "New version available") })
-                        Text("${BuildConfig.VERSION_NAME} → ${r.version} • ${r.bytes / 1024} KB")
-                        Text(r.message); Text(r.notes.take(4000))
-                        if (r.required) Text(text("يلزم التحديث للخدمات المتصلة. بياناتك ووظائفك المحلية متاحة.", "Update required for connected services. Local data and functions remain available."))
-                        if (busy) {
-                            LinearProgressIndicator(progress = { (done.toDouble() / r.bytes).toFloat() }, modifier = Modifier.fillMaxWidth())
-                            Text("${done * 100 / r.bytes}% • ${done / 1024} / ${r.bytes / 1024} KB")
-                            if (elapsed > 2000 && done > 0) Text("${done * 1000 / elapsed / 1024} KB/s • ~${(r.bytes - done) * elapsed / done / 1000}s")
-                            TextButton(onClick = { cancel.set(true) }) { Text(text("إلغاء التنزيل", "Cancel download")) }
-                        }
-                        Text(phase, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                        Button(enabled = !busy, onClick = {
-                            cancel.set(false); busy = true; error = false; done = 0
-                            phase = text("جارٍ التنزيل ثم التحقق من السلامة والتوقيع…", "Downloading, then verifying integrity and signature…")
-                            executor.execute {
-                                try {
-                                    val file = AppCoreApkDownload.download(activity.applicationContext, r, cancel) { count, _, ms ->
-                                        activity.runOnUiThread { done = count; elapsed = ms }
-                                    }
-                                    activity.runOnUiThread {
-                                        busy = false
-                                        if (!cancel.get() && !activity.isDestroyed) {
-                                            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.attachments", file)
-                                            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            runCatching { activity.startActivity(intent) }.onSuccess {
-                                                activity.getSharedPreferences("appcore_update_receipt", 0).edit().putInt("pendingCode", r.code).apply()
-                                                phase = text("أكمل التثبيت من نافذة Android", "Complete installation in Android")
-                                            }.onFailure { error = true; phase = text("تعذر فتح مثبت Android", "Unable to open Android installer") }
-                                        }
-                                    }
-                                } catch (_: Exception) { activity.runOnUiThread {
-                                    busy = false; error = true; phase = text("تعذر التحديث أو تم إلغاؤه. تحقق من الاتصال والمساحة ثم أعد المحاولة.", "Update failed or cancelled. Check connection and storage, then retry.")
-                                } }
+            val appearance = remember { NeoAppearanceStore(activity).load() }
+            val ar = arabic(activity)
+            fun label(arabic: String, english: String) = if(ar) arabic else english
+            MaterialTheme(colorScheme=neoColorScheme(appearance, androidx.compose.foundation.isSystemInDarkTheme())) {
+                CompositionLocalProvider(LocalLayoutDirection provides if(ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+                    val session by AppCoreUpdateSession.state.collectAsState()
+                    val s = if(session.release?.sha256 == release.sha256) session else AppCoreUpdateSession.State(release,total=release.bytes)
+                    val scope = rememberCoroutineScope()
+                    var installError by remember { mutableStateOf(false) }
+                    Surface(shape=MaterialTheme.shapes.extraLarge) {
+                        Column(Modifier.widthIn(max=440.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Image(painterResource(R.drawable.exmore_header_icon),null,Modifier.size(56.dp))
+                            Text("ExMore",style=MaterialTheme.typography.titleLarge)
+                            Text(release.title.ifBlank { label("إصدار جديد متاح","New version available") },style=MaterialTheme.typography.titleMedium)
+                            Text("${BuildConfig.VERSION_NAME} → ${release.version}")
+                            Text(android.text.format.Formatter.formatFileSize(activity,release.bytes))
+                            if(release.message.isNotBlank()) Text(release.message)
+                            if(release.notes.isNotBlank()) Text(release.notes.take(4000))
+                            Text(when(s.stage) {
+                                AppCoreUpdateSession.Stage.CONNECTING -> label("جارٍ الاتصال بخادم التنزيل…","Connecting to download server…")
+                                AppCoreUpdateSession.Stage.DOWNLOADING -> label("جارٍ تنزيل التحديث…","Downloading update…")
+                                AppCoreUpdateSession.Stage.DOWNLOADED -> label("اكتمل تنزيل الملف","Download completed")
+                                AppCoreUpdateSession.Stage.HASH -> label("جارٍ التحقق من سلامة الملف…","Verifying file integrity…")
+                                AppCoreUpdateSession.Stage.COMPATIBILITY -> label("جارٍ التحقق من التوقيع والتوافق…","Verifying signature and compatibility…")
+                                AppCoreUpdateSession.Stage.READY -> label("التحديث جاهز للتثبيت","Update ready to install")
+                                AppCoreUpdateSession.Stage.CHECKING_POLICY -> label("جارٍ التأكد من استمرار إتاحة التحديث…","Checking update is still available…")
+                                AppCoreUpdateSession.Stage.INSTALL_PERMISSION -> label("اسمح لهذا التطبيق بطلب التثبيت من إعدادات Android، ثم ارجع واضغط تثبيت. لن يتم التثبيت دون موافقتك.","Allow this app to request installation in Android settings, then return and tap Install. Installation requires your consent.")
+                                AppCoreUpdateSession.Stage.INSTALLER_OPENED, AppCoreUpdateSession.Stage.WAITING_INSTALL -> label("بانتظار التثبيت. يُؤكد النجاح بعد تشغيل الإصدار الجديد.","Waiting for installation. Success is confirmed after the new version runs.")
+                                AppCoreUpdateSession.Stage.CANCELLED -> label("أُلغي التنزيل. يمكن استئنافه إذا كان الخادم يدعم ذلك.","Download cancelled. Resume is available when supported by the server.")
+                                AppCoreUpdateSession.Stage.ERROR -> label("تعذر إتمام التحديث. تحقق من الاتصال والمساحة وإتاحة الإصدار ثم أعد المحاولة.","Unable to complete update. Check connection, storage and release availability, then retry.")
+                                else -> label("يمكنك متابعة استخدام التطبيق أثناء التنزيل","You can keep using the app while downloading")
+                            })
+                            if(s.stage == AppCoreUpdateSession.Stage.DOWNLOADING) {
+                                if(s.total > 0) {
+                                    LinearProgressIndicator(progress={ (s.received.toDouble()/s.total).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth())
+                                    Text("${s.received*100/s.total}% • ${android.text.format.Formatter.formatFileSize(activity,s.received)} / ${android.text.format.Formatter.formatFileSize(activity,s.total)}")
+                                } else LinearProgressIndicator(Modifier.fillMaxWidth())
+                                s.speed?.let { speed -> Text(android.text.format.Formatter.formatFileSize(activity,speed)+label("/ثانية","/s")) }
+                                s.remainingSeconds?.let { seconds -> Text(label("الوقت المتبقي تقريبيًا: ","Estimated remaining: ")+"${seconds}s") }
+                            } else if(s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if(release.required) Text(label("يلزم التحديث للخدمات المتصلة. بياناتك ووظائفك المحلية تظل متاحة.","An update is required for connected services. Local data and functions remain available."))
+                            if(installError) Text(label("تعذر فتح التثبيت. أعد المحاولة.","Unable to open installation. Try again."),color=MaterialTheme.colorScheme.error)
+                            if(s.stage == AppCoreUpdateSession.Stage.INSTALL_PERMISSION) {
+                                Button(onClick={ runCatching { activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))) }.onFailure { installError=true } }) {
+                                    Text(label("فتح إذن التثبيت","Open installation permission"))
+                                }
                             }
-                        }) { Text(text("تحديث الآن / إعادة المحاولة", "Update now / Retry")) }
-                        TextButton(enabled = !busy, onClick = { dialog.dismiss() }) {
-                            Text(if (r.required) text("الوظائف المحلية", "Local functions") else text("لاحقًا", "Later"))
+                            if(s.file != null && !s.busy) Button(onClick={
+                                scope.launch {
+                                    installError=false
+                                    val file=AppCoreUpdateSession.prepareInstall(activity.applicationContext) ?: return@launch
+                                    if(!activity.packageManager.canRequestPackageInstalls()) { AppCoreUpdateSession.permissionRequired(); return@launch }
+                                    val uri=FileProvider.getUriForFile(activity,"${activity.packageName}.attachments",file)
+                                    runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                                        .onSuccess {
+                                            activity.getSharedPreferences("appcore_update_receipt",0).edit().putInt("pendingCode",release.code).apply()
+                                            AppCoreUpdateSession.installerOpened()
+                                        }.onFailure { installError=true }
+                                }
+                            }) { Text(label("تثبيت التحديث","Install update")) }
+                            if(!s.busy && s.file == null) Button(onClick={ AppCoreUpdateSession.start(activity.applicationContext,release) }) {
+                                Text(if(s.stage == AppCoreUpdateSession.Stage.CANCELLED || s.stage == AppCoreUpdateSession.Stage.ERROR) label("استئناف / إعادة المحاولة","Resume / Retry") else label("تحديث الآن","Update now"))
+                            }
+                            if(s.busy && s.stage != AppCoreUpdateSession.Stage.CHECKING_POLICY) TextButton(onClick={ AppCoreUpdateSession.cancel() }) { Text(label("إلغاء التنزيل","Cancel download")) }
+                            TextButton(onClick={ dialog.dismiss() }) { Text(if(s.busy) label("متابعة استخدام التطبيق","Keep using the app") else if(release.required) label("الوظائف المحلية","Local functions") else label("لاحقًا","Later")) }
                         }
                     }
                 }
@@ -79,10 +110,12 @@ object AppCoreUpdateDialog {
         dialog.show()
     }
     fun confirmInstalled(context: android.content.Context) {
-        val p = context.getSharedPreferences("appcore_update_receipt", 0)
-        if (p.getInt("pendingCode", -1) == BuildConfig.VERSION_CODE) {
-            p.edit().remove("pendingCode").putInt("confirmedCode", BuildConfig.VERSION_CODE).apply()
-            Toast.makeText(context, text("تم تحديث التطبيق بنجاح", "Application updated successfully"), Toast.LENGTH_LONG).show()
+        AppCoreUpdateSession.waitingForInstaller()
+        val p=context.getSharedPreferences("appcore_update_receipt",0)
+        if(p.getInt("pendingCode",-1)==BuildConfig.VERSION_CODE) {
+            p.edit().remove("pendingCode").putInt("confirmedCode",BuildConfig.VERSION_CODE).apply()
+            Toast.makeText(context,if(arabic(context)) "تم تحديث التطبيق بنجاح" else "Application updated successfully",Toast.LENGTH_LONG).show()
+            AppCoreRegistry.heartbeat(context,BuildConfig.VERSION_CODE)
         }
     }
 }

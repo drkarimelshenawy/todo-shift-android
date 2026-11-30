@@ -13,6 +13,11 @@ object AppCoreUpdatePrompt {
     private val checked = AtomicBoolean(false)
     @Volatile private var lastAttempt = -3600000L
     fun check(activity: Activity, manual: Boolean = false) {
+        if(manual) AppCoreUpdateSession.state.value.release?.let {
+            if(AppCoreUpdateSession.state.value.stage != AppCoreUpdateSession.Stage.IDLE) {
+                AppCoreUpdateDialog.show(activity,it); return
+            }
+        }
         if (AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt")) return
         val now = android.os.SystemClock.elapsedRealtime()
         if ((!manual && now - lastAttempt < 3600000L) || !checked.compareAndSet(false, true)) return

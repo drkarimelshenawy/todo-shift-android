@@ -26,6 +26,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Restore original signing configuration
+        id: signing
+        continue-on-error: true
         env:
           KEYSTORE_B64: ${{ secrets.EXMORE_KEYSTORE_B64 }}
           EXMORE_SIGNING_PASSWORD: ${{ secrets.EXMORE_KEYSTORE_PASSWORD }}
@@ -33,9 +35,9 @@ jobs:
           test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
           chmod 600 "$RUNNER_TEMP/exmore.jks"
-          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias exmore -storepass:env EXMORE_SIGNING_PASSWORD > "$RUNNER_TEMP/original-certificate.txt"
+          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias exmore -storepass:env EXMORE_SIGNING_PASSWORD | tee "$RUNNER_TEMP/original-certificate.txt"
           grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
-      - name: Compile, focused security tests, lint and signed APK
+      - name: Compile, focused security tests and lint
         env:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
           EXMORE_SIGNING_PASSWORD: ${{ secrets.EXMORE_KEYSTORE_PASSWORD }}
@@ -43,8 +45,15 @@ jobs:
           set -o pipefail
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
             :app:testDebugUnitTest --tests 'com.exmore.app.appcore.*' --tests 'com.exmore.app.backup.*' \
-            :cashbook-core:check :app:lintDebug :app:assembleRelease --stacktrace
+            :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+      - name: Build original-key APK only after certificate acceptance
+        if: steps.signing.outcome == 'success'
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.EXMORE_KEYSTORE_PASSWORD }}
+        run: gradle --no-daemon --max-workers=2 :app:assembleRelease
       - name: Independently verify candidate
+        if: steps.signing.outcome == 'success'
         run: |
           mkdir -p delivery
           APK=app/build/outputs/apk/release/app-release.apk
@@ -57,7 +66,7 @@ jobs:
           git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
           cp "$RUNNER_TEMP/original-certificate.txt" delivery/ORIGINAL-CERTIFICATE.txt
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: success() && steps.signing.outcome == 'success'
         with:
           name: ExMore-4.4.4-vc83-original-key-CANDIDATE
           path: delivery/
@@ -71,6 +80,12 @@ jobs:
             app/build/reports/tests/
             app/build/reports/lint-results-debug.*
             cashbook-core/build/test-results/
+            ${{ runner.temp }}/original-certificate.txt
+      - name: Require original signing acceptance
+        if: steps.signing.outcome != 'success'
+        run: |
+          echo 'Original signing certificate was not accepted; compilation evidence is retained, but no APK is distributed.'
+          exit 1
       - name: Remove transient original signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/exmore.jks"

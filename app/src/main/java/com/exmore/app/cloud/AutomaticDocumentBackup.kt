@@ -47,15 +47,20 @@ class DocumentBackupWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p)
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c=applicationContext;val p=AutomaticDocumentBackup.prefs(c)
         if(!AutomaticDocumentBackup.enabled(c)) return@withContext Result.success()
+        val selectedTree=p.getString("tree",null) ?: return@withContext Result.failure()
+        val binding=p.getString("secret",null) ?: return@withContext Result.failure()
+        fun current() = !isStopped && AutomaticDocumentBackup.enabled(c) && p.getString("tree",null)==selectedTree && p.getString("secret",null)==binding
         if(p.getBoolean("wifiOnly",false)) {
             val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             if(cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)!=true) return@withContext Result.retry()
         }
         var created: Uri?=null;var secret: CharArray?=null;var verified=false
         try {
-            val tree=Uri.parse(requireNotNull(p.getString("tree",null)));val resolver=c.contentResolver
+            check(current())
+            val tree=Uri.parse(selectedTree);val resolver=c.contentResolver
             val parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))
-            secret=AutomaticDriveBackup.recoverSecret(requireNotNull(p.getString("secret",null)))
+            secret=AutomaticDriveBackup.recoverSecret(binding)
+            check(current())
             val uri=requireNotNull(DocumentsContract.createDocument(resolver,parent,"application/octet-stream","ExMore-auto-doc-${System.currentTimeMillis()}.tdsb"))
             created=uri;val md=MessageDigest.getInstance("SHA-256")
             requireNotNull(resolver.openOutputStream(uri,"wt")).use { raw ->
@@ -63,7 +68,7 @@ class DocumentBackupWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p)
             }
             val expected=md.digest();val actual=MessageDigest.getInstance("SHA-256");var size=0L
             requireNotNull(resolver.openInputStream(uri)).use { input -> val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;size+=n;require(size<=32L*1024*1024+128);actual.update(b,0,n)} }
-            require(size>0 && expected.contentEquals(actual.digest()));verified=true
+            require(size>0 && expected.contentEquals(actual.digest()));check(current());verified=true
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("status","success").apply()
             runCatching {
                 val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))
@@ -71,11 +76,11 @@ class DocumentBackupWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p)
                 resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME),null,null,null)?.use { cursor ->
                     while(cursor.moveToNext()) { val name=cursor.getString(1);if(name.matches(Regex("ExMore-auto-doc-[0-9]+\\.tdsb"))) rows+=name to DocumentsContract.buildDocumentUriUsingTree(tree,cursor.getString(0)) }
                 }
-                rows.sortedByDescending {it.first}.drop(p.getInt("retention",5).coerceIn(1,50)).forEach {DocumentsContract.deleteDocument(resolver,it.second)}
+                rows.sortedByDescending {it.first}.drop(p.getInt("retention",5).coerceIn(1,50)).forEach {check(current());DocumentsContract.deleteDocument(resolver,it.second)}
             }
-            AutomaticDocumentBackup.enqueue(c);Result.success()
+            check(current());AutomaticDocumentBackup.enqueue(c);Result.success()
         } catch(e: kotlinx.coroutines.CancellationException) {throw e}
-        catch(_: Exception) {p.edit().putString("status","retry").apply();if(runAttemptCount<3)Result.retry() else Result.failure()}
+        catch(_: Exception) {if(!current()) Result.success() else {p.edit().putString("status","retry").apply();if(runAttemptCount<3)Result.retry() else Result.failure()}}
         finally {secret?.fill('\u0000');if(!verified)created?.let {runCatching {DocumentsContract.deleteDocument(c.contentResolver,it)}}}
     }
 }

@@ -10,6 +10,8 @@ import androidx.test.uiautomator.Until
 import com.exmore.app.MainActivity
 import com.exmore.app.BuildConfig
 import com.exmore.app.v11.*
+import com.exmore.app.backup.*
+import java.io.ByteArrayOutputStream
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +19,32 @@ import org.junit.runner.RunWith
 /** Real installed app UI. The update dialog is an explicitly labelled visual fixture, not a published policy. */
 @RunWith(AndroidJUnit4::class)
 class ExMoreVisualDeviceTest {
+    @Test fun encryptedLocalBackupRestoresStableRecordsAndRejectsDamage() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val runtime=V11Runtime(context);val original=runtime.start()
+        val password="Android-Offline-Recovery-2026".toCharArray()
+        val backup=Neo4LocalBackup(context);val sections=BackupSection.entries.toSet()
+        fun encrypted()=ByteArrayOutputStream().also {backup.exportEncrypted(V11Storage(context).load(),it,sections,password)}.toByteArray()
+        val baseline=encrypted()
+        try {
+            val fixture=TaskV11("android-backup-fixture","Offline backup fixture",date="2026-11-30")
+            runtime.save(original.copy(tasks=original.tasks+fixture))
+            val snapshot=encrypted()
+            runtime.save(original)
+            assertTrue(runCatching {backup.preview(snapshot.inputStream(),"incorrect-recovery-passphrase".toCharArray())}.isFailure)
+            val damaged=snapshot.clone().also {it[it.lastIndex]=(it.last().toInt() xor 1).toByte()}
+            assertTrue(runCatching {backup.preview(damaged.inputStream(),password)}.isFailure)
+            assertEquals(original,V11Storage(context).load())
+            val prepared=Neo4LocalBackup(context).preview(snapshot.inputStream(),password)
+            val restored=backup.restore(prepared,prepared.token,sections,RestoreMode.REPLACE).database
+            assertEquals(original.tasks+fixture,restored.tasks)
+            assertEquals(restored,V11Storage(context).load())
+        } finally {
+            val prepared=backup.preview(baseline.inputStream(),password)
+            backup.restore(prepared,prepared.token,sections,RestoreMode.REPLACE)
+            password.fill('\u0000');baseline.fill(0)
+        }
+    }
     @Test fun calendarAndUpdateWindowInEnglishArabicDarkAndAmoled() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext

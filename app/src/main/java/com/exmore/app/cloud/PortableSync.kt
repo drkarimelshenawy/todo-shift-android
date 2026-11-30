@@ -149,8 +149,9 @@ class PortableSync(private val context: Context) {
         ZipOutputStream(out).use { zip -> (mapOf("manifest.json" to manifest.toString().toByteArray())+sections).forEach { (name,data) -> zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() } }
         return out.toByteArray()
     }
-    fun apply(drive: SyncTransport,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false): Outcome {
+    fun apply(drive: SyncTransport,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false,mayContinue: ()->Boolean = {true}): Outcome {
         require(plan.conflicts.isEmpty() || conflictsConfirmed)
+        check(mayContinue())
         check(account()==plan.account)
         if(!plan.changed) {
             check(backup.syncFingerprint()==plan.expected)
@@ -162,6 +163,7 @@ class PortableSync(private val context: Context) {
         val raw=serialize(plan.records)
         val envelope=try { EncryptedBackup.encrypt(raw,password) } finally { raw.fill(0) }
         val restored=synchronized(Neo4DataGate.monitor) {
+            check(mayContinue())
             if(requireBackground) check(!SyncVisibility.foreground)
             check(account()==plan.account)
             check(backup.syncFingerprint()==plan.expected) {"Local data or settings changed; retry sync"}
@@ -173,12 +175,12 @@ class PortableSync(private val context: Context) {
         prefs.edit().remove("reviewAfterRestore").apply()
         val file=File(context.cacheDir,"ExMore-sync-${java.util.UUID.randomUUID()}.tdsb")
         val uploaded=try {
-            check(account()==plan.account); file.writeBytes(envelope); drive.uploadSync(file)
+            check(mayContinue() && account()==plan.account); file.writeBytes(envelope); drive.uploadSync(file)
             // A verified successor contains the joined revisions and every tombstone. Only its observed predecessors are compacted.
-            plan.predecessors.forEach { previous -> runCatching { drive.delete(previous) } }
+            plan.predecessors.forEach { previous -> runCatching { check(mayContinue() && account()==plan.account); drive.delete(previous) } }
             true
         } catch(_: Exception) { false } finally { file.delete() }
-        if(uploaded) prefs.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
+        if(uploaded && mayContinue() && account()==plan.account) prefs.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
         return Outcome(restored,uploaded)
     }
     fun lastSuccess(): Long = if(prefs.getString("lastAccount",null)==GoogleAccountStore(context).account()?.email) prefs.getLong("lastSuccess",0) else 0

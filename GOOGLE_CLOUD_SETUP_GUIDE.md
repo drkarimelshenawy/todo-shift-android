@@ -1,125 +1,48 @@
-# Google Cloud Setup Guide — ExMore
+# ExMore — Google Cloud operational setup status
 
-> أحدث متابعة: 4.4.4 / 83 يتضمن المزامنة بالسجلات والحذف والتعارضات والنسخ التلقائي إلى Drive والمجلدات التي يدعمها Android. أعيد العثور على أسرار التوقيع الأصلية باسم TODOSHIFT والاسم المستعار todoshift، ونجح التحقق منها وبناء APK في GitHub Actions. البصمة الأصلية SHA-1 هي b22507fbf2898f42b6cde38e186163bcdd0acd05، وتختلف عن بصمة عميل Android المعروض في ملف Google الحالي. تعذر الوصول إلى Google Cloud Console؛ لا يوجد إثبات لتفعيل Drive أو صحة تسجيل الدخول بالشهادة الأصلية. راجع تقرير التسليم لنتائج التشغيل الفعلية؛ لا تعتبر أقسام التخطيط القديمة أدناه حالة الكود الحالية.
+Updated 30 November 2026. Implementation and external acceptance are separate. The native adapters, encrypted backup, document-provider scheduling and record sync are implemented; real Google authorization and Drive/two-device acceptance remain unverified. See `docs/FINAL-DEVELOPMENT-HANDOVER.md` for tested source and artifacts.
 
-> تحديث 30 نوفمبر 2026: بدأ تنفيذ الموصلات الفعلية في فرع `feat/exmore-final-user-owned-data-20261130`، بما فيها Credential Manager وتفويض Drive والنسخ المشفر اليدوي والجدولة. الأقسام القديمة أدناه تصف خط الأساس قبل التطوير وليست حالة الفرع الجديد. مرجع الحالة الحالية: `docs/FINAL-DEVELOPMENT-HANDOVER.md`. تعذر فتح Google Cloud Console، ولم يثبت تفعيل Drive أو نشر الموافقة أو نجاح OAuth على الجهاز. توجد معرفات Android وWeb فعلية في google-services.json، لكنها لا تثبت الجاهزية التشغيلية. لم تُنفذ المزامنة متعددة الأجهزة.
+## Verified identity and existing infrastructure
 
-أُعد في 4 نوفمبر 2026 بعد مراجعة وثائق Google وAndroid الرسمية. هذا دليل تفعيل لمرحلة لاحقة، وليس إعلانًا بأن ربط Google يعمل في السورس الحالي.
-
-## الحدود الحالية أولًا
-
-| داخل السورس الآن | يحتاج تنفيذًا أو إعدادًا لاحقًا |
+| Item | Actual value |
 |---|---|
-| واجهات Authentication / Authorization / Drive Backup / Scheduling / Sync Future | موصلات SDK الفعلية واختبارها |
-| `DisabledCloud` يعيد Unavailable وأزرار سحابية معطلة | تهيئة OAuth وتوصيل موصلات حقيقية إلى الواجهة |
-| تصدير واستعادة محليان بصيغة V2، وManifest وChecksums ومعاينة وتأكيد وRollback Journal | اختبار بناء Android، وفشل الكتابة، وانقطاع العملية على الهاتف |
-| تفضيلات يومي/أسبوعي/شهري/Wi-Fi محفوظة، ومخطط مواعيد خالص | WorkManager Worker حقيقي؛ لا توجد جدولة سحابية نشطة حاليًا |
-| صفحات سياسات عربية وإنجليزية للمراجعة | هوية المطور وبريد الدعم وروابط HTTPS عامة ومراجعة السياسة |
+| External application label | ExMore - Life Planner |
+| Package / namespace | com.exmore.app |
+| Existing Google / Firebase project | appcore-2026 |
+| AppCore project | exmore |
+| Original signing alias | todoshift |
+| Original certificate SHA-1 | b22507fbf2898f42b6cde38e186163bcdd0acd05 |
+| Original certificate SHA-256 | aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9 |
+| Existing Web client in source | 316863421809-fhjbra0e6d4vf10gnnc6bcj0rodvaegp.apps.googleusercontent.com |
+| Existing Android client in source | 316863421809-1uu5nf9jk24fd2n4outae6kgu395k2aa.apps.googleusercontent.com |
+| SHA-1 associated with that source Android client | 20800a20913c168e08408020fca373dbf84dcba2 — differs from the original signer |
 
-**إدخال Client IDs وحده لن يفعّل Drive. موصلات Credential Manager وAuthorizationClient وDrive وWorkManager لم تُنفّذ أو تُضف Dependencies لها في هذه المرحلة.**
+The fingerprints were extracted independently from original-signed APKs and matched against the original signing configuration recovered from GitHub Actions run 45530786388. Current CI uses the existing TODOSHIFT signing secrets without exporting them. The newer EXMORE keystore secrets contain another certificate and are deliberately rejected. No replacement certificate was generated.
 
-## 1. جهّز بيانات التطبيق
+The existing Web ID is consumed through Google's generated `default_web_client_id`; a validated `EXMORE_GOOGLE_WEB_CLIENT_ID` Gradle property can override it when actual console configuration requires it. Client IDs are public identifiers, not client secrets. The source SHA-1 mismatch does not prove another correct Android OAuth client is absent in Google Console.
 
-- الاسم: **ExMore**.
-- Package Name: **`com.exmore.app`**.
-- احتفظ بتسجيل Android القديم `com.todoshift.app` داخل مشروع Firebase/Google الحالي حتى اكتمال نقل المستخدمين؛ لا تعِد استخدامه كتسجيل للحزمة الجديدة.
-- أبقِ شهادة التوقيع الأصلية. لا تنشئ مفتاحًا بديلًا لتحديث نسخة المستخدم الحالية.
-- للحصول على بصمتي SHA-1 وSHA-256 من المفتاح الموجود، شغّل في بيئة المطور الأمر التالي؛ يطلب كلمة المرور تفاعليًا ولا يحفظها في الملف:
+## Actual access blocker
 
-```bash
-keytool -list -v -keystore "$TODOSHIFT_SIGNING_FILE"
-```
+Repeated Cloud Browser navigation to https://console.cloud.google.com/ returned “Site Unavailable — Unable to access this site”, including the final retry. No project, consent screen, API or OAuth settings were visible. This was not an observed login/2FA challenge. No Google settings were changed, and no project or paid service was created.
 
-- عند استخدام Play App Signing، استخدم شهادة App Signing المناسبة، لا تفترض أنها شهادة Upload Key.
-- تحقق من بصمة كل بناء فعلي. توجد في workflow الأصلي بصمة SHA-256 متوقعة `aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9`؛ هذه قيمة مقارنة من السورس، وليست نتيجة استخراج شهادة APK بُني هنا.
-- يتطلب Android OAuth Client عادة SHA-1؛ احتفظ أيضًا بـSHA-256 للتوثيق وفحص البناء والخدمات التي تحتاجه. لا تخترع قيمة SHA-1 أو تستنتجها من SHA-256.
+Required intervention is a working, authorized Google Cloud Console session in an accessible automation environment. If Google then requests account login, security verification or ownership confirmation, only that step needs owner interaction. Do not send passwords or OAuth access tokens in chat. The configuration operations below remain executable work once access is available; they are not represented as completed or delegated by default.
 
-مرجع: [Client authentication](https://developers.google.com/android/guides/client-auth).
+## One consolidated list of pending external work
 
-## 2. أنشئ مشروع Google Cloud
+1. Inspect the existing `appcore-2026` project; preserve all other applications and legacy Android registrations. Reuse it if appropriate. Do not create another project, database, server or billing plan.
+2. Check/enable Google Drive API v3. Inspect Google Auth Platform Branding, support/operator identity, Audience and publication status. Use actual verified owner information; do not invent support contacts or accept declarations that cannot be verified.
+3. Check Data Access: optional sign-in identity scopes; Drive authorization separately requests only `https://www.googleapis.com/auth/drive.appdata`. No account password, user content or Google identifiers go to AppCore. Follow Google's actual consent/verification requirements for the selected scopes and audience.
+4. Verify an Android OAuth client for `com.exmore.app` and original SHA-1 `b22507...acd05`; add/correct only the ExMore client if needed. Retain unrelated and legacy clients. Record SHA-256 above wherever applicable. Verify the Web client audience used by Credential Manager. Never embed a Web client secret, administrative key or service-account key in Android.
+5. Complete real operator/support information and publicly accessible HTTPS privacy/support pages, then configure actual URLs in Google. In-app AR/EN disclosure is updated; it does not establish public policy hosting or Google verification. Publication/verification must follow the real Google review, not a source-code flag.
+6. Run real original-signed sign-in, account switch/sign-out, Drive authorization denied/revoked/expired, encrypted upload/read-back/list/restore/delete and automatic scheduling. Verify account pinning and unchanged local content on switch/sign-out.
+7. On two independently installed Android devices using the same user-owned Drive account and recovery passphrase, verify concurrent edits, deletion tombstones, explicit conflicts, financial bundle integrity, offline changes, encrypted restore on a new device and work retry after process death/reboot. No claim of instantaneous or exactly timed background sync.
 
-1. افتح [Google Cloud Console](https://console.cloud.google.com/) بحساب المطور المسؤول.
-2. أنشئ مشروعًا مخصصًا للتطبيق أو اختر مشروعه المعتمد، وسجل Project ID الحقيقي.
-3. من مكتبة APIs & Services فعّل **Google Drive API**.
-4. لا تنشئ Service Account لتسجيل دخول مستخدمي الهاتف أو تضف مفتاح Service Account داخل APK. المسار المطلوب هو موافقة المستخدم على حسابه.
+## Implemented adapters and boundaries
 
-## 3. جهّز Google Auth Platform / OAuth Consent Screen
+`GoogleAccountStore` uses Android Credential Manager / Google ID. `GoogleDriveSettings` and workers use Google's AuthorizationClient with an explicitly selected Android account. Tokens remain in memory. `DriveFiles` uses Drive API v3 appDataFolder and encrypted transport streams with downloaded-ciphertext checksum verification. Manual restore reuses the existing archive inspection, selective restore, safety copy and transaction recovery engine.
 
-1. استكمل Branding: اسم التطبيق وبيانات الدعم والمطور الحقيقية.
-2. اختر Audience المناسب لحسابات المستخدمين المقصودة؛ أضف حسابات Test Users أثناء الاختبار عندما يلزم.
-3. انشر ملفات `legal/*.html` على HTTPS، بعد استكمال البيانات الناقصة وإزالة علامة المسودة عقب المراجعة.
-4. أضف روابط الخصوصية والاستخدام والدعم الموثقة إلى إعدادات التطبيق.
-5. في Data Access، اطلب أقل الصلاحيات اللازمة، وافصل إذن الهوية عن إذن Drive.
-6. لا تصف التطبيق بأنه Verified حتى تنتهي إجراءات Google المطلوبة فعليًا.
+Automatic Drive and persistable document-tree backups use WorkManager with daily/weekly/calendar-month scheduling, optional Wi-Fi and retention. The archive uses the user's portable recovery passphrase; only the optional scheduling convenience copy is wrapped with Android Keystore. A document provider's local read-back is not proof of remote provider replication.
 
-مرجع: [About Sign in with Google](https://developer.android.com/identity/sign-in/credential-manager-siwg).
+`RecordSync` / `PortableSync` use encrypted immutable revisions, stable keys, version vectors, retained tombstones and explicit conflicts. Related financial data forms one atomic conflict unit. Full state fingerprints reject changes during a merge; older manual restore requires review before further synchronization. Automatic sync is optional and defers foreground activity, conflicts and consent requests. No developer-owned user-data backend exists.
 
-## 4. أنشئ OAuth Clients الصحيحة
-
-1. أنشئ **Android Client** باسم الحزمة `com.exmore.app` وبصمة SHA-1 الصحيحة لشهادة البناء الذي ستختبره، واترك عميل `com.todoshift.app` القديم دون حذف أثناء الترحيل.
-2. أنشئ عملاء Android إضافيين للشهادات المختلفة التي يلزم دعمها، مثل اختبار ومفتاح Play، داخل المشروع المناسب.
-3. أنشئ **Web Client** عند استخدامه كـServer Client ID / audience ضمن مسار Credential Manager الموصى به.
-4. لا تضع Web Client Secret داخل Android، ولا ترفع مفاتيح التوقيع أو ملفات أسرار إلى السورس.
-5. أدخل معرفاتك الحقيقية من إعداد بناء محلي أو إعداد CI آمن بعد تنفيذ الموصلات. لا توجد معرفات OAuth تجريبية في التسليم.
-
-مرجع: [Google sign-in Android codelab](https://codelabs.developers.google.com/sign-in-with-google-android).
-
-## 5. نفّذ موصل تسجيل الهوية
-
-- استخدم **Android Credential Manager** وGoogle ID وفق الإرشادات الحالية، وليس Google Sign-In القديم أو GoogleAuthUtil أو One Tap القديم.
-- أضف Dependencies الضرورية فقط وقت التنفيذ: `androidx.credentials:credentials`، وموصل Play Services الخاص به، و`googleid` حسب الوثائق المعتمدة.
-- لم يتم اختيار أو تثبيت إصدارات لهذه المكتبات في هذا السورس. راجع [التنفيذ الرسمي](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation) و[إصدارات Google ID](https://developers.google.com/identity/android-credential-manager/releases) و[إصدارات Credentials](https://developer.android.com/jetpack/androidx/releases/credentials)، ثم ثبّت نسخ Stable متوافقة مع إعدادات المشروع في مراجعة منفصلة.
-- اربط الموصل بواجهة `GoogleAuthentication`، ومرر مضيف Activity / ActivityResult من طبقة Android، لا من محركات الحسابات أو الشيفتات.
-- عالج إلغاء المستخدم وغياب الحساب وفشل الخدمة دون حذف بيانات أو حجب الوظائف المحلية.
-- لو أُضيف خادم لاحقًا، يجب أن يتحقق الخادم من ID Tokens بالشكل الصحيح؛ لا تعتبر فك JWT محليًا بديلًا عن التحقق المطلوب للخادم.
-
-## 6. نفّذ تفويض Drive بصورة مستقلة
-
-- استخدم **AuthorizationClient** لطلب الصلاحيات عند الحاجة للنسخ.
-- نطاق المسار المقترح هو `https://www.googleapis.com/auth/drive.appdata` عندما تكون نسخ التطبيق الخاصة هي المطلوب.
-- نفّذ مسار PendingIntent / ActivityResult عندما يحتاج المستخدم للموافقة، وعالج الرفض وسحب الإذن.
-- اربط `DriveAuthorization.accountSubject` بالحساب المعروض والمقصود. لا ترفع نسخة في حساب آخر بالاعتماد على حساب افتراضي غير متحقق منه.
-- لا تستخدم ID Token مكان Drive Access Token، ولا تحفظ Tokens في نسخ JSON أو ملفات UI.
-- أضف صلاحية الإنترنت إلى Manifest فقط عند توصيل التنفيذ الشبكي الحقيقي. هذه المرحلة لا تضيفها.
-
-مرجع: [Authorize access to Google user data](https://developer.android.com/identity/authorization).
-
-## 7. نفّذ Drive Backup Adapter
-
-- نفّذ `DriveBackup` باستخدام Drive API v3 وواجهات IO قابلة للإلغاء، خارج Main Thread.
-- في app data space، أنشئ الملفات تحت `appDataFolder` واستعلم عن النسخ داخل `spaces=appDataFolder`.
-- ارفع أرشيف V2 الذي ينتجه `BackupExport` بدل إنشاء صيغة بيانات ثانية.
-- لا تسجّل نجاح النسخ إلا بعد اكتمال الرفع والتحقق من المعرف والحجم والبصمة والبيانات الوصفية المطلوبة.
-- اعرض النسخ المتاحة ثم نزّل الملف المرغوب ومرره إلى نفس Validation / Preview / Confirmation / Restore Coordinator المحلي.
-- حذف نسخة وإلغاء تفويض الحساب عمليتان مختلفتان. صمم واجهة الحذف وتأكيدها قبل تفعيلها؛ لا تفترض دعم Trash داخل appDataFolder.
-- قرر سياسة الاحتفاظ وعدد النسخ صراحة، وحدث السياسة؛ لم يُختر رقم احتفاظ تلقائي في هذا التسليم.
-
-مرجع: [Store application-specific data](https://developers.google.com/workspace/drive/api/guides/appdata).
-
-## 8. نفّذ الجدولة دون خدمة دائمة
-
-- نفّذ `BackupScheduling` بعمل فريد في WorkManager، دون Foreground Service مستمرة.
-- اربط العامل بحالة حساب وتفويض صالحين، وألغِه عند تسجيل الخروج أو تعطيل الجدولة.
-- طبّق قيد الشبكة المناسب. `UNMETERED` لا يعني Wi-Fi حصريًا في كل جهاز؛ إذا كانت السياسة Wi-Fi فقط فافحص Transport المناسب أيضًا.
-- وقت التنفيذ ليس موعدًا دقيقًا بسبب قيود Android والطاقة. للشهري التقويمي يمكن إعادة جدولة OneTimeWorkRequest من الموعد المخطط؛ لا تساوِ شهرًا دائمًا بـ30 يومًا.
-- في الخلفية، لا تحاول فتح شاشة موافقة تلقائيًا؛ أعد حالة تحتاج تفاعل المستخدم عند فقد الإذن.
-- راجع [تعريف Work Requests](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) و[إصدارات WorkManager](https://developer.android.com/jetpack/androidx/releases/work) قبل اختيار الإصدار.
-
-## 9. اختبار الربط والاستعادة قبل التفعيل
-
-- حساب اختبار واحد، ثم حساب آخر مع التأكد من عدم اختلاط النسخ.
-- رفض/إلغاء تسجيل الدخول، وإلغاء التفويض، وانقطاع الإنترنت، وانتهاء Token.
-- رفع نسخة، ظهورها في القائمة، تنزيلها، والتحقق من البصمة والمعاينة قبل الاستعادة.
-- استعادة على هاتف ثانٍ مع الحفاظ على بيانات الشيفتات والمهام والماليات، وإعداد حماية جديدة مناسبة للجهاز.
-- ملف ناقص، مسار غير مسموح، checksum خاطئ، إصدار غير مدعوم، وفشل كتابة أو قتل العملية أثناء المعاملة.
-- إيقاف الجدولة وتسجيل الخروج دون حذف قاعدة البيانات المحلية.
-- حذف نسخة مختارة ثم تأكيد عدم حذف غيرها.
-- فحص Local First دون أي حساب أو شبكة.
-
-## 10. الخصوصية والتشفير والمزامنة
-
-راجع [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy) و[متطلبات بيانات المستخدم في Google Play](https://support.google.com/googleplay/android-developer/answer/10144311) وفق الخدمات التي تُفعَّل فعلًا.
-
-الأرشيف الحالي **غير مشفر**، وSHA-256 يكشف التلف ولا يثبت موثوقية المرسل. لم تُنفذ إدارة مفاتيح متنقلة بين الأجهزة؛ لا تضف تشفيرًا يعتمد على Keystore الهاتف القديم وحده ثم تدّعي قابلية الاستعادة على هاتف جديد.
-
-واجهة `CloudSyncFuture` لا تنفذ Sync. يلزم تصميم مستقل لإصدارات السجلات والتعارض والحذف قبل أي مزامنة بين الأجهزة. لا تستخدم استعادة Snapshot تلقائية كبديل عن ذلك.
+`CloudContracts.kt` remains a legacy compatibility seam, with a fail-closed disabled fallback. Its presence does not describe the native adapters as unimplemented and does not establish external readiness. `CloudReadinessStore` retains historical local backup preferences and identifiers; they were not arbitrarily migrated.

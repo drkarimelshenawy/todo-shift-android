@@ -82,6 +82,23 @@ class PortableSyncTest {
             assertEquals(before,V11Storage(c).load());assertTrue(drive.data.isEmpty())
         } finally {SyncVisibility.setForeground(false)}
     }
+    @Test fun aReplacedBackgroundRunCannotRestoreOrUpload() {
+        val c=device("replaced-run");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val engine=PortableSync(c);val plan=engine.prepare(drive,password);val before=V11Storage(c).load()
+        assertTrue(runCatching {engine.apply(drive,plan,password,false,mayContinue={false})}.isFailure)
+        assertEquals(before,V11Storage(c).load());assertTrue(drive.data.isEmpty())
+    }
+    @Test fun backgroundBindingRejectsAccountAndRecoverySettingsReplacement() {
+        val c=device("binding");val email="fixture@example.test"
+        val p=c.getSharedPreferences("exmore_private_backup_schedule",0)
+        p.edit().putBoolean("enabled",true).putString("account",email).putString("secret","ciphertext-a").commit()
+        assertTrue(AutomaticDriveBackup.isCurrent(c,email,"ciphertext-a"))
+        p.edit().putString("secret","ciphertext-b").commit()
+        assertFalse(AutomaticDriveBackup.isCurrent(c,email,"ciphertext-a"))
+        c.getSharedPreferences("exmore_google_profile",0).edit().putString("email","other@example.test").commit()
+        p.edit().putString("account","other@example.test").commit()
+        assertFalse(AutomaticDriveBackup.isCurrent(c,email,"ciphertext-b"))
+    }
     @Test fun anOlderRestoreCannotSilentlyOverwriteNewerSyncedData() {
         val c=device("restore-review");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
         val backup=Neo4LocalBackup(c)

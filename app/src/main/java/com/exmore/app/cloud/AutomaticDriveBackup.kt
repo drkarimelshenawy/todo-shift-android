@@ -80,6 +80,9 @@ object AutomaticDriveBackup {
         prefs(c).edit().putLong("nextEstimated", due.toEpochMilli()).apply()
     }
     internal fun active(c: Context) = prefs(c).getBoolean("enabled", false) && prefs(c).getString("account", null) == GoogleAccountStore(c).account()?.email
+    internal fun binding(c: Context) = prefs(c).getString("secret",null)
+    internal fun isCurrent(c: Context,email: String,binding: String) = active(c) &&
+        prefs(c).getString("account",null)==email && prefs(c).getString("secret",null)==binding
     internal fun retention(c: Context) = prefs(c).getInt("retention", 5).coerceIn(1, 50)
     internal fun success(c: Context) { prefs(c).edit().putLong("lastSuccess", System.currentTimeMillis()).putString("status", "success").apply() }
     internal fun needsAttention(c: Context) { prefs(c).edit().putString("status", "authorization_required").apply() }
@@ -93,6 +96,9 @@ class UserDriveBackupWorker(context: Context, params: WorkerParameters) : Corout
         val c = applicationContext
         if (!AutomaticDriveBackup.active(c)) return@withContext Result.failure()
         val schedule = CloudReadinessStore(c).schedule()
+        val email = GoogleAccountStore(c).account()?.email ?: return@withContext Result.success()
+        val binding = AutomaticDriveBackup.binding(c) ?: return@withContext Result.success()
+        fun current() = !isStopped && AutomaticDriveBackup.isCurrent(c,email,binding)
         if (schedule.frequency == BackupFrequency.DISABLED) return@withContext Result.success()
         if (schedule.wifiOnly) {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
@@ -102,25 +108,26 @@ class UserDriveBackupWorker(context: Context, params: WorkerParameters) : Corout
         val file = File(c.cacheDir, "ExMore-auto-${System.currentTimeMillis()}.tdsb")
         var secret: CharArray? = null
         try {
-            val email = requireNotNull(GoogleAccountStore(c).account()?.email)
             val auth = Tasks.await(Identity.getAuthorizationClient(c).authorize(AuthorizationRequest.builder()
                 .setAccount(Account(email, "com.google")).setRequestedScopes(listOf(Scope(CloudScope.DRIVE_APPDATA))).build()), 30, TimeUnit.SECONDS)
             if (auth.hasResolution() || auth.accessToken == null || !auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA)) {
-                AutomaticDriveBackup.needsAttention(c); return@withContext Result.failure()
+                if(current()) AutomaticDriveBackup.needsAttention(c)
+                return@withContext Result.failure()
             }
-            check(AutomaticDriveBackup.active(c))
-            secret = AutomaticDriveBackup.secret(c)
+            check(current())
+            secret = AutomaticDriveBackup.recoverSecret(binding)
             file.outputStream().use { Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(), it, BackupSection.entries.toSet(), requireNotNull(secret)) }
             val drive = DriveFiles(requireNotNull(auth.accessToken))
             com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
-            check(AutomaticDriveBackup.active(c)); drive.upload(file)
-            check(AutomaticDriveBackup.active(c)); AutomaticDriveBackup.success(c)
+            check(current()); drive.upload(file)
+            check(current()); AutomaticDriveBackup.success(c)
             // Retention applies only to automatic copies; manual copies are never removed.
-            runCatching { drive.list().filter { it.name.startsWith("ExMore-auto-") }.drop(AutomaticDriveBackup.retention(c)).forEach { drive.delete(it) } }
+            runCatching { drive.list().filter { it.name.startsWith("ExMore-auto-") }.drop(AutomaticDriveBackup.retention(c)).forEach { check(current()); drive.delete(it) } }
+            check(current())
             AutomaticDriveBackup.enqueue(c, Instant.now(), schedule)
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { if (runAttemptCount < 3) Result.retry() else { AutomaticDriveBackup.needsAttention(c); Result.failure() } }
+        catch (_: Exception) { if(!current()) Result.success() else if (runAttemptCount < 3) Result.retry() else { AutomaticDriveBackup.needsAttention(c); Result.failure() } }
         finally { secret?.fill('\u0000'); file.delete() }
     }
 }

@@ -13,9 +13,9 @@ object AppCoreUpdatePrompt {
     private val checked = AtomicBoolean(false)
     @Volatile private var lastAttempt = -3600000L
     fun check(activity: Activity, manual: Boolean = false) {
-        if(manual) AppCoreUpdateSession.state.value.release?.let {
-            if(AppCoreUpdateSession.state.value.stage != AppCoreUpdateSession.Stage.IDLE) {
-                AppCoreUpdateDialog.show(activity,it); return
+        if(manual) AppCoreUpdateSession.state.value.let { state ->
+            if(state.busy && state.release != null) {
+                AppCoreUpdateDialog.show(activity,state.release); return
             }
         }
         if (!manual && (AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt"))) return
@@ -32,7 +32,7 @@ object AppCoreUpdatePrompt {
                     if (!activity.isFinishing && !activity.isDestroyed) {
                         resolution.release?.let { AppCoreUpdateDialog.show(activity, it) }
                         if (manual && resolution.release == null) android.widget.Toast.makeText(activity,
-                            "No update available / تعذر العثور على تحديث متاح", android.widget.Toast.LENGTH_LONG).show()
+                            if(arabic) "تعذر العثور على تحديث متاح حاليًا" else "No update could be found at this time", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
                 return@execute

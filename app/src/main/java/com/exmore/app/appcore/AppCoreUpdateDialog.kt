@@ -34,8 +34,11 @@ object AppCoreUpdateDialog {
         NeoLanguage.ENGLISH -> false
         else -> java.util.Locale.getDefault().language == "ar"
     }
-    fun show(activity: Activity, release: AppCorePolicyV2.Release) {
+    fun show(activity: Activity, requestedRelease: AppCorePolicyV2.Release) {
         if(showing?.get()?.isShowing == true) return
+        // Keep controls attached to the actual active transfer; an idle manual check can discover a replacement policy.
+        val session=AppCoreUpdateSession.state.value
+        val release=if(session.busy) session.release ?: requestedRelease else requestedRelease
         val dialog = ComponentDialog(activity); showing = java.lang.ref.WeakReference(dialog)
         val lifecycle=(activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
         val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->

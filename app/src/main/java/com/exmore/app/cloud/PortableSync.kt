@@ -99,8 +99,10 @@ class PortableSync(private val context: Context) {
                 try { deserialize(plain) } finally { plain.fill(0) }
             } else emptyMap()
         }
-        var merged=RecordSync.capture(device(),records(sections.filterKeys { it!="manifest.json" }),previous)
+        val review=prefs.getBoolean("reviewAfterRestore",false) && previous.isNotEmpty()
+        var merged=if(review && preferRemote==true) previous else RecordSync.capture(device(),records(sections.filterKeys { it!="manifest.json" }),previous)
         val conflicts=mutableSetOf<String>()
+        if(review) conflicts+="restore-review"
         val copies=drive.listSync(); require(copies.size<=200) { "Sync history requires consolidation" }
         for(entry in copies.sortedBy { it.created }) {
             check(account()==email)
@@ -114,7 +116,7 @@ class PortableSync(private val context: Context) {
             } finally { file.delete() }
         }
         check(account()==email && backup.syncFingerprint()==expected) { "Local data changed; retry sync" }
-        return Plan(merged,conflicts,sections,JSONObject(String(sections.getValue("manifest.json"))),expected,email,merged!=previous,copies)
+        return Plan(merged,conflicts,sections,JSONObject(String(sections.getValue("manifest.json"))),expected,email,merged!=previous || review,copies)
     }
     private fun archive(plan: Plan): ByteArray {
         val db=JSONObject(); val sections=linkedMapOf<String,ByteArray>()
@@ -152,7 +154,7 @@ class PortableSync(private val context: Context) {
         check(account()==plan.account)
         if(!plan.changed) {
             check(backup.syncFingerprint()==plan.expected)
-            prefs.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
+            prefs.edit().remove("reviewAfterRestore").putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
             return Outcome(null,true)
         }
         val data=archive(plan)
@@ -162,10 +164,13 @@ class PortableSync(private val context: Context) {
         val restored=synchronized(Neo4DataGate.monitor) {
             if(requireBackground) check(!SyncVisibility.foreground)
             check(account()==plan.account)
-            backup.restore(prepared,prepared.token,BackupSection.entries.toSet(),RestoreMode.REPLACE,plan.expected)
+            check(backup.syncFingerprint()==plan.expected) {"Local data or settings changed; retry sync"}
+            backup.restore(prepared,prepared.token,BackupSection.entries.toSet(),RestoreMode.REPLACE,syncRestore=true)
         }
-        val local=baseline(plan.account); val output=local.startWrite()
+        val local=baseline(plan.account)
+        val output=try {local.startWrite()} catch(_: Exception) {return Outcome(restored,false)}
         try { output.write(envelope); local.finishWrite(output) } catch(e: Exception) { local.failWrite(output); return Outcome(restored,false) }
+        prefs.edit().remove("reviewAfterRestore").apply()
         val file=File(context.cacheDir,"ExMore-sync-${java.util.UUID.randomUUID()}.tdsb")
         val uploaded=try {
             check(account()==plan.account); file.writeBytes(envelope); drive.uploadSync(file)

@@ -13,7 +13,7 @@ object RecordSync {
             val old=previous[key]; val value=live[key]
             if(old != null && old.value == value) old
             else Record(value,(old?.revisions.orEmpty()).toMutableMap().apply {
-                val next=Math.addExact(get(device)?:0,1); require(next > 0); put(device,next)
+                val next=Math.addExact(get(device)?:0,1); require(next in 1..9007199254740991L); put(device,next)
             })
         }
     }

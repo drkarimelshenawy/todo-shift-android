@@ -21,8 +21,10 @@ object AutomaticDocumentBackup {
     internal fun prefs(c: Context)=c.getSharedPreferences("exmore_private_document_backup",0)
     fun configure(c: Context,tree: Uri,frequency: BackupFrequency,wifiOnly: Boolean,retention: Int,secret: CharArray) {
         require(tree.scheme=="content" && frequency!=BackupFrequency.DISABLED && retention in 1..50)
-        check(prefs(c).edit().putString("tree",tree.toString()).putString("secret",AutomaticDriveBackup.protectSecret(secret))
-            .putString("frequency",frequency.name).putBoolean("wifiOnly",wifiOnly).putInt("retention",retention).putBoolean("enabled",true).commit())
+        val edit=prefs(c).edit().putString("tree",tree.toString()).putString("secret",AutomaticDriveBackup.protectSecret(secret))
+            .putString("frequency",frequency.name).putBoolean("wifiOnly",wifiOnly).putInt("retention",retention).putBoolean("enabled",true).putString("status","pending")
+        if(prefs(c).getString("tree",null)!=tree.toString())edit.remove("lastSuccess")
+        check(edit.commit())
         enqueue(c,true)
     }
     fun disable(c: Context) {

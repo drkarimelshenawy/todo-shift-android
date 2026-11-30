@@ -39,7 +39,7 @@ fun AutomaticDocumentBackupSettings(arabic: Boolean) {
     if(enabled) TextButton(onClick={AutomaticDocumentBackup.disable(c);enabled=false}) {Text(label("إيقاف النسخ إلى المجلد", "Stop folder backup"))}
     val last=p.getLong("lastSuccess",0)
     if(enabled && p.getString("status",null)=="retry")Text(label("تعذرت آخر محاولة؛ راجع صلاحية المجلد والمساحة ثم اضغط إعادة المحاولة.", "The last attempt failed; check folder permission and storage, then tap Retry."))
-    if(last>0)Text(label("آخر نجاح: ", "Last success: ")+java.time.Instant.ofEpochMilli(last))
+    if(last>0)Text(label("آخر نجاح: ", "Last success: ")+cloudUiTime(last,arabic))
     if(message.isNotBlank())Text(message)
     if(password) BackupExportPasswordDialog(onDismiss={password=false}) { secret ->
         password=false

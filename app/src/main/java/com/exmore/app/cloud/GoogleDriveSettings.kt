@@ -120,7 +120,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         Switch(checked=syncAutomatic,enabled=!busy,onCheckedChange={ value ->
             if(value) syncAutomaticPassword=true else { AutomaticUserSync.disable(context);syncAutomatic=false }
         })
-        if(lastSyncSuccess>0) Text(label("آخر مزامنة ناجحة: ", "Last successful sync: ")+java.time.Instant.ofEpochMilli(lastSyncSuccess))
+        if(lastSyncSuccess>0) Text(label("آخر مزامنة ناجحة: ", "Last successful sync: ")+cloudUiTime(lastSyncSuccess,arabic))
         if(syncAutomatic) Text(when(AutomaticUserSync.status(context)) {
             "conflicts" -> label("تحتاج التعارضات مراجعة: اضغط مزامنة الآن", "Conflicts need review: tap Sync now")
             "authorization_required" -> label("أعد الاتصال بحساب Drive للسماح بالمزامنة", "Reconnect Drive to allow synchronization")
@@ -161,9 +161,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }
         val success = AutomaticDriveBackup.lastSuccess(context)
         if(AutomaticDriveBackup.status(context)=="authorization_required") Text(label("النسخ التلقائي يحتاج مراجعة الاتصال أو الصلاحية؛ أعد الاتصال بـDrive ثم احفظ الجدول لإعادة المحاولة.", "Automatic backup needs connection or authorization review; reconnect Drive, then save the schedule to retry."))
-        if (success > 0) Text(label("آخر نجاح: ", "Last success: ") + java.time.Instant.ofEpochMilli(success))
+        if (success > 0) Text(label("آخر نجاح: ", "Last success: ") + cloudUiTime(success,arabic))
         val next = AutomaticDriveBackup.nextEstimated(context)
-        if (next > 0) Text(label("الموعد التقديري: ", "Estimated next run: ") + java.time.Instant.ofEpochMilli(next))
+        if (next > 0) Text(label("الموعد التقديري: ", "Estimated next run: ") + cloudUiTime(next,arabic))
     }
     if (busy) CircularProgressIndicator()
     if(syncPassword) BackupExportPasswordDialog(onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
@@ -183,8 +183,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     }
     if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;syncSecret?.fill('\u0000');syncSecret=null},
         title={Text(label("تعارضات تحتاج قرارك", "Conflicts need your decision"))},
-        text={Text(label("يوجد $syncConflicts تعارض. البيانات المالية المرتبطة تُعامل كوحدة واحدة. احتفظ بتعديلات هذا الجهاز أو اختر النسخة الأخرى للسجلات المتعارضة فقط. ستُنشأ نسخة أمان قبل التطبيق.",
-            "$syncConflicts conflicts found. Related financial data is handled as one unit. Keep this device or use the other version for conflicting records only. A safety copy is created before applying."))},
+        text={Text(label("يوجد $syncConflicts قرار مطلوب. البيانات المالية المرتبطة وحدة واحدة. بعد استعادة نسخة قديمة، اختر الإبقاء على البيانات المستعادة أو العودة إلى بيانات المزامنة الأحدث؛ وفي التعارضات العادية يقتصر الاختيار على السجلات المتعارضة. ستُنشأ نسخة أمان قبل التطبيق.",
+            "$syncConflicts decisions needed. Related financial data is one unit. After restoring an older backup, choose to keep restored data or return to the latest synced data; ordinary conflicts affect only conflicting records. A safety copy is created before applying."))},
         confirmButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,false)}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
         dismissButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,true)}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
     if (message.isNotBlank()) Text(message)

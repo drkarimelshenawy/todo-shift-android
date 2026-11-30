@@ -66,4 +66,35 @@ class PortableSyncTest {
         assertTrue(runCatching { engine.apply(drive,plan,password,false) }.isFailure)
         assertEquals(next,V11Storage(c).load());assertTrue(drive.data.isEmpty())
     }
+    @Test fun settingsChangesAfterPlanningAreAlsoProtected() {
+        val c=device("settings");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val engine=PortableSync(c);val plan=engine.prepare(drive,password)
+        val store=NeoAppearanceStore(c);val next=store.load().copy(cardOpacity=.8f);store.save(next)
+        assertTrue(runCatching {engine.apply(drive,plan,password,false)}.isFailure)
+        assertEquals(.8f,store.load().cardOpacity);assertTrue(drive.data.isEmpty())
+    }
+    @Test fun backgroundApplyDefersWhileAnEditorIsVisible() {
+        val c=device("visible");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val engine=PortableSync(c);val plan=engine.prepare(drive,password);val before=V11Storage(c).load()
+        SyncVisibility.setForeground(true)
+        try {
+            assertTrue(runCatching {engine.apply(drive,plan,password,false,requireBackground=true)}.isFailure)
+            assertEquals(before,V11Storage(c).load());assertTrue(drive.data.isEmpty())
+        } finally {SyncVisibility.setForeground(false)}
+    }
+    @Test fun anOlderRestoreCannotSilentlyOverwriteNewerSyncedData() {
+        val c=device("restore-review");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val backup=Neo4LocalBackup(c)
+        val old=java.io.ByteArrayOutputStream().also {backup.export(V11Storage(c).load(),it)}.toByteArray()
+        synchronize(c,drive,password)
+        val db=V11Storage(c).load();V11Storage(c).save(db.copy(tasks=listOf(TaskV11("latest","Latest",date="2026-11-30"))))
+        synchronize(c,drive,password)
+        val prepared=backup.preview(old.inputStream());backup.restore(prepared,prepared.token)
+        val engine=PortableSync(c);val review=engine.prepare(drive,password)
+        assertTrue(review.conflicts.contains("restore-review"))
+        assertTrue(runCatching {engine.apply(drive,review,password,false)}.isFailure)
+        val selected=engine.prepare(drive,password,preferRemote=true)
+        engine.apply(drive,selected,password,true)
+        assertEquals(listOf("latest"),V11Storage(c).load().tasks.map {it.id})
+    }
 }

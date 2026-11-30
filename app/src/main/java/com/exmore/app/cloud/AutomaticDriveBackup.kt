@@ -43,8 +43,10 @@ object AutomaticDriveBackup {
         val plain = String(passphrase).toByteArray(Charsets.UTF_8)
         try {
             val data = cipher.iv + cipher.doFinal(plain)
-            check(prefs(c).edit().putString("secret", Base64.encodeToString(data, Base64.NO_WRAP))
-                .putString("account", email).putInt("retention", retention).putBoolean("enabled", true).commit())
+            val edit=prefs(c).edit().putString("secret", Base64.encodeToString(data, Base64.NO_WRAP))
+                .putString("account", email).putInt("retention", retention).putBoolean("enabled", true).putString("status","pending")
+            if(prefs(c).getString("account",null)!=email)edit.remove("lastSuccess")
+            check(edit.commit())
             CloudReadinessStore(c).save(schedule)
             enqueue(c, Instant.now(), schedule, replace = true)
         } finally { plain.fill(0); passphrase.fill('\u0000') }
@@ -81,7 +83,7 @@ object AutomaticDriveBackup {
     internal fun retention(c: Context) = prefs(c).getInt("retention", 5).coerceIn(1, 50)
     internal fun success(c: Context) { prefs(c).edit().putLong("lastSuccess", System.currentTimeMillis()).putString("status", "success").apply() }
     internal fun needsAttention(c: Context) { prefs(c).edit().putString("status", "authorization_required").apply() }
-    fun lastSuccess(c: Context) = prefs(c).getLong("lastSuccess", 0)
+    fun lastSuccess(c: Context) = if(prefs(c).getString("account",null)==GoogleAccountStore(c).account()?.email) prefs(c).getLong("lastSuccess",0) else 0
     fun nextEstimated(c: Context) = prefs(c).getLong("nextEstimated", 0)
     fun status(c: Context) = prefs(c).getString("status","pending")?:"pending"
 }

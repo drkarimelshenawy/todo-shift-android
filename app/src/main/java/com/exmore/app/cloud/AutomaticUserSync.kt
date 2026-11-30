@@ -24,7 +24,7 @@ object AutomaticUserSync {
     fun enabled(c: Context)=prefs(c).getBoolean("enabled",false) && prefs(c).getString("account",null)==GoogleAccountStore(c).account()?.email
     fun enable(c: Context,password: CharArray) {
         val email=requireNotNull(GoogleAccountStore(c).account()?.email)
-        check(prefs(c).edit().putString("account",email).putString("secret",AutomaticDriveBackup.protectSecret(password)).putBoolean("enabled",true).commit())
+        check(prefs(c).edit().putString("account",email).putString("secret",AutomaticDriveBackup.protectSecret(password)).putBoolean("enabled",true).putString("status","pending").commit())
         val request=PeriodicWorkRequestBuilder<UserOwnedSyncWorker>(8,TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(c).enqueueUniquePeriodicWork(WORK,ExistingPeriodicWorkPolicy.UPDATE,request)

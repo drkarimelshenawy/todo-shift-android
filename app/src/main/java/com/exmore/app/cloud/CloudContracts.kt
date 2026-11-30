@@ -4,7 +4,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.io.InputStream
 
-/** Ports only: SDK adapters and OAuth configuration are deliberately not installed/enabled. */
+/** Legacy compatibility ports. Native adapters now live in GoogleAccountStore, DriveFiles and the backup/sync workers.
+ * DisabledCloud remains a fail-closed fallback, not a statement of operational readiness. */
 sealed class CloudResult<out T> {
     data class Success<T>(val value: T) : CloudResult<T>()
     data class Unavailable(val reason: String) : CloudResult<Nothing>()
@@ -25,7 +26,7 @@ interface DriveBackup {
 enum class BackupFrequency { DISABLED, DAILY, WEEKLY, MONTHLY }
 data class BackupSchedule(val frequency: BackupFrequency = BackupFrequency.DISABLED, val wifiOnly: Boolean = true)
 interface BackupScheduling { suspend fun configure(schedule: BackupSchedule): CloudResult<Unit>; suspend fun cancel(): CloudResult<Unit> }
-/** True multi-device sync requires record revisions, tombstones and conflict resolution; it is not snapshot restore. */
+/** Compatibility seam; PortableSync/RecordSync implement revisions, tombstones and explicit conflict resolution. */
 interface CloudSyncFuture { suspend fun inspectRemoteRevisions(): CloudResult<Unit> }
 object CloudScope { const val DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata" }
 object BackupSchedulePlanner {

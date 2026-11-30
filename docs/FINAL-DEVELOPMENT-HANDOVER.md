@@ -2,6 +2,8 @@
 
 ## Operational continuation — 4.4.4 / 83 (supersedes the historical candidate-82 status below)
 
+Verified intermediate source `825ef873f0386fc16ef218f3a494aec48d0f7df5`, run `46362506354`: 57 JUnit tests / 13 suites, zero failures/errors, Lint zero errors; original-key Release APK built. Independently downloaded and verified: APK SHA-256 `9a1a8796b08a9e2fa467aa1596c858e8b7625bd02c7a3e0d452c0059bfcdd8ee`, package com.exmore.app, 4.4.4 / 83, certificate aecf41...a6ea9. Disposable API-35 Android emulator upgraded original v81 to v83 with the same UID and successfully launched. This does not establish full content-fixture preservation, in-app updater installation, Google authorization or two physical-device acceptance. Additional source protections now include full settings/attachment/history fingerprints and explicit review after an older manual restore, with additional regression tests; their final run is recorded separately after completion.
+
 Work continues on the same official development branch. Added since 7a01baf:
 
 - Process-scoped StateFlow download state; explicit connection/download/hash/signature/ready/installer/wait states; real byte progress; strong-ETag/Range resume; immediate connection cancellation; safe restart when Range is ignored; fresh policy validation before installation; official permission UI; existing ExMore theme/AMOLED/language/logo.

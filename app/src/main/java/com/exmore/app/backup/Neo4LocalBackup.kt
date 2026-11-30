@@ -425,7 +425,25 @@ class Neo4LocalBackup(context: Context) :
         return ledger.backup()
     }
 
-    internal fun syncFingerprint(): String = dataGate { currentFingerprint() }
+    internal fun syncFingerprint(): String = dataGate {
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        digest.update(currentFingerprint().toByteArray())
+        uiPreferences.sorted().forEach { name ->
+            digest.update(name.toByteArray())
+            prefs(name).all.toSortedMap().forEach { (key,value) ->
+                digest.update(key.toByteArray());if(value!=null)digest.update(typed(value).toString().toByteArray())
+            }
+        }
+        val notes=storage.load().dayItems.filter {it.type==DayItemTypeV11.NOTE}.map {it.id}.sorted()
+        digest.update(NeoNoteHistoryStore(app).portableSnapshot(notes).toString().toByteArray())
+        val assets=(File(app.filesDir,"attachments").listFiles().orEmpty().filter {it.isFile && NeoAttachmentStore.safeName(it.name)}+
+            app.filesDir.listFiles().orEmpty().filter {it.isFile && it.name.matches(Regex("neo4-theme-[a-zA-Z0-9-]+[.]jpg"))}).sortedBy {it.path}
+        assets.forEach { file ->
+            digest.update(file.name.toByteArray())
+            file.inputStream().use { input -> val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;digest.update(b,0,n)} }
+        }
+        digest.digest().joinToString("") {"%02x".format(it)}
+    }
     private fun currentFingerprint(): String = Neo4BackupFormat.sha256(
         bytes(storage.exportJson(storage.load())) + bytes(legacy.exportJson(legacy.load())) + (AndroidLedgerStore(app).read() ?: byteArrayOf())
     )
@@ -505,8 +523,8 @@ class Neo4LocalBackup(context: Context) :
     override fun restore(prepared: Neo4PreparedRestore, confirmedToken: String): Neo4RestoredState =
         restoreChecked(prepared, confirmedToken, false, prepared.preview.availableSections, RestoreMode.REPLACE)
 
-    fun restore(prepared: Neo4PreparedRestore, confirmedToken: String, scope: Set<BackupSection>, mode: RestoreMode, expectedCurrentFingerprint: String? = null): Neo4RestoredState =
-        restoreChecked(prepared, confirmedToken, false, scope, mode, expectedCurrentFingerprint)
+    fun restore(prepared: Neo4PreparedRestore, confirmedToken: String, scope: Set<BackupSection>, mode: RestoreMode, expectedCurrentFingerprint: String? = null, syncRestore: Boolean = false): Neo4RestoredState =
+        restoreChecked(prepared, confirmedToken, false, scope, mode, expectedCurrentFingerprint,syncRestore)
 
     /**
      * Only the authenticated boot recovery UI may explicitly request replacement of a failed store.
@@ -523,6 +541,7 @@ class Neo4LocalBackup(context: Context) :
         scope: Set<BackupSection>,
         mode: RestoreMode,
         expectedCurrentFingerprint: String? = null,
+        syncRestore: Boolean = false,
     ): Neo4RestoredState =
         dataGate {
             require(confirmedToken == prepared.token) {
@@ -674,6 +693,9 @@ class Neo4LocalBackup(context: Context) :
             }
             if (!recovery && oldDatabase != null) {
                 createNeoSafetyCopy(app,oldDatabase)
+            }
+            if(!syncRestore && prefs("exmore_sync_identity").getLong("lastSuccess",0)>0) {
+                check(prefs("exmore_sync_identity").edit().putBoolean("reviewAfterRestore",true).commit()) {"Unable to protect sync after restore"}
             }
             writeAtomic(journal, journalBytes)
             try {

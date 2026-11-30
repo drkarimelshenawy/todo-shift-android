@@ -34,6 +34,7 @@ class GoogleAccountStore(private val context: Context) {
         if (account()?.email != google.id) { AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context) }
         prefs.edit().putString("email", google.id).putString("name", google.displayName)
             .putString("photo", google.profilePictureUri?.toString()).commit()
+        com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
         return requireNotNull(account())
     }
     suspend fun signOut() {

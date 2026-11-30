@@ -143,6 +143,7 @@ fun Neo4AccountBackupPage(
                             lastLocal = cloud.lastLocalSuccess()
                             lastBytes = cloud.lastLocalBytes()
                             message = neoLiteral("تم إنشاء النسخة المحلية", "Local backup created")
+                            com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"backup_completed")
                         } else { restoreScope = value.preview.availableSections; prepared = value }
                     }
                     .onFailure {
@@ -299,6 +300,8 @@ fun Neo4AccountBackupPage(
             Text(neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"))
         }
         HorizontalDivider()
+        AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current)
+        HorizontalDivider()
         GoogleAccountSettings(arabic = !LocalNeoEnglish.current)
         GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current, onRestored=onRestored)
         HorizontalDivider()
@@ -319,10 +322,7 @@ fun Neo4AccountBackupPage(
                 )
             )
             Text(
-                neoLabel("تفضيلات محفوظة دون تشغيل: ", "Saved inactive preferences: ") +
-                    schedule.frequency.name +
-                    " • Wi-Fi: " +
-                    schedule.wifiOnly,
+                neoLabel("راجع آخر نجاح في إعدادات Drive؛ حفظ الجدول وحده لا يؤكد اكتمال النسخ أو المزامنة.", "Review last success in Drive settings; saving a schedule alone does not confirm a completed backup or sync."),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

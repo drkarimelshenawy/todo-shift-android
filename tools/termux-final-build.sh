@@ -9,7 +9,7 @@ test "$(git branch --show-current)" = feat/exmore-final-user-owned-data-20261130
 if [ -z "${EXMORE_SIGNING_FILE:-}" ]; then read -r -p 'Original keystore absolute path: ' EXMORE_SIGNING_FILE; export EXMORE_SIGNING_FILE; fi
 test -f "$EXMORE_SIGNING_FILE" || { echo 'Original signing key is unavailable. No replacement key will be generated.'; exit 1; }
 if [ -z "${EXMORE_SIGNING_PASSWORD:-}" ]; then read -r -s -p 'Original keystore password: ' EXMORE_SIGNING_PASSWORD; echo; export EXMORE_SIGNING_PASSWORD; fi
-if [ -z "${EXMORE_SIGNING_ALIAS:-}" ]; then read -r -p 'Original key alias [exmore]: ' EXMORE_SIGNING_ALIAS; export EXMORE_SIGNING_ALIAS=${EXMORE_SIGNING_ALIAS:-exmore}; fi
+if [ -z "${EXMORE_SIGNING_ALIAS:-}" ]; then read -r -p 'Original key alias [todoshift]: ' EXMORE_SIGNING_ALIAS; export EXMORE_SIGNING_ALIAS=${EXMORE_SIGNING_ALIAS:-todoshift}; fi
 task_expected=aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9
 task_cert=$(keytool -list -v -keystore "$EXMORE_SIGNING_FILE" -alias "$EXMORE_SIGNING_ALIAS" -storepass:env EXMORE_SIGNING_PASSWORD -J-Duser.language=en)
 task_hash=$(printf '%s\n' "$task_cert" | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
@@ -30,8 +30,8 @@ task_actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' delivery/APK
 test "$task_actual" = "$task_expected" || { echo 'Built APK certificate mismatch.'; exit 1; }
 "$task_sdk/build-tools/35.0.0/aapt" dump badging "$task_apk" > delivery/APK-BADGING.txt
 grep -q "package: name='com.exmore.app'" delivery/APK-BADGING.txt
-cp "$task_apk" delivery/ExMore-4.4.3-vc82-CANDIDATE.apk
-sha256sum delivery/ExMore-4.4.3-vc82-CANDIDATE.apk > delivery/APK-SHA256.txt
+cp "$task_apk" delivery/ExMore-4.4.4-vc83-CANDIDATE.apk
+sha256sum delivery/ExMore-4.4.4-vc83-CANDIDATE.apk > delivery/APK-SHA256.txt
 unset EXMORE_SIGNING_PASSWORD
 echo 'Signed CANDIDATE built and verified. OAuth/Drive device validation and multi-device sync remain separate gates; see docs/FINAL-DEVELOPMENT-HANDOVER.md.'
-echo "$task_repo/delivery/ExMore-4.4.3-vc82-CANDIDATE.apk"
+echo "$task_repo/delivery/ExMore-4.4.4-vc83-CANDIDATE.apk"

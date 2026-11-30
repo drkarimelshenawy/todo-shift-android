@@ -66,6 +66,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                     val outcome=withContext(Dispatchers.IO) { engine.apply(client(),plan,secret,preferRemote!=null) }
                     outcome.restored?.let(onRestored)
                     lastSyncSuccess=PortableSync(context).lastSuccess()
+                    if(outcome.uploaded) com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"sync_completed")
                     message=if(outcome.uploaded) label("اكتملت المزامنة والتحقق", "Sync completed and verified") else
                         label("تم دمج البيانات محليًا، وتعذر الرفع. أعد المزامنة لإكمال الإرسال.", "Data merged locally; upload failed. Sync again to finish sending.")
                 }
@@ -159,6 +160,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             Text(label("حفظ وتفعيل النسخ التلقائي", "Save and enable automatic backup"))
         }
         val success = AutomaticDriveBackup.lastSuccess(context)
+        if(AutomaticDriveBackup.status(context)=="authorization_required") Text(label("النسخ التلقائي يحتاج مراجعة الاتصال أو الصلاحية؛ أعد الاتصال بـDrive ثم احفظ الجدول لإعادة المحاولة.", "Automatic backup needs connection or authorization review; reconnect Drive, then save the schedule to retry."))
         if (success > 0) Text(label("آخر نجاح: ", "Last success: ") + java.time.Instant.ofEpochMilli(success))
         val next = AutomaticDriveBackup.nextEstimated(context)
         if (next > 0) Text(label("الموعد التقديري: ", "Estimated next run: ") + java.time.Instant.ofEpochMilli(next))
@@ -196,6 +198,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                     client().upload(file)
                 }
                 message = label("اكتمل النسخ والتحقق بنجاح", "Backup completed and verified")
+                com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"backup_completed")
                 refresh()
             } catch (_: Exception) { message = label("تعذر إتمام النسخ. لم يُسجل نجاح.", "Backup failed. No success recorded.") }
             finally { secret.fill('\u0000'); file.delete(); busy = false }

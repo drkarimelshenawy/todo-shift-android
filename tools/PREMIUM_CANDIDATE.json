@@ -4,5 +4,5 @@
   "versionName": "4.4.4",
   "branch": "feat/exmore-final-user-owned-data-20261130",
   "baseline": "0dc7d3f",
-  "classification": "Development candidate; OAuth/Drive live validation, automatic backup and sync remain incomplete; not an operationally complete release"
+  "classification": "Original-key development candidate; record sync and automatic provider backup implemented; Google and device operational acceptance pending"
 }

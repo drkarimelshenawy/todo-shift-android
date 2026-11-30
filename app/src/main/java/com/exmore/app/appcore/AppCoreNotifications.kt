@@ -31,8 +31,9 @@ object AppCoreNotifications {
     fun refresh(c: Context) {
         if(runCatching { FirebaseApp.getInstance().options.projectId }.getOrNull()!="appcore-2026") return
         channel(c)
-        val messaging=FirebaseMessaging.getInstance()
         val old=prefs(c).getInt("subscribedVersion",0)
+        if(!prefs(c).getBoolean("enabled",false) && old==0) return
+        val messaging=FirebaseMessaging.getInstance()
         val current=BuildConfig.VERSION_CODE
         if(old>0 && (old!=current || !enabled(c))) messaging.unsubscribeFromTopic("appcore_v2_exmore_android_v$old")
         if(enabled(c)) {
@@ -42,8 +43,11 @@ object AppCoreNotifications {
                 prefs(c).edit().putInt("subscribedVersion",current).apply()
             }
         } else {
+            messaging.isAutoInitEnabled=false
             messaging.unsubscribeFromTopic("appcore_v2_exmore_android_all")
-            messaging.unsubscribeFromTopic("appcore_v2_exmore_android_v$current")
+            messaging.unsubscribeFromTopic("appcore_v2_exmore_android_v$current").addOnSuccessListener {
+                prefs(c).edit().putInt("subscribedVersion",0).apply()
+            }
         }
     }
     @Synchronized private fun first(c: Context,kind: String,id: String): Boolean {
@@ -72,7 +76,8 @@ object AppCoreNotifications {
         val notification=NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.exmore_notification_small)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources,R.drawable.exmore_header_icon))
             .setContentTitle(title.take(160)).setContentText(body.take(1000)).setContentIntent(pending).setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(c).notify(id.hashCode(),notification) }
+        if(Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(c,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        try { NotificationManagerCompat.from(c).notify(id.hashCode(),notification) } catch(_: SecurityException) { /* Permission may change between check and delivery. */ }
     }
 }
 class AppCoreMessagingService: FirebaseMessagingService() {

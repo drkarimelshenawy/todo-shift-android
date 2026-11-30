@@ -8,7 +8,10 @@ object AppCoreEventCounters {
     @Synchronized fun event(c: Context,key: String) {
         if(!AppCoreDiagnostics.enabled(c) || key !in keys) return
         val p=c.getSharedPreferences("appcore_observed_events_v2",0)
-        p.edit().putBoolean("sampled",true).putLong(key,(p.getLong(key,0)+1).coerceAtMost(1000000)).apply()
+        val next=(p.getLong(key,0)+1).coerceAtMost(1000000)
+        val edit=p.edit().putBoolean("sampled",true).putLong(key,next)
+        if(key=="notificationsOpened" && p.getLong("notificationsReceived",0)<next) edit.putLong("notificationsReceived",next)
+        edit.apply()
     }
     fun metrics(c: Context): java.util.HashMap<String,Any>? {
         if(!AppCoreDiagnostics.enabled(c)) return null

@@ -83,6 +83,7 @@ object AutomaticDriveBackup {
     internal fun needsAttention(c: Context) { prefs(c).edit().putString("status", "authorization_required").apply() }
     fun lastSuccess(c: Context) = prefs(c).getLong("lastSuccess", 0)
     fun nextEstimated(c: Context) = prefs(c).getLong("nextEstimated", 0)
+    fun status(c: Context) = prefs(c).getString("status","pending")?:"pending"
 }
 
 class UserDriveBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

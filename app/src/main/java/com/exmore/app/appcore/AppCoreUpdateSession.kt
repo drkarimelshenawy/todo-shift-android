@@ -63,7 +63,7 @@ object AppCoreUpdateSession {
             mutable.value = mutable.value.copy(stage=Stage.READY)
             file
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { mutable.value = mutable.value.copy(stage=Stage.ERROR); null }
+        catch (_: Exception) { mutable.value = mutable.value.copy(stage=Stage.ERROR,file=null); null }
         finally { installing.set(false) }
     }
     fun permissionRequired() { mutable.value = mutable.value.copy(stage=Stage.INSTALL_PERMISSION) }

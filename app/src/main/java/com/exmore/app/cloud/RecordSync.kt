@@ -32,7 +32,7 @@ object RecordSync {
                     if(preferRemote==null) a else Record(if(preferRemote) b.value else a.value,joined(a.revisions,b.revisions))
                 }
             }
-            require(selected.revisions.isNotEmpty() && selected.revisions.size <= 100 && selected.revisions.values.all { it>0 })
+            require(selected.revisions.isNotEmpty() && selected.revisions.size <= 100 && selected.revisions.values.all { it in 1..9007199254740991L })
             result[key]=selected
         }
         return Merge(result,conflicts)

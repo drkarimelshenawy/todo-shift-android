@@ -16,6 +16,7 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Bounded, restart-safe download. A transport interruption preserves only identity-bound partials. */
 object AppCoreApkDownload {
+    internal var connectionFactory: (URL)->HttpsURLConnection = { it.openConnection() as HttpsURLConnection }
     enum class Phase { CONNECTING, DOWNLOADING, DOWNLOADED, HASH, COMPATIBILITY, READY }
     class Control {
         val cancelled = AtomicBoolean(false)
@@ -58,12 +59,13 @@ object AppCoreApkDownload {
             control.check()
             require(url.protocol == "https" && url.userInfo == null && url.port in setOf(-1, 443))
             require(url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"))
-            val c = url.openConnection() as HttpsURLConnection
+            val c = connectionFactory(url)
             control.connection = c
             c.connectTimeout = 15000; c.readTimeout = 15000; c.instanceFollowRedirects = false
             c.setRequestProperty("Accept-Encoding", "identity")
             if (offset > 0 && etag != null) { c.setRequestProperty("Range", "bytes=$offset-"); c.setRequestProperty("If-Range", etag) }
             try {
+                control.check()
                 if (c.responseCode !in setOf(301,302,303,307,308)) return c
                 val location = requireNotNull(c.getHeaderField("Location")); require(hop < 5)
                 url = URL(url, location)

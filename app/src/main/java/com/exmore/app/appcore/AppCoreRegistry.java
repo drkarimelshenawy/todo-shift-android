@@ -84,7 +84,7 @@ public final class AppCoreRegistry {
                 universal.put("schemaVersion",2);universal.put("projectId",PROJECT);universal.put("platform","android");
                 universal.put("versionCode",version);universal.put("lastSeen",FieldValue.serverTimestamp());
                 boolean push=AppCoreNotifications.INSTANCE.enabled(c);
-                universal.put("features",push?java.util.Arrays.asList("registration-v2","broadcast-v2","version-targeting-v2"):java.util.Arrays.asList("registration-v2"));
+                universal.put("features",push?java.util.Arrays.asList("registration-v2","required-update-v2","remote-config-v2","broadcast-v2","version-targeting-v2"):java.util.Arrays.asList("registration-v2","required-update-v2","remote-config-v2"));
                 universal.put("pushEnabled",push);universal.put("broadcastConsent",push);universal.put("metrics",AppCoreEventCounters.INSTANCE.metrics(c));
                 // Additive V2 reporting must not break the existing V1 registry when server rules lag.
                 try { Tasks.await(FirebaseFirestore.getInstance(app).collection("universalInstallations").document("exmore_android").collection("items").document(user.getUid()).set(universal),20,TimeUnit.SECONDS); }

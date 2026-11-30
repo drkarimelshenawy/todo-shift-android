@@ -70,7 +70,7 @@ class PortableSync(private val context: Context) {
             val r=data.getJSONObject(name); val versions=r.getJSONObject("revisions")
             require(versions.length() in 1..100)
             val revision=versions.keys().asSequence().associateWith { d ->
-                require(d.matches(Regex("[A-Za-z0-9_-]{1,128}"))); versions.getLong(d).also { require(it>0) }
+                require(d.matches(Regex("[A-Za-z0-9_-]{1,128}"))); versions.getLong(d).also { require(it in 1..9007199254740991L) }
             }
             RecordSync.Record(if(r.isNull("value")) null else r.getString("value"),revision)
         }
@@ -87,7 +87,7 @@ class PortableSync(private val context: Context) {
         }
         return all
     }
-    fun prepare(drive: DriveFiles,password: CharArray,preferRemote: Boolean?=null): Plan {
+    fun prepare(drive: SyncTransport,password: CharArray,preferRemote: Boolean?=null): Plan {
         val email=account(); val expected=backup.syncFingerprint()
         val exported=ByteArrayOutputStream()
         backup.exportEncrypted(V11Storage(context).load(),exported,BackupSection.entries.toSet(),password)
@@ -147,7 +147,7 @@ class PortableSync(private val context: Context) {
         ZipOutputStream(out).use { zip -> (mapOf("manifest.json" to manifest.toString().toByteArray())+sections).forEach { (name,data) -> zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() } }
         return out.toByteArray()
     }
-    fun apply(drive: DriveFiles,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false): Outcome {
+    fun apply(drive: SyncTransport,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false): Outcome {
         require(plan.conflicts.isEmpty() || conflictsConfirmed)
         check(account()==plan.account)
         if(!plan.changed) {

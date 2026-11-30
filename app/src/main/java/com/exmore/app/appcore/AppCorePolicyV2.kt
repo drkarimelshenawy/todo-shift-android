@@ -40,7 +40,7 @@ object AppCorePolicyV2 {
             localized("titleAr", "titleEn"), localized("messageAr", "messageEn"), localized("notes", "notesEn"),
             mode == "required" || mode == "deadline" && now >= mandatory || current < minimum))
     }
-    fun check(current: Int): Resolution {
+    fun check(current: Int, arabic: Boolean = java.util.Locale.getDefault().language == "ar"): Resolution {
         val c = URL("https://firestore.googleapis.com/v1/projects/appcore-2026/databases/(default)/documents/simpleReleases/exmore_android_production").openConnection() as HttpsURLConnection
         return try {
             c.connectTimeout = 5000; c.readTimeout = 5000; c.instanceFollowRedirects = false
@@ -59,7 +59,7 @@ object AppCorePolicyV2 {
                 }
                 require(data.size <= 65536)
                 decode(JSONObject(String(data, Charsets.UTF_8)).getJSONObject("fields"), current,
-                    arabic = java.util.Locale.getDefault().language == "ar")
+                    arabic = arabic)
             }
         } catch (_: Exception) { Resolution() } finally { c.disconnect() }
     }

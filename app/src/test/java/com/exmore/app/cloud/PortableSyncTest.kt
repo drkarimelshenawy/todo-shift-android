@@ -1,0 +1,69 @@
+package com.exmore.app.cloud
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import com.exmore.app.backup.*
+import com.exmore.app.v11.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[28])
+class PortableSyncTest {
+    private class Device(base: Context,private val id: String): ContextWrapper(base) {
+        override fun getApplicationContext(): Context=this
+        override fun getSharedPreferences(name: String,mode: Int): SharedPreferences=baseContext.getSharedPreferences("$id-$name",mode)
+        override fun getFilesDir(): File=File(baseContext.filesDir,id).apply { mkdirs() }
+        override fun getNoBackupFilesDir(): File=File(filesDir,"private").apply { mkdirs() }
+        override fun getCacheDir(): File=File(filesDir,"cache").apply { mkdirs() }
+    }
+    private class MemoryDrive: SyncTransport {
+        val data=linkedMapOf<String,ByteArray>()
+        private val entries=linkedMapOf<String,DriveFiles.Entry>()
+        override fun listSync()=entries.values.toList()
+        override fun uploadSync(file: File): String {
+            val id=java.util.UUID.randomUUID().toString();val bytes=file.readBytes();data[id]=bytes
+            entries[id]=DriveFiles.Entry(id,file.name,bytes.size.toLong(),java.time.Instant.now().toString(),Neo4BackupFormat.sha256(bytes));return id
+        }
+        override fun download(entry: DriveFiles.Entry,target: File) { target.writeBytes(data.getValue(entry.id)) }
+        override fun delete(entry: DriveFiles.Entry) { data.remove(entry.id);entries.remove(entry.id) }
+    }
+    private fun device(id: String)=Device(RuntimeEnvironment.getApplication(),id).also {
+        V11Runtime(it).start()
+        it.getSharedPreferences("exmore_google_profile",0).edit().putString("email","fixture@example.test").commit()
+    }
+    private fun synchronize(c: Context,drive: MemoryDrive,password: CharArray) {
+        val engine=PortableSync(c);val plan=engine.prepare(drive,password)
+        assertTrue("Unexpected conflicts: ${plan.conflicts}",plan.conflicts.isEmpty())
+        assertTrue(engine.apply(drive,plan,password,false).uploaded)
+    }
+    @Test fun twoIsolatedStoresMergeAndDoNotResurrectDeletion() {
+        val a=device("a");val b=device("b");val password="fixture-Recovery-2026".toCharArray()
+        val archive=java.io.ByteArrayOutputStream().also { Neo4LocalBackup(a).export(V11Storage(a).load(),it) }
+        val backupB=Neo4LocalBackup(b);val prepared=backupB.preview(archive.toByteArray().inputStream());backupB.restore(prepared,prepared.token)
+        val drive=MemoryDrive()
+        synchronize(a,drive,password);synchronize(b,drive,password)
+        val original=V11Storage(a).load()
+        V11Storage(a).save(original.copy(tasks=listOf(TaskV11("shared-task","Task",date="2026-11-30"))))
+        synchronize(a,drive,password);synchronize(b,drive,password)
+        assertEquals(listOf("shared-task"),V11Storage(b).load().tasks.map { it.id })
+        val oldB=V11Storage(b).load();V11Storage(b).save(oldB.copy(tasks=emptyList()))
+        synchronize(b,drive,password);synchronize(a,drive,password)
+        assertTrue(V11Storage(a).load().tasks.isEmpty())
+        assertTrue(drive.data.size<=2)
+    }
+    @Test fun localChangesAfterPlanningPreventAnyOverwrite() {
+        val c=device("stale");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val engine=PortableSync(c);val plan=engine.prepare(drive,password)
+        val next=V11Storage(c).load().copy(tasks=listOf(TaskV11("new-draft","Keep",date="2026-11-30")))
+        V11Storage(c).save(next)
+        assertTrue(runCatching { engine.apply(drive,plan,password,false) }.isFailure)
+        assertEquals(next,V11Storage(c).load());assertTrue(drive.data.isEmpty())
+    }
+}

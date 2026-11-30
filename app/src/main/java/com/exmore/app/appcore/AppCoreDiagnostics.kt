@@ -8,6 +8,10 @@ import com.google.firebase.perf.FirebasePerformance
 
 /** Explicit local consent; no tasks, notes, finance data or custom identifiers attached. */
 object AppCoreDiagnostics {
+    fun operationalEvent(context: Context,event: String) {
+        if(!enabled(context) || event !in setOf("google_sign_in_completed","backup_completed","sync_completed")) return
+        runCatching { FirebaseAnalytics.getInstance(context).logEvent(event,null) }
+    }
     private fun prefs(context: Context) = context.getSharedPreferences("appcore_diagnostics_v1", Context.MODE_PRIVATE)
     fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
     fun setEnabled(context: Context, enable: Boolean) {

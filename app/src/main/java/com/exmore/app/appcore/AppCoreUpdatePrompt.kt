@@ -18,12 +18,14 @@ object AppCoreUpdatePrompt {
                 AppCoreUpdateDialog.show(activity,it); return
             }
         }
-        if (AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt")) return
+        if (!manual && (AppCoreConfig.maintenance() || AppCoreConfig.flag("disable_update_prompt"))) return
         val now = android.os.SystemClock.elapsedRealtime()
         if ((!manual && now - lastAttempt < 3600000L) || !checked.compareAndSet(false, true)) return
         lastAttempt = now
+        val language=com.exmore.app.v11.NeoAppearanceStore(activity).load().language
+        val arabic=language==com.exmore.app.v11.NeoLanguage.ARABIC || language==com.exmore.app.v11.NeoLanguage.SYSTEM && java.util.Locale.getDefault().language=="ar"
         executor.execute {
-            val resolution = try { AppCorePolicyV2.check(BuildConfig.VERSION_CODE) } catch (_: Exception) { AppCorePolicyV2.Resolution() }
+            val resolution = try { AppCorePolicyV2.check(BuildConfig.VERSION_CODE,arabic) } catch (_: Exception) { AppCorePolicyV2.Resolution() }
             if (!resolution.legacyFallback) {
                 checked.set(false)
                 activity.runOnUiThread {

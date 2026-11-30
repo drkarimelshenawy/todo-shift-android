@@ -89,14 +89,6 @@ import com.exmore.app.data.PainterSelection
 import com.exmore.app.data.ShiftPainterEngine
 
 class MainActivity : FragmentActivity() {
-    override fun onStart() {
-        com.exmore.app.cloud.SyncVisibility.setForeground(true)
-        super.onStart()
-    }
-    override fun onStop() {
-        super.onStop()
-        com.exmore.app.cloud.SyncVisibility.setForeground(false)
-    }
     override fun onResume() {
         super.onResume()
         com.exmore.app.appcore.AppCorePilot.heartbeat(applicationContext)
@@ -117,7 +109,6 @@ class MainActivity : FragmentActivity() {
     private var incoming by mutableStateOf<com.exmore.app.v11.ui.NeoEntry?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.exmore.app.cloud.SyncVisibility.setForeground(true)
         ToDoShiftReminder.createChannel(applicationContext)
         if (savedInstanceState?.getBoolean("neo_entry_consumed") != true) {
             incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())

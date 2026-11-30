@@ -25,10 +25,11 @@ fun GoogleAccountSettings(arabic: Boolean) {
     Text(account?.displayName ?: label("استخدام بدون حساب", "Use without an account"))
     account?.email?.let { Text(it) }
     val photoUrl=store.photo()
-    val photo by produceState<android.graphics.Bitmap?>(null,photoUrl) {
-        value=withContext(Dispatchers.IO) { runCatching {
+    var photo by remember(photoUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(photoUrl) {
+        photo=withContext(Dispatchers.IO) { runCatching {
             val url=java.net.URL(photoUrl?:return@runCatching null)
-            require(url.protocol=="https" && (url.host=="googleusercontent.com" || url.host.endsWith(".googleusercontent.com")))
+            require(url.protocol=="https" && url.userInfo==null && url.port in setOf(-1,443) && (url.host=="googleusercontent.com" || url.host.endsWith(".googleusercontent.com")))
             val c=url.openConnection() as javax.net.ssl.HttpsURLConnection
             try {
                 c.connectTimeout=5000;c.readTimeout=5000;c.instanceFollowRedirects=false

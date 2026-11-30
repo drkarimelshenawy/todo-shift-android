@@ -114,6 +114,7 @@ object AppCoreUpdateDialog {
         val p=context.getSharedPreferences("appcore_update_receipt",0)
         if(p.getInt("pendingCode",-1)==BuildConfig.VERSION_CODE) {
             p.edit().remove("pendingCode").putInt("confirmedCode",BuildConfig.VERSION_CODE).apply()
+            AppCoreEventCounters.event(context,"updatesSucceeded")
             Toast.makeText(context,if(arabic(context)) "تم تحديث التطبيق بنجاح" else "Application updated successfully",Toast.LENGTH_LONG).show()
             AppCoreRegistry.heartbeat(context,BuildConfig.VERSION_CODE)
         }

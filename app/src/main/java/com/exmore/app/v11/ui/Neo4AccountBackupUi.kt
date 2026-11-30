@@ -300,7 +300,7 @@ fun Neo4AccountBackupPage(
         }
         HorizontalDivider()
         GoogleAccountSettings(arabic = !LocalNeoEnglish.current)
-        GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current)
+        GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current, onRestored=onRestored)
         HorizontalDivider()
         var cloudExpanded by remember { mutableStateOf(false) }
         TextButton(onClick = { cloudExpanded = !cloudExpanded }) {
@@ -314,8 +314,8 @@ fun Neo4AccountBackupPage(
         if (cloudExpanded) {
             Text(
                 neoLabel(
-                    "المزامنة بين الأجهزة غير مفعّلة. النسخ التلقائي يحتاج تفعيله من إعدادات Drive والتحقق من أول عملية ناجحة.",
-                    "Multi-device sync is inactive. Automatic backup requires enabling in Drive settings and confirming its first successful run.",
+                    "المزامنة والنسخ التلقائي يُفعلان بصورة مستقلة في إعدادات Drive. الأوقات تقديرية، ويؤكد آخر نجاح اكتمال العملية فعليًا.",
+                    "Sync and automatic backup are enabled separately in Drive settings. Timing is approximate; last success confirms actual completion.",
                 )
             )
             Text(

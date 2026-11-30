@@ -4,14 +4,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.exmore.app.BuildConfig
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 @Composable
 fun AppCorePrivacySettings(arabic: Boolean) {
     val app = LocalContext.current.applicationContext
+    var notifications by remember { mutableStateOf(AppCoreNotifications.enabled(app)) }
+    var diagnostics by remember { mutableStateOf(AppCoreDiagnostics.enabled(app)) }
     var enabled by remember { mutableStateOf(AppCoreRegistry.enabled(app)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     fun label(ar: String, en: String) = if (arabic) ar else en
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AppCoreNotifications.consent(app,granted); notifications=AppCoreNotifications.enabled(app)
+    }
     Text(label("الخصوصية والإحصائيات التشغيلية", "Privacy and operational statistics"))
     Text(label("السماح بتسجيل تثبيت مجهول وإصدار التطبيق وآخر اتصال. لا تُرسل الملاحظات أو البيانات المالية أو حساب Google.",
         "Allow anonymous installation registration, app version and last connection. Notes, financial data and Google account information are not sent."))
@@ -27,4 +34,14 @@ fun AppCorePrivacySettings(arabic: Boolean) {
         }
     })
     if (status.isNotBlank()) Text(status)
+    Text(label("إشعارات التحديثات والأخبار", "Update and news notifications"))
+    Switch(checked=notifications,onCheckedChange={ value ->
+        if(value && android.os.Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(app,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        else { AppCoreNotifications.consent(app,value); notifications=AppCoreNotifications.enabled(app) }
+    })
+    Text(label("مشاركة تشخيص الأعطال والأداء وعدّ أحداث التحديث والإشعارات دون محتوى شخصي", "Share crash/performance diagnostics and update/notification event counts without personal content"))
+    Switch(checked=diagnostics,onCheckedChange={ value ->
+        runCatching { AppCoreDiagnostics.setEnabled(app,value) }.onSuccess { diagnostics=value }
+    })
 }

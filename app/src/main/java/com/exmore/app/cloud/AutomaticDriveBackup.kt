@@ -55,7 +55,15 @@ object AutomaticDriveBackup {
         CloudReadinessStore(c).save(BackupSchedule())
     }
     internal fun secret(c: Context): CharArray {
-        val data = Base64.decode(requireNotNull(prefs(c).getString("secret", null)), Base64.NO_WRAP)
+        return recoverSecret(requireNotNull(prefs(c).getString("secret", null)))
+    }
+    internal fun protectSecret(secret: CharArray): String {
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }
+        val plain=String(secret).toByteArray(Charsets.UTF_8)
+        return try { Base64.encodeToString(cipher.iv+cipher.doFinal(plain),Base64.NO_WRAP) } finally { plain.fill(0) }
+    }
+    internal fun recoverSecret(encoded: String): CharArray {
+        val data = Base64.decode(encoded, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data.copyOfRange(0, 12))) }
         val plain = cipher.doFinal(data, 12, data.size - 12)
         return try { String(plain, Charsets.UTF_8).toCharArray() } finally { plain.fill(0) }
@@ -101,6 +109,7 @@ class UserDriveBackupWorker(context: Context, params: WorkerParameters) : Corout
             secret = AutomaticDriveBackup.secret(c)
             file.outputStream().use { Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(), it, BackupSection.entries.toSet(), requireNotNull(secret)) }
             val drive = DriveFiles(requireNotNull(auth.accessToken))
+            com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
             check(AutomaticDriveBackup.active(c)); drive.upload(file)
             check(AutomaticDriveBackup.active(c)); AutomaticDriveBackup.success(c)
             // Retention applies only to automatic copies; manual copies are never removed.

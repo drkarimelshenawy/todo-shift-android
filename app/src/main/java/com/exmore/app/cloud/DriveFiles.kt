@@ -23,7 +23,9 @@ class DriveFiles(private val token: String) {
             }
         } finally { c.disconnect() }
     }
-    fun list(): List<Entry> {
+    fun list(): List<Entry> = listFormat("exmore-encrypted-v1")
+    fun listSync(): List<Entry> = listFormat("exmore-sync-v1")
+    private fun listFormat(format: String): List<Entry> {
         val result = mutableListOf<Entry>(); var page = ""
         do {
             val payload = request("drive/v3/files?spaces=appDataFolder&q=trashed%3Dfalse&fields=nextPageToken,files(id,name,size,createdTime,appProperties)&pageSize=100" +
@@ -31,7 +33,7 @@ class DriveFiles(private val token: String) {
             val json = JSONObject(String(payload, Charsets.UTF_8)); val entries = json.getJSONArray("files")
             for (i in 0 until entries.length()) {
                 val f = entries.getJSONObject(i); val props = f.optJSONObject("appProperties") ?: continue
-                if (props.optString("format") != "exmore-encrypted-v1") continue
+                if (props.optString("format") != format) continue
                 result += Entry(f.getString("id"), f.getString("name"), f.optString("size", "0").toLong(), f.optString("createdTime"), props.optString("sha256"))
             }
             page = json.optString("nextPageToken")
@@ -41,13 +43,15 @@ class DriveFiles(private val token: String) {
     }
     private fun id(id: String): String { require(id.matches(Regex("[A-Za-z0-9_-]{1,256}"))); return id }
     private fun hash(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-    fun upload(file: File): String {
+    fun upload(file: File): String = uploadFormat(file,"exmore-encrypted-v1")
+    fun uploadSync(file: File): String = uploadFormat(file,"exmore-sync-v1")
+    private fun uploadFormat(file: File, format: String): String {
         val data = file.readBytes()
         require(data.size in 1..104857600)
         require(String(data.copyOfRange(0, minOf(8, data.size)), Charsets.US_ASCII) == "TDSB44E1")
         val hash = hash(data); val boundary = "exmore-" + java.util.UUID.randomUUID()
         val metadata = JSONObject().put("name", file.name).put("parents", org.json.JSONArray().put("appDataFolder"))
-            .put("appProperties", JSONObject().put("format", "exmore-encrypted-v1").put("sha256", hash))
+            .put("appProperties", JSONObject().put("format", format).put("sha256", hash))
         val prefix = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$metadata\r\n--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray()
         val response = request("upload/drive/v3/files?uploadType=multipart&fields=id", "POST", prefix + data + "\r\n--$boundary--\r\n".toByteArray(), "multipart/related; boundary=$boundary")
         val remoteId = JSONObject(String(response, Charsets.UTF_8)).getString("id")

@@ -44,7 +44,7 @@ object AppCoreUpdateSession {
                 mutable.value = mutable.value.copy(file=file,stage=Stage.READY)
             } catch (_: java.util.concurrent.CancellationException) {
                 mutable.value = mutable.value.copy(stage=Stage.CANCELLED)
-            } catch (_: Exception) { mutable.value = mutable.value.copy(stage=Stage.ERROR) }
+            } catch (_: Exception) { AppCoreEventCounters.event(app,"updatesFailed"); mutable.value = mutable.value.copy(stage=Stage.ERROR) }
         }
     }
     fun cancel() { control.cancel() }

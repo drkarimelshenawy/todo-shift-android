@@ -14,5 +14,9 @@ java -cp "$KOTLIN_COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-st
     -classpath "$task_cp" -d "$task_out" \
     "$task_repo/app/src/main/java/com/exmore/app/appcore/AppCorePolicyV2.kt" \
     "$task_repo/app/src/main/java/com/exmore/app/cloud/DriveFiles.kt" \
+    "$task_repo/app/src/main/java/com/exmore/app/cloud/RecordSync.kt" \
+    "$task_repo/app/src/main/java/com/exmore/app/appcore/ResumeProtocol.kt" \
+    "$task_repo/app/src/test/java/com/exmore/app/cloud/RecordSyncTest.kt" \
+    "$task_repo/app/src/test/java/com/exmore/app/appcore/ResumeProtocolTest.kt" \
     "$task_repo/app/src/test/java/com/exmore/app/appcore/AppCorePolicyV2Test.kt"
-java -cp "$task_cp" org.junit.runner.JUnitCore com.exmore.app.appcore.AppCorePolicyV2Test
+java -cp "$task_cp" org.junit.runner.JUnitCore com.exmore.app.appcore.AppCorePolicyV2Test com.exmore.app.appcore.ResumeProtocolTest com.exmore.app.cloud.RecordSyncTest

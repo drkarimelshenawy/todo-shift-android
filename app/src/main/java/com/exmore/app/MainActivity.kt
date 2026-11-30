@@ -89,10 +89,20 @@ import com.exmore.app.data.PainterSelection
 import com.exmore.app.data.ShiftPainterEngine
 
 class MainActivity : FragmentActivity() {
+    override fun onStart() {
+        com.exmore.app.cloud.SyncVisibility.setForeground(true)
+        super.onStart()
+    }
+    override fun onStop() {
+        super.onStop()
+        com.exmore.app.cloud.SyncVisibility.setForeground(false)
+    }
     override fun onResume() {
         super.onResume()
         com.exmore.app.appcore.AppCorePilot.heartbeat(applicationContext)
         com.exmore.app.appcore.AppCoreRegistry.heartbeat(applicationContext, com.exmore.app.BuildConfig.VERSION_CODE)
+        com.exmore.app.appcore.AppCoreNotifications.refresh(applicationContext)
+        com.exmore.app.appcore.AppCoreNotifications.opened(applicationContext,intent)
         com.exmore.app.appcore.AppCoreConfig.refresh(applicationContext) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
@@ -107,6 +117,7 @@ class MainActivity : FragmentActivity() {
     private var incoming by mutableStateOf<com.exmore.app.v11.ui.NeoEntry?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.exmore.app.cloud.SyncVisibility.setForeground(true)
         ToDoShiftReminder.createChannel(applicationContext)
         if (savedInstanceState?.getBoolean("neo_entry_consumed") != true) {
             incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
@@ -120,6 +131,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.exmore.app.appcore.AppCoreNotifications.opened(applicationContext,intent)
         incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
     }
     override fun onSaveInstanceState(outState: Bundle) {

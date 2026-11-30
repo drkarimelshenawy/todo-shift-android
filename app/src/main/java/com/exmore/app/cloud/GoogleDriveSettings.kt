@@ -20,7 +20,7 @@ import java.io.File
 
 /** Explicit user actions only; Drive authorization never happens at app startup. */
 @Composable
-fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, arabic: Boolean) {
+fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, arabic: Boolean, onRestored: (Neo4RestoredState) -> Unit) {
     val context = LocalContext.current
     val store = remember { GoogleAccountStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
@@ -30,6 +30,13 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var message by remember { mutableStateOf("") }
     var copies by remember { mutableStateOf<List<DriveFiles.Entry>>(emptyList()) }
     var password by remember { mutableStateOf(false) }
+    var syncPassword by remember { mutableStateOf(false) }
+    var syncSecret by remember { mutableStateOf<CharArray?>(null) }
+    var syncConflicts by remember { mutableIntStateOf(0) }
+    var syncAutomaticPassword by remember { mutableStateOf(false) }
+    var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
+    var lastSyncSuccess by remember { mutableLongStateOf(PortableSync(context).lastSuccess()) }
+    DisposableEffect(Unit) { onDispose { syncSecret?.fill('\u0000') } }
     var automaticPassword by remember { mutableStateOf(false) }
     var retention by remember { mutableIntStateOf(AutomaticDriveBackup.retention(context)) }
     var schedule by remember { mutableStateOf(CloudReadinessStore(context).schedule()) }
@@ -37,6 +44,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     fun label(ar: String, en: String) = if (arabic) ar else en
     fun client(): DriveFiles {
         require(accountEmail != null && store.account()?.email == accountEmail)
+        com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
         return DriveFiles(requireNotNull(token))
     }
     fun refresh() { scope.launch {
@@ -45,6 +53,27 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         catch (_: Exception) { token = null; copies = emptyList(); message = label("تعذر الوصول إلى Drive. أعد الاتصال.", "Drive unavailable. Connect again.") }
         finally { busy = false }
     } }
+    fun sync(secret: CharArray,preferRemote: Boolean?=null) {
+        busy=true
+        scope.launch {
+            var keepSecret=false
+            try {
+                val engine=PortableSync(context.applicationContext)
+                val plan=withContext(Dispatchers.IO) { engine.prepare(client(),secret,preferRemote) }
+                if(plan.conflicts.isNotEmpty() && preferRemote==null) {
+                    syncConflicts=plan.conflicts.size; syncSecret=secret; keepSecret=true
+                } else {
+                    val outcome=withContext(Dispatchers.IO) { engine.apply(client(),plan,secret,preferRemote!=null) }
+                    outcome.restored?.let(onRestored)
+                    lastSyncSuccess=PortableSync(context).lastSuccess()
+                    message=if(outcome.uploaded) label("اكتملت المزامنة والتحقق", "Sync completed and verified") else
+                        label("تم دمج البيانات محليًا، وتعذر الرفع. أعد المزامنة لإكمال الإرسال.", "Data merged locally; upload failed. Sync again to finish sending.")
+                }
+            } catch(e: kotlinx.coroutines.CancellationException) { throw e }
+            catch(_: Exception) { message=label("تعذرت المزامنة. تحقق من كلمة الاستعادة والاتصال؛ إذا تغيرت البيانات فأعد المحاولة.", "Sync could not complete. Check recovery passphrase and connection; retry if local data changed.") }
+            finally { if(!keepSecret) secret.fill('\u0000'); busy=false }
+        }
+    }
     val authorization = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         try {
             require(result.resultCode == android.app.Activity.RESULT_OK)
@@ -82,6 +111,22 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         Text(accountEmail.orEmpty())
         Button(enabled = !busy, onClick = { password = true }) { Text(label("إنشاء نسخة مشفرة", "Create encrypted backup")) }
         TextButton(enabled = !busy, onClick = { refresh() }) { Text(label("استعراض النسخ", "Browse backups")) }
+        Text(label("المزامنة بين أجهزتي", "Sync my devices"),style=MaterialTheme.typography.titleMedium)
+        Text(label("استخدم كلمة استعادة واحدة على أجهزتك. تُدمج السجلات مع تتبع الحذف، ويُطلب قرارك عند التعارض. لا يتم اختيار أحدث ملف بدل قاعدة بياناتك.",
+            "Use the same recovery passphrase on your devices. Records and deletions are merged; conflicts require your choice. A latest-file snapshot never blindly replaces your database."))
+        Button(enabled=!busy,onClick={syncPassword=true}) { Text(label("مزامنة الآن", "Sync now")) }
+        Text(label("المزامنة التلقائية في الخلفية كل 8 ساعات تقريبًا، عند إغلاق التطبيق ودون حل التعارضات تلقائيًا.", "Automatic background sync roughly every 8 hours, while the app is closed, without automatically resolving conflicts."))
+        Switch(checked=syncAutomatic,enabled=!busy,onCheckedChange={ value ->
+            if(value) syncAutomaticPassword=true else { AutomaticUserSync.disable(context);syncAutomatic=false }
+        })
+        if(lastSyncSuccess>0) Text(label("آخر مزامنة ناجحة: ", "Last successful sync: ")+java.time.Instant.ofEpochMilli(lastSyncSuccess))
+        if(syncAutomatic) Text(when(AutomaticUserSync.status(context)) {
+            "conflicts" -> label("تحتاج التعارضات مراجعة: اضغط مزامنة الآن", "Conflicts need review: tap Sync now")
+            "authorization_required" -> label("أعد الاتصال بحساب Drive للسماح بالمزامنة", "Reconnect Drive to allow synchronization")
+            "success" -> label("آخر مزامنة تلقائية ناجحة", "Last automatic sync succeeded")
+            "retry" -> label("المزامنة تحتاج إعادة محاولة", "Sync needs a retry")
+            else -> label("مجدولة — الوقت تقديري حسب Android", "Scheduled — Android timing is approximate")
+        })
         copies.forEach { entry ->
             Text("${entry.created} • ${entry.size / 1024} KB")
             TextButton(enabled = !busy, onClick = { scope.launch {
@@ -119,6 +164,27 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         if (next > 0) Text(label("الموعد التقديري: ", "Estimated next run: ") + java.time.Instant.ofEpochMilli(next))
     }
     if (busy) CircularProgressIndicator()
+    if(syncPassword) BackupExportPasswordDialog(onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
+    if(syncAutomaticPassword) BackupExportPasswordDialog(onDismiss={syncAutomaticPassword=false}) { secret ->
+        syncAutomaticPassword=false;busy=true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val plan=PortableSync(context).prepare(client(),secret)
+                    require(plan.conflicts.isEmpty())
+                    AutomaticUserSync.enable(context,secret)
+                }
+                syncAutomatic=true;message=label("تمت جدولة المزامنة التلقائية", "Automatic sync scheduled")
+            } catch(_: Exception) { message=label("تعذر تفعيل المزامنة؛ نفّذ مزامنة يدوية وراجع الصلاحيات أولًا", "Unable to enable sync; run manual sync and review authorization first") }
+            finally { secret.fill('\u0000');busy=false }
+        }
+    }
+    if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;syncSecret?.fill('\u0000');syncSecret=null},
+        title={Text(label("تعارضات تحتاج قرارك", "Conflicts need your decision"))},
+        text={Text(label("يوجد $syncConflicts تعارض. البيانات المالية المرتبطة تُعامل كوحدة واحدة. احتفظ بتعديلات هذا الجهاز أو اختر النسخة الأخرى للسجلات المتعارضة فقط. ستُنشأ نسخة أمان قبل التطبيق.",
+            "$syncConflicts conflicts found. Related financial data is handled as one unit. Keep this device or use the other version for conflicting records only. A safety copy is created before applying."))},
+        confirmButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,false)}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
+        dismissButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,true)}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
     if (message.isNotBlank()) Text(message)
     if (password) BackupExportPasswordDialog(onDismiss = { password = false }) { secret ->
         password = false; busy = true

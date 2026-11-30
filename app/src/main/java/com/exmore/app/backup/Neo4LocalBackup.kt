@@ -425,6 +425,7 @@ class Neo4LocalBackup(context: Context) :
         return ledger.backup()
     }
 
+    internal fun syncFingerprint(): String = dataGate { currentFingerprint() }
     private fun currentFingerprint(): String = Neo4BackupFormat.sha256(
         bytes(storage.exportJson(storage.load())) + bytes(legacy.exportJson(legacy.load())) + (AndroidLedgerStore(app).read() ?: byteArrayOf())
     )

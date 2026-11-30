@@ -31,13 +31,14 @@ class GoogleAccountStore(private val context: Context) {
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         // id is the Google-selected account email. Never inspect a JWT as server authorization.
         require(google.id.isNotBlank())
-        if (account()?.email != google.id) AutomaticDriveBackup.disable(context)
+        if (account()?.email != google.id) { AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context) }
         prefs.edit().putString("email", google.id).putString("name", google.displayName)
             .putString("photo", google.profilePictureUri?.toString()).commit()
         return requireNotNull(account())
     }
     suspend fun signOut() {
         AutomaticDriveBackup.disable(context)
+        AutomaticUserSync.disable(context)
         CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         prefs.edit().clear().commit()
         // Local planner/financial storage is intentionally untouched.

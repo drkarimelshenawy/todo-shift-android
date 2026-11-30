@@ -5,6 +5,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun GoogleAccountSettings(arabic: Boolean) {
@@ -18,6 +24,25 @@ fun GoogleAccountSettings(arabic: Boolean) {
     Text(label("حسابي", "My account"), style = MaterialTheme.typography.titleMedium)
     Text(account?.displayName ?: label("استخدام بدون حساب", "Use without an account"))
     account?.email?.let { Text(it) }
+    val photoUrl=store.photo()
+    val photo by produceState<android.graphics.Bitmap?>(null,photoUrl) {
+        value=withContext(Dispatchers.IO) { runCatching {
+            val url=java.net.URL(photoUrl?:return@runCatching null)
+            require(url.protocol=="https" && (url.host=="googleusercontent.com" || url.host.endsWith(".googleusercontent.com")))
+            val c=url.openConnection() as javax.net.ssl.HttpsURLConnection
+            try {
+                c.connectTimeout=5000;c.readTimeout=5000;c.instanceFollowRedirects=false
+                require(c.responseCode==200)
+                val out=java.io.ByteArrayOutputStream()
+                c.inputStream.use { stream -> val b=ByteArray(4096);while(true){val n=stream.read(b);if(n<0)break;require(out.size()+n<=2*1024*1024);out.write(b,0,n)} }
+                val bytes=out.toByteArray();val bounds=android.graphics.BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                require(bounds.outWidth in 1..8192 && bounds.outHeight in 1..8192)
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,android.graphics.BitmapFactory.Options().apply {inSampleSize=maxOf(1,maxOf(bounds.outWidth,bounds.outHeight)/128)})
+            } finally {c.disconnect()}
+        }.getOrNull() }
+    }
+    photo?.let { Image(it.asImageBitmap(),null,Modifier.size(56.dp)) }
     Text(label("بياناتك محفوظة على جهازك. تسجيل الدخول اختياري ولا يمنح إذن Drive تلقائيًا.",
         "Your data stays on your device. Sign-in is optional and does not automatically grant Drive access."))
     Button(enabled = !busy && store.configured() && context is android.app.Activity, onClick = {

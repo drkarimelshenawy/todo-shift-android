@@ -25,7 +25,7 @@ fun V11AppThemeProvider(
     content: @Composable () -> Unit,
 ) {
     if (experience == V11Experience.CLASSIC) {
-        MaterialTheme(colorScheme = v11ColorScheme(theme), content = content)
+        MaterialTheme(colorScheme = v11ColorScheme(theme), shapes = androidx.compose.material3.Shapes(small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)), content = content)
     } else {
         val p = LocalNeoAppearance.current
         val systemDark = isSystemInDarkTheme()

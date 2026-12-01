@@ -95,7 +95,7 @@ fun ExMoreConnectionPrivacySetting(arabic: Boolean) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(label("تسجيل التثبيت المجهول", "Anonymous installation registration"), style = MaterialTheme.typography.bodyMedium)
-            Text(label("إصدار التطبيق وآخر اتصال فقط. لا تُرسل محتوياتك أو حساب Google.", "App version and last connection only. No planner content or Google account is sent."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label("تسجيل التثبيت المجهول يرسل إصدار التطبيق وآخر اتصال فقط، دون محتوياتك أو حساب Google.", "Anonymous installation registration sends app version and last connection only, not planner content or Google account information."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = enabled, onCheckedChange = { value ->
             AppCoreRegistry.consent(app, value, BuildConfig.VERSION_CODE) { result ->

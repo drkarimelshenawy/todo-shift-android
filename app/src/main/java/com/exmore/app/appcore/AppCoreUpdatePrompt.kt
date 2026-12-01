@@ -11,6 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 object AppCoreUpdatePrompt {
     private val executor = Executors.newSingleThreadExecutor()
     private val checked = AtomicBoolean(false)
+    // Injectable boundary for isolated UI tests; production always resolves the live policy by default.
+    @Volatile internal var resolvePolicy: (Int, Boolean) -> AppCorePolicyV2.Resolution = AppCorePolicyV2::check
     @Volatile private var lastAttempt = -3600000L
     fun check(activity: Activity, manual: Boolean = false) {
         if(manual) AppCoreUpdateSession.state.value.let { state ->
@@ -25,7 +27,7 @@ object AppCoreUpdatePrompt {
         val language=com.exmore.app.v11.NeoAppearanceStore(activity).load().language
         val arabic=language==com.exmore.app.v11.NeoLanguage.ARABIC || language==com.exmore.app.v11.NeoLanguage.SYSTEM && java.util.Locale.getDefault().language=="ar"
         executor.execute {
-            val resolution = try { AppCorePolicyV2.check(BuildConfig.VERSION_CODE,arabic) } catch (_: Exception) { AppCorePolicyV2.Resolution() }
+            val resolution = try { resolvePolicy(BuildConfig.VERSION_CODE,arabic) } catch (_: Exception) { AppCorePolicyV2.Resolution() }
             if (!resolution.legacyFallback) {
                 checked.set(false)
                 activity.runOnUiThread {

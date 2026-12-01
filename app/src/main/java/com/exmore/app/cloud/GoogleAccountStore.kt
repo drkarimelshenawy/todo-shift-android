@@ -8,7 +8,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.exmore.app.BuildConfig
 
-/** Local profile only. ID and access tokens are never persisted or sent to AppCore. */
+/** Normal Google profile sign-in is local. Account administration is a separate, opt-in flow. */
 class GoogleAccountStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("exmore_google_profile", Context.MODE_PRIVATE)
     fun account(): CloudAccount? = prefs.getString("email", null)?.let {
@@ -45,6 +45,22 @@ class GoogleAccountStore(private val context: Context) {
             .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
         return requireNotNull(account())
+    }
+    /** Reauthenticate the already linked account for a separate, explicitly confirmed registry action. */
+    suspend fun registeredAccountAction(activity: android.app.Activity): String {
+        if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || !configured()) return "not-enabled"
+        val linked = account()?.email ?: return "not-enabled"
+        val option = GetSignInWithGoogleOption.Builder(clientId()).build()
+        val result = CredentialManager.create(activity).getCredential(activity,
+            GetCredentialRequest.Builder().addCredentialOption(option).build())
+        val credential = result.credential
+        require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+        val google = GoogleIdTokenCredential.createFrom(credential.data)
+        if (!linked.equals(google.id, ignoreCase = true) || !linked.equals(account()?.email, ignoreCase = true))
+            return "account-mismatch"
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked)
+        }
     }
     suspend fun signOut() {
         AutomaticDriveBackup.disable(context)

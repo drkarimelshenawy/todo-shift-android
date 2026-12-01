@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 86,
-  "versionName": "4.4.7",
-  "branch": "feat/exmore-customer-settings-20261201",
-  "baseline": "38af7e72c177654e216c2d926208a332ff7b2ff7",
-  "classification": "Customer settings, standalone About, one-time notification consent, current bilingual policies and corrected Google OAuth configuration"
+  "versionCode": 87,
+  "versionName": "4.4.8",
+  "branch": "feat/exmore-accounts-448-qa-20261202",
+  "baseline": "552254594930b34cfa02cff0d7b889a7b02103d7",
+  "classification": "Original-key registered accounts QA candidate, not approved for production distribution"
 }

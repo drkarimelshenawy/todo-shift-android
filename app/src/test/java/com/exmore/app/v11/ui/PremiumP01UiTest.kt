@@ -127,8 +127,10 @@ class PremiumP01UiTest {
         restoration.setContent {
             NeoEnvironment(NeoAppearance(language = NeoLanguage.ENGLISH), true, {}) {
                 V11AppThemeProvider(V11AppTheme.TODO_SHIFT, V11Experience.PREMIUM) {
-                    NeoPaymentForm(V11Database(), java.time.YearMonth.of(2026, 11), null, {}) {
-                        requests.add(it)
+                    CompositionLocalProvider(LocalReceiptAccountDispatcher provides kotlinx.coroutines.Dispatchers.Unconfined) {
+                        NeoPaymentForm(V11Database(), java.time.YearMonth.of(2026, 11), null, {}) {
+                            requests.add(it)
+                        }
                     }
                 }
             }

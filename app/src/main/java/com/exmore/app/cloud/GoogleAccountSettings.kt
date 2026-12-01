@@ -68,6 +68,35 @@ fun GoogleAccountSettings(arabic: Boolean) {
             finally { busy = false }
         }
     }) { Text(label("تسجيل الخروج", "Sign out")) }
+    if (com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED && account != null) {
+        var confirmShare by remember { mutableStateOf(false) }
+        Text(label("تسجيل الحساب في AppCore اختياري", "Optional AppCore account registration"), style = MaterialTheme.typography.titleSmall)
+        Text(label(
+            "بموافقتك فقط، يحفظ AppCore اسمك وبريدك الموثقين والتطبيق والمنصة والإصدار وتاريخ أول وآخر تسجيل. لا تُرسل رسائل Gmail أو ملفات Drive أو البيانات المالية والملاحظات. يمكنك رفض المشاركة دون التأثير على استخدام التطبيق.",
+            "Only with your consent, AppCore stores your verified name and email, app, platform, version and first/last registration dates. No Gmail, Drive files, finance or notes are sent. Declining does not affect normal app use."))
+        TextButton(enabled = !busy && context is android.app.Activity, onClick = { confirmShare = true }) { Text(label("الموافقة وتسجيل الحساب", "Consent and register account")) }
+        if (confirmShare) {
+            AlertDialog(onDismissRequest = { confirmShare = false },
+                title = { Text(label("مشاركة الحساب مع AppCore؟", "Share account with AppCore?")) },
+                text = { Text(label("سنطلب التحقق من حساب Google نفسه لتسجيل البيانات الموضحة أعلاه لدى مدير AppCore.", "Reauthenticate the same Google account to register the information described above with the AppCore owner.")) },
+                confirmButton = { TextButton(onClick = {
+                    confirmShare = false; busy = true; message = ""
+                    scope.launch {
+                        try {
+                            message = when (store.registeredAccountAction(context as android.app.Activity)) {
+                                "registered", "already_registered" -> label("تم تسجيل الحساب", "Account registered")
+                                "account-mismatch" -> label("اختر حساب Google المرتبط نفسه", "Select the same linked Google account")
+                                "not-enabled" -> label("خدمة الحسابات غير مفعلة", "Account registration is not enabled")
+                                else -> label("لم يتأكد تنفيذ العملية. بياناتك المحلية لم تتغير.", "Operation not confirmed. Local data is unchanged.")
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { message = label("تعذر تأكيد العملية", "Operation could not be confirmed") }
+                        finally { busy = false }
+                    }
+                }) { Text(label("تأكيد", "Confirm")) } },
+                dismissButton = { TextButton(onClick = { confirmShare = false }) { Text(label("إلغاء", "Cancel")) } })
+        }
+    }
     if (message.isNotBlank()) Text(message)
     if (!store.configured()) Text(label("تسجيل Google غير مهيأ لهذا الإصدار", "Google sign-in is not configured for this build"))
 }

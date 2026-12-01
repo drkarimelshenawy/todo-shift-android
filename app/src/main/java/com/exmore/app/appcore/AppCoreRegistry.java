@@ -17,7 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Opt-in anonymous registration; no personal content, FCM token or hardware ID. */
+/** Automatic anonymous installation registration; explicit opt-out is respected. No personal content or hardware ID. */
 public final class AppCoreRegistry {
     private static final String PROJECT = "exmore";
     private static final String INSTANCE = "appcore-registry-v1";
@@ -27,7 +27,7 @@ public final class AppCoreRegistry {
     private static volatile long lastSuccess = -3600000L;
     public interface Callback { void complete(String result); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("appcore_registry_v1",Context.MODE_PRIVATE); }
-    public static boolean enabled(Context c) { return prefs(c).getBoolean("enabled",false); }
+    public static boolean enabled(Context c) { return prefs(c).getBoolean("enabled",true); }
     public static boolean deletionPending(Context c) { return prefs(c).getBoolean("deletePending",false); }
     private static FirebaseApp instance(Context c) {
         FirebaseApp base=FirebaseApp.getInstance();
@@ -60,8 +60,9 @@ public final class AppCoreRegistry {
     }
     public static void heartbeat(Context context,int version) {
         Context c=context.getApplicationContext();long now=SystemClock.elapsedRealtime();
-        if(!enabled(c)||deletionPending(c)||now-lastAttempt<300000L||now-lastSuccess<3660000L||!BUSY.compareAndSet(false,true))return;
-        lastAttempt=now;EXEC.execute(()->execute(c,true,version,null));
+        boolean pending=deletionPending(c);
+        if((!enabled(c)&&!pending)||now-lastAttempt<300000L||(!pending&&now-lastSuccess<3660000L)||!BUSY.compareAndSet(false,true))return;
+        lastAttempt=now;EXEC.execute(()->execute(c,!pending,version,null));
     }
     private static void execute(Context c,boolean enable,int version,Callback cb) {
         String result="retry";
@@ -70,7 +71,7 @@ public final class AppCoreRegistry {
             if(user!=null&&!user.isAnonymous())throw new IllegalStateException("Unexpected auth state");
             if(!enable){
                 if(user!=null){
-                    Tasks.await(FirebaseFirestore.getInstance(app).collection("universalInstallations").document("exmore_android").collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
+                    try { Tasks.await(FirebaseFirestore.getInstance(app).collection("simpleCapabilityReports").document("exmore_android").collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS); } catch(Exception unavailableReport) { /* Do not block legacy registry deletion. */ }
                     Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
                     auth.signOut();
                 }
@@ -80,16 +81,14 @@ public final class AppCoreRegistry {
                 if(user==null){user=Tasks.await(auth.signInAnonymously(),20,TimeUnit.SECONDS).getUser();}
                 if(user==null||!user.isAnonymous()||!enabled(c))throw new IllegalStateException("Auth unavailable");
                 HashMap<String,Object> row=new HashMap<>();row.put("platform","android");row.put("versionCode",version);row.put("lastSeen",FieldValue.serverTimestamp());
-                HashMap<String,Object> universal=new HashMap<>();
-                universal.put("schemaVersion",2);universal.put("projectId",PROJECT);universal.put("platform","android");
-                universal.put("versionCode",version);universal.put("lastSeen",FieldValue.serverTimestamp());
-                boolean push=AppCoreNotifications.INSTANCE.enabled(c);
-                universal.put("features",push?java.util.Arrays.asList("registration-v2","required-update-v2","remote-config-v2","broadcast-v2","version-targeting-v2"):java.util.Arrays.asList("registration-v2","required-update-v2","remote-config-v2"));
-                universal.put("pushEnabled",push);universal.put("broadcastConsent",push);universal.put("metrics",AppCoreEventCounters.INSTANCE.metrics(c));
-                // Additive V2 reporting must not break the existing V1 registry when server rules lag.
-                try { Tasks.await(FirebaseFirestore.getInstance(app).collection("universalInstallations").document("exmore_android").collection("items").document(user.getUid()).set(universal),20,TimeUnit.SECONDS); }
-                catch(Exception unavailableV2) { /* Existing V1 registration below remains operational. */ }
-                Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).set(row),20,TimeUnit.SECONDS);
+                FirebaseFirestore db=FirebaseFirestore.getInstance(app);
+                Tasks.await(db.collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).set(row),20,TimeUnit.SECONDS);
+                HashMap<String,Object> report=new HashMap<>();
+                report.put("schemaVersion",2);report.put("projectId",PROJECT);report.put("platform","android");
+                report.put("versionCode",version);report.put("reportedAt",FieldValue.serverTimestamp());
+                report.put("capabilities",java.util.Arrays.asList("registration-v2","remote-config-v2"));
+                try { Tasks.await(db.collection("simpleCapabilityReports").document("exmore_android").collection("items").document(user.getUid()).set(report),20,TimeUnit.SECONDS); }
+                catch(Exception unavailableReport) { /* Advisory only. Never grant trusted capabilities. */ }
                 lastSuccess=SystemClock.elapsedRealtime();result="accepted";
             }
         }catch(Exception ignored){result=enable?"retry":"delete_pending";}

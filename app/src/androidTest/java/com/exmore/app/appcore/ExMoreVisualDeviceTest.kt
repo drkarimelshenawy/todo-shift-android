@@ -66,10 +66,10 @@ class ExMoreVisualDeviceTest {
                 val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
                 try {
                     val ar=appearance.language==NeoLanguage.ARABIC
-                    assertTrue(device.wait(Until.hasObject(By.text(if(ar) "التقويم" else "Calendar")),20000))
-                    // The new one-time prompt must not obstruct the remainder of visual QA.
-                    val later = device.wait(Until.findObject(By.text(if (ar) "ليس الآن" else "Not now")), 3000)
+                    // First launch may request permission. Dismiss without enabling live notifications.
+                    val later = device.wait(Until.findObject(By.text(if (ar) "ليس الآن" else "Not now")), 15000)
                     later?.click()
+                    assertTrue(device.wait(Until.hasObject(By.text(if(ar) "التقويم" else "Calendar")),20000))
                     capture("$name-calendar")
                     val settings = device.wait(Until.findObject(By.text(if(ar) "الإعدادات" else "Settings")),5000)
                     assertNotNull("Settings route",settings)
@@ -77,8 +77,14 @@ class ExMoreVisualDeviceTest {
                     val scroll = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
                     assertTrue(scroll.scrollTextIntoView(if(ar) "حول التطبيق" else "About"))
                     device.findObject(By.text(if(ar) "حول التطبيق" else "About")).click()
+                    assertTrue(device.wait(Until.hasObject(By.desc("ExMore")),5000))
+                    capture("$name-about-top")
+                    if (!device.hasObject(By.desc("K.A"))) {
+                        val aboutScroll = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
+                        assertTrue(aboutScroll.scrollIntoView(androidx.test.uiautomator.UiSelector().description("K.A")))
+                    }
                     assertTrue(device.wait(Until.hasObject(By.desc("K.A")),5000))
-                    capture("$name-about")
+                    capture("$name-about-developer")
                     device.pressBack()
                     val calendar = device.wait(Until.findObject(By.text(if(ar) "التقويم" else "Calendar")),5000)
                     assertNotNull("Calendar route",calendar)

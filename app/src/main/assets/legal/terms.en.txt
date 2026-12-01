@@ -13,4 +13,3 @@ Availability
 Notifications and scheduled operations depend on Android permissions, battery settings, connectivity and provider availability. A scheduled backup is not proof of successful completion; check the recorded result. Mandatory legal rights remain unaffected.
 
 Developer: K.A.
-Legal operator, support contact and public terms require final review before public policy publication.

@@ -16,4 +16,3 @@ Device protection
 PIN, pattern and biometric controls protect app access locally; they do not themselves encrypt every local record. Backup encryption is described in Backup & sync. Widgets may show selected information outside the app; use widget privacy settings to hide sensitive content.
 
 Developer: K.A.
-This in-app notice describes the current implemented features; public policy publication and legal operator/support details still require review.

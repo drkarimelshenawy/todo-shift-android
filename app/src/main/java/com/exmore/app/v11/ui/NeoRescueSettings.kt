@@ -111,7 +111,6 @@ private fun NeoRescueSettingsContent(
     var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNeoFeatures.current
-    val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val p = LocalNeoAppearance.current
     val update = LocalNeoOnChange.current
     fun back() {

@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 85,
-  "versionName": "4.4.6",
-  "branch": "feat/exmore-cloud-closure-20261201",
-  "baseline": "510a861cfc264111787bd0409a5225504a3a447f",
-  "classification": "Cloud-session and synchronization hardening; real Google and AppCore acceptance pending"
+  "versionCode": 86,
+  "versionName": "4.4.7",
+  "branch": "feat/exmore-customer-settings-20261201",
+  "baseline": "38af7e72c177654e216c2d926208a332ff7b2ff7",
+  "classification": "Customer settings, standalone About, one-time notification consent, current bilingual policies and corrected Google OAuth configuration"
 }

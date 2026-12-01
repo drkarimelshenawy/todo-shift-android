@@ -27,10 +27,12 @@ object AppCoreNotifications {
     fun consent(c: Context,enable: Boolean) {
         check(prefs(c).edit().putBoolean("enabled",enable).commit())
         refresh(c)
+        AppCoreRegistry.refreshPush(c,true)
     }
     fun refresh(c: Context) {
         if(runCatching { FirebaseApp.getInstance().options.projectId }.getOrNull()!="appcore-2026") return
         channel(c)
+        AppCoreRegistry.refreshPush(c,false)
         val old=prefs(c).getInt("subscribedVersion",0)
         if(!prefs(c).getBoolean("enabled",false) && old==0) return
         val messaging=FirebaseMessaging.getInstance()
@@ -68,8 +70,8 @@ object AppCoreNotifications {
         val id=message.data["appcoreNotificationId"]?:message.messageId?:return
         if(!first(c,"received",id)) return
         AppCoreEventCounters.event(c,"notificationsReceived")
-        val title=message.notification?.title?:return
-        val body=message.notification?.body.orEmpty()
+        val title=message.data["title"]?:message.notification?.title?:return
+        val body=message.data["body"]?:message.notification?.body.orEmpty()
         val intent=Intent(c,MainActivity::class.java).putExtra("projectId","exmore").putExtra("appcoreNotificationId",id)
         val pending=PendingIntent.getActivity(c,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         channel(c)
@@ -81,6 +83,6 @@ object AppCoreNotifications {
     }
 }
 class AppCoreMessagingService: FirebaseMessagingService() {
-    override fun onNewToken(token: String) { AppCoreNotifications.refresh(applicationContext) }
+    override fun onNewToken(token: String) { AppCoreNotifications.refresh(applicationContext); AppCoreRegistry.refreshPush(applicationContext,true) }
     override fun onMessageReceived(message: RemoteMessage) { AppCoreNotifications.receive(applicationContext,message) }
 }

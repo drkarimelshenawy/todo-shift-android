@@ -39,6 +39,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var syncPassword by remember { mutableStateOf(false) }
     var syncSecret by remember { mutableStateOf<CharArray?>(null) }
     var syncConflicts by remember { mutableIntStateOf(0) }
+    var reviewedPlan by remember { mutableStateOf<PortableSync.Plan?>(null) }
     var syncAutomaticPassword by remember { mutableStateOf(false) }
     var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
     var lastSyncSuccess by remember { mutableLongStateOf(PortableSync(context).lastSuccess()) }
@@ -61,7 +62,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         catch (_: Exception) { token = null; copies = emptyList(); message = label("تعذر الوصول إلى Drive. أعد الاتصال.", "Drive unavailable. Connect again.") }
         finally { busy = false }
     } }
-    fun sync(secret: CharArray,preferRemote: Boolean?=null) {
+    fun sync(secret: CharArray,preferRemote: Boolean?=null,confirmedPlan: PortableSync.Plan?=null) {
         busy=true
         scope.launch {
             var keepSecret=false
@@ -71,8 +72,16 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                 val engine=PortableSync(context.applicationContext)
                 val plan=withContext(Dispatchers.IO) { engine.prepare(drive,secret,preferRemote) }
                 check(currentSession() && store.session()==session)
-                if(plan.conflicts.isNotEmpty() && preferRemote==null) {
-                    syncConflicts=plan.conflicts.size; syncSecret=secret; keepSecret=true
+                // A choice applies only to the local snapshot and remote revisions actually reviewed.
+                val changedSinceReview=confirmedPlan!=null && (
+                    confirmedPlan.expected!=plan.expected || confirmedPlan.baselineHash!=plan.baselineHash ||
+                    confirmedPlan.account!=plan.account || confirmedPlan.conflicts!=plan.conflicts ||
+                    confirmedPlan.predecessors.map { it.id to it.sha256 }.toSet()!=plan.predecessors.map { it.id to it.sha256 }.toSet())
+                if(changedSinceReview) {
+                    reviewedPlan=null
+                    message=label("تغيرت البيانات أثناء مراجعة التعارض. أعد المزامنة لمراجعة التعارضات الجديدة.", "Data changed during conflict review. Sync again to review the new conflicts.")
+                } else if(plan.conflicts.isNotEmpty() && preferRemote==null) {
+                    reviewedPlan=plan; syncConflicts=plan.conflicts.size; syncSecret=secret; keepSecret=true
                 } else {
                     val outcome=withContext(Dispatchers.IO) { engine.apply(drive,plan,secret,preferRemote!=null,mayContinue={store.session()==session}) }
                     outcome.restored?.let(onRestored)
@@ -98,7 +107,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     // Profile changes invalidate the in-memory authorization; no token enters backups or preferences.
     LaunchedEffect(profileSession) {
         if (!currentSession()) {
-            token=null; copies=emptyList(); delete=null; syncConflicts=0
+            token=null; copies=emptyList(); delete=null; syncConflicts=0; reviewedPlan=null
             syncSecret?.fill('\u0000'); syncSecret=null
             password=false; syncPassword=false; automaticPassword=false; syncAutomaticPassword=false
             syncAutomatic=AutomaticUserSync.enabled(context); lastSyncSuccess=PortableSync(context).lastSuccess()
@@ -120,8 +129,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                 val intent = auth.pendingIntent
                 if (intent != null) authorization.launch(IntentSenderRequest.Builder(intent).build()) else busy = false
             } else {
-                token = auth.accessToken
-                if (token != null && auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA)) refresh() else busy = false
+                token = auth.accessToken?.takeIf { auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA) }
+                if (token != null) refresh() else { busy = false; message = label("لم يتم منح إذن Drive المطلوب", "Required Drive permission was not granted") }
             }
         }.addOnFailureListener { busy = false; message = label("تعذر الاتصال بـDrive؛ تحقق من الاتصال والصلاحية", "Unable to connect to Drive; check connection and authorization") }
     }) { Text(label("الاتصال بحسابي على Drive", "Connect my Drive account")) }
@@ -199,12 +208,12 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             finally { secret.fill('\u0000');busy=false }
         }
     }
-    if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;syncSecret?.fill('\u0000');syncSecret=null},
+    if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;reviewedPlan=null;syncSecret?.fill('\u0000');syncSecret=null},
         title={Text(label("تعارضات تحتاج قرارك", "Conflicts need your decision"))},
         text={Text(label("يوجد $syncConflicts قرار مطلوب. البيانات المالية المرتبطة وحدة واحدة. بعد استعادة نسخة قديمة، اختر الإبقاء على البيانات المستعادة أو العودة إلى بيانات المزامنة الأحدث؛ وفي التعارضات العادية يقتصر الاختيار على السجلات المتعارضة. ستُنشأ نسخة أمان قبل التطبيق.",
             "$syncConflicts decisions needed. Related financial data is one unit. After restoring an older backup, choose to keep restored data or return to the latest synced data; ordinary conflicts affect only conflicting records. A safety copy is created before applying."))},
-        confirmButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,false)}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
-        dismissButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,true)}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
+        confirmButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,false,plan) else secret?.fill('\u0000')}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
+        dismissButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,true,plan) else secret?.fill('\u0000')}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
     if (message.isNotBlank()) Text(message)
     if (password) BackupExportPasswordDialog(onDismiss = { password = false }) { secret ->
         password = false; busy = true

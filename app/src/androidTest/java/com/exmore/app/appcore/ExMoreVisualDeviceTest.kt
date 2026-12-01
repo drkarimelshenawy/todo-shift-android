@@ -67,7 +67,22 @@ class ExMoreVisualDeviceTest {
                 try {
                     val ar=appearance.language==NeoLanguage.ARABIC
                     assertTrue(device.wait(Until.hasObject(By.text(if(ar) "التقويم" else "Calendar")),20000))
+                    // The new one-time prompt must not obstruct the remainder of visual QA.
+                    val later = device.wait(Until.findObject(By.text(if (ar) "ليس الآن" else "Not now")), 3000)
+                    later?.click()
                     capture("$name-calendar")
+                    val settings = device.wait(Until.findObject(By.text(if(ar) "الإعدادات" else "Settings")),5000)
+                    assertNotNull("Settings route",settings)
+                    settings.click()
+                    val scroll = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
+                    assertTrue(scroll.scrollTextIntoView(if(ar) "حول التطبيق" else "About"))
+                    device.findObject(By.text(if(ar) "حول التطبيق" else "About")).click()
+                    assertTrue(device.wait(Until.hasObject(By.desc("K.A")),5000))
+                    capture("$name-about")
+                    device.pressBack()
+                    val calendar = device.wait(Until.findObject(By.text(if(ar) "التقويم" else "Calendar")),5000)
+                    assertNotNull("Calendar route",calendar)
+                    calendar.click()
                     val title=if(ar) "معاينة اختبار التحديث" else "Update UI test preview"
                     val release=AppCorePolicyV2.Release(BuildConfig.VERSION_CODE+1,"visual-test-only",
                         "https://github.com/drkarimelshenawy/todo-shift-android/releases/download/visual-test/fixture.apk",1024L*1024,

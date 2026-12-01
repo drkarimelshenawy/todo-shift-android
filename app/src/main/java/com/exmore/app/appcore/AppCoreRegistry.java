@@ -70,10 +70,13 @@ public final class AppCoreRegistry {
             });
         }
     }
+    static boolean heartbeatDue(boolean enabled,boolean pending,long now,long attempted,long succeeded) {
+        return (enabled||pending)&&now-attempted>=300000L&&(pending||now-succeeded>=3660000L);
+    }
     public static void heartbeat(Context context,int version) {
         Context c=context.getApplicationContext();long now=SystemClock.elapsedRealtime();
         boolean pending=deletionPending(c);
-        if((!enabled(c)&&!pending)||now-lastAttempt<300000L||(!pending&&now-lastSuccess<3660000L)||!BUSY.compareAndSet(false,true))return;
+        if(!heartbeatDue(enabled(c),pending,now,lastAttempt,lastSuccess)||!BUSY.compareAndSet(false,true))return;
         lastAttempt=now;EXEC.execute(()->execute(c,!pending,version,null));
     }
     // Separate owner-only FCM route; registration never waits for notification consent.

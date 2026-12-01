@@ -25,6 +25,8 @@ public final class AppCoreRegistry {
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     private static volatile long lastAttempt = -3600000L;
     private static volatile long lastSuccess = -3600000L;
+    private static final AtomicBoolean PUSH_BUSY=new AtomicBoolean();
+    private static volatile long lastPushAttempt=-3600000L;
     public interface Callback { void complete(String result); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("appcore_registry_v1",Context.MODE_PRIVATE); }
     public static boolean enabled(Context c) { return prefs(c).getBoolean("enabled",true); }
@@ -64,6 +66,32 @@ public final class AppCoreRegistry {
         if((!enabled(c)&&!pending)||now-lastAttempt<300000L||(!pending&&now-lastSuccess<3660000L)||!BUSY.compareAndSet(false,true))return;
         lastAttempt=now;EXEC.execute(()->execute(c,!pending,version,null));
     }
+    // Separate owner-only FCM route; registration never waits for notification consent.
+    public static void refreshPush(Context context,boolean immediate) {
+        Context c=context.getApplicationContext();
+        long now=SystemClock.elapsedRealtime();
+        if(!enabled(c)||deletionPending(c)||(!immediate&&now-lastPushAttempt<300000L)||!PUSH_BUSY.compareAndSet(false,true))return;
+        lastPushAttempt=now;
+        EXEC.execute(()->{
+            try {
+                if(!enabled(c)||deletionPending(c))return;
+                FirebaseApp app=instance(c);
+                FirebaseUser user=FirebaseAuth.getInstance(app).getCurrentUser();
+                if(user==null||!user.isAnonymous())return;
+                com.google.firebase.firestore.DocumentReference sub=FirebaseFirestore.getInstance(app)
+                    .collection("exmorePushSubscriptions").document(user.getUid());
+                if(!AppCoreNotifications.INSTANCE.enabled(c)){
+                    Tasks.await(sub.delete(),20,TimeUnit.SECONDS);return;
+                }
+                String token=Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(),20,TimeUnit.SECONDS);
+                if(token==null||token.length()<20||token.length()>4096||!enabled(c)||!AppCoreNotifications.INSTANCE.enabled(c))return;
+                HashMap<String,Object> row=new HashMap<>();
+                row.put("token",token);row.put("updatedAt",FieldValue.serverTimestamp());
+                Tasks.await(sub.set(row),20,TimeUnit.SECONDS);
+            } catch(Exception unavailable) { /* Retry on later foreground or token refresh. */ }
+            finally {PUSH_BUSY.set(false);}
+        });
+    }
     private static void execute(Context c,boolean enable,int version,Callback cb) {
         String result="retry";
         try {
@@ -71,6 +99,7 @@ public final class AppCoreRegistry {
             if(user!=null&&!user.isAnonymous())throw new IllegalStateException("Unexpected auth state");
             if(!enable){
                 if(user!=null){
+                    try { Tasks.await(FirebaseFirestore.getInstance(app).collection("exmorePushSubscriptions").document(user.getUid()).delete(),20,TimeUnit.SECONDS); } catch(Exception unavailablePush) { /* Backend also requires a linked active registration. */ }
                     try { Tasks.await(FirebaseFirestore.getInstance(app).collection("simpleCapabilityReports").document("exmore_android").collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS); } catch(Exception unavailableReport) { /* Do not block legacy registry deletion. */ }
                     Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
                     auth.signOut();
@@ -90,6 +119,7 @@ public final class AppCoreRegistry {
                 try { Tasks.await(db.collection("simpleCapabilityReports").document("exmore_android").collection("items").document(user.getUid()).set(report),20,TimeUnit.SECONDS); }
                 catch(Exception unavailableReport) { /* Advisory only. Never grant trusted capabilities. */ }
                 lastSuccess=SystemClock.elapsedRealtime();result="accepted";
+                refreshPush(c,true);
             }
         }catch(Exception ignored){result=enable?"retry":"delete_pending";}
         finally{lastAttempt=SystemClock.elapsedRealtime();BUSY.set(false);done(cb,result);}

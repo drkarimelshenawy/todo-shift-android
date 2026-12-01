@@ -1,0 +1,61 @@
+name: Publish verified ExMore 4.4.5 candidate
+on:
+  push:
+    branches: [feat/exmore-release-445-20261201]
+    paths: ['.github/workflows/exmore-publish-445.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: exmore-v445-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-release-445-20261201' && contains(github.event.head_commit.message, '[approved-exmore-445-release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'build-tools;35.0.0'
+      - name: Confirm completed source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46576672544 --jq '[.head_sha,.conclusion]|join(" ")' | grep -Fx '510a861cfc264111787bd0409a5225504a3a447f success'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.5-vc84-original-key-CANDIDATE
+          run-id: 46576672544
+          github-token: ${{ github.token }}
+          path: delivery
+      - name: Independently verify exact artifact
+        run: |
+          set -euo pipefail
+          test "$(cat delivery/SOURCE-COMMIT.txt)" = '510a861cfc264111787bd0409a5225504a3a447f'
+          sed 's|  delivery/|  |' delivery/SHA256SUMS > "$RUNNER_TEMP/checksums"
+          (cd delivery && sha256sum -c "$RUNNER_TEMP/checksums")
+          apk=delivery/ExMore-4.4.5-vc84-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > delivery/RELEASE-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/RELEASE-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > delivery/RELEASE-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='84' versionName='4.4.5'" delivery/RELEASE-BADGING.txt
+          mkdir -p release
+          cp "$apk" release/ExMore-4.4.5-vc84-signed.apk
+          (cd release && sha256sum ExMore-4.4.5-vc84-signed.apk > SHA256SUMS)
+          cp delivery/RELEASE-SIGNATURE.txt delivery/RELEASE-BADGING.txt delivery/SOURCE-COMMIT.txt release/
+      - name: Publish normal non-Latest QA release without activating update policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v4.4.5-vc84
+          if gh release view "$tag" >/dev/null 2>&1; then
+            mkdir -p existing
+            gh release download "$tag" --pattern ExMore-4.4.5-vc84-signed.apk --dir existing
+            cmp release/ExMore-4.4.5-vc84-signed.apk existing/ExMore-4.4.5-vc84-signed.apk
+          else
+            gh release create "$tag" release/* --target 510a861cfc264111787bd0409a5225504a3a447f --title 'ExMore 4.4.5 (84) — signed QA candidate' --notes 'Original-key signed candidate from successful Actions run 46576672544; Android upgrade smoke passed. Live AppCore and Google acceptance pending. No update policy is activated.' --latest=false
+          fi
+          gh release view "$tag" --json url,isDraft,isPrerelease,assets
+          cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

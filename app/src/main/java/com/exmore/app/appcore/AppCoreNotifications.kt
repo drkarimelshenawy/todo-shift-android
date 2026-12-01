@@ -67,6 +67,8 @@ object AppCoreNotifications {
     }
     fun receive(c: Context,message: RemoteMessage) {
         if(!enabled(c) || message.data["projectId"]!="exmore") return
+        val targetVersion=message.data["targetVersion"]
+        if(targetVersion!=null && targetVersion.toIntOrNull()!=BuildConfig.VERSION_CODE) return
         val id=message.data["appcoreNotificationId"]?:message.messageId?:return
         if(!first(c,"received",id)) return
         AppCoreEventCounters.event(c,"notificationsReceived")

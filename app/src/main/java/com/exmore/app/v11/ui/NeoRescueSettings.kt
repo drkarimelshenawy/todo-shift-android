@@ -30,7 +30,8 @@ val neoSettingsGroups =
         Triple("SHORTCUTS", "اختصارات المشغّل", "Launcher shortcuts"),
         Triple("SECURITY", "الأمان والخصوصية", "Security & Privacy"),
         Triple("DATA", "البيانات والنسخ الاحتياطي", "Data & Backup"),
-        Triple("ADVANCED", "حول التطبيق والمتقدم", "About & Advanced"),
+        Triple("ADVANCED", "خيارات متقدمة", "Advanced options"),
+        Triple("ABOUT", "حول التطبيق", "About"),
     )
 
 private fun neoSettingsGroupNames(group: String): Pair<String, String> = when (group) {
@@ -166,6 +167,10 @@ private fun NeoRescueSettingsContent(
             )
             return
         }
+        "ABOUT" -> {
+            ExMoreAboutPage { back() }
+            return
+        }
         "LEGAL" -> {
             Neo4LegalHub { back() }
             return
@@ -192,7 +197,7 @@ private fun NeoRescueSettingsContent(
                 val icons = listOf(
                     Icons.Rounded.Palette, Icons.Rounded.Language, Icons.Rounded.CalendarMonth,
                     Icons.Rounded.Notifications, Icons.Rounded.Widgets, Icons.Rounded.Apps, Icons.Rounded.Shield,
-                    Icons.Rounded.CloudUpload, Icons.Rounded.Tune,
+                    Icons.Rounded.CloudUpload, Icons.Rounded.Tune, Icons.Rounded.Info,
                 )
                 val summaries = listOf(
                     neoLabel("الثيمات والخطوط والخلفيات والحركة وشاشة البداية", "Themes, fonts, backgrounds, motion and start screen"),
@@ -203,7 +208,8 @@ private fun NeoRescueSettingsContent(
                     neoLabel("إضافة اختصارات الأقسام إلى الشاشة الرئيسية", "Pin section shortcuts to the home screen"),
                     neoLabel("PIN والبصمة وحماية الأقسام وإخفاء المبالغ", "PIN, biometrics, section locks and hidden amounts"),
                     neoLabel("النسخ والاستعادة وسلامة البيانات والتخزين", "Backup, restore, data health and storage"),
-                    neoLabel("الإصدار والسياسات والأداء والتشخيص والتفضيلات القديمة", "Version, policies, performance, diagnostics and legacy settings"),
+                    neoLabel("الأداء والتفضيلات القديمة والخصوصية", "Performance, saved preferences and privacy"),
+                    neoLabel("الإصدار ومعلومات المطور", "Version and developer information"),
                 )
                 neoSettingsGroups.forEachIndexed { index, (id, ar, en) ->
                     when (index) {
@@ -223,7 +229,7 @@ private fun NeoRescueSettingsContent(
                     NeoSettingsCompactTile(neoLabel(ar, en), summaries[index], icons[index]) {
                         when (id) {
                             "SHORTCUTS" -> page = id
-                            "NOTIFICATIONS", "WIDGETS", "SECURITY" -> nav.open(id)
+                            "NOTIFICATIONS", "WIDGETS", "SECURITY", "ABOUT" -> nav.open(id)
                             else -> page = "${id}_GROUP"
                         }
                     }
@@ -286,15 +292,7 @@ private fun NeoRescueSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (groupId == "ADVANCED") TextButton(onClick = {
-                    (settingsContext as? android.app.Activity)?.let { com.exmore.app.appcore.AppCoreUpdatePrompt.check(it, manual = true) }
-                }) { Text(neoLabel("التحقق من وجود تحديثات", "Check for updates")) }
-                if (groupId == "ADVANCED") com.exmore.app.appcore.AppCorePrivacySettings(arabic = !LocalNeoEnglish.current)
-                NeoSettingsHierarchy.children(groupId).forEachIndexed { index, id ->
-                    if (groupId == "ADVANCED" && index == 0) Text(
-                        neoLabel("حول التطبيق", "About the app"), style = MaterialTheme.typography.titleSmall)
-                    if (groupId == "ADVANCED" && index == 2) Text(
-                        neoLabel("الخيارات المتقدمة", "Advanced options"), style = MaterialTheme.typography.titleSmall)
+                NeoSettingsHierarchy.children(groupId).forEach { id ->
                     val row = NeoFeatureCatalog.get(id)
                     if (row != null) NeoSettingsRow(neoLabel(row.ar, row.en)) {
                         if (id in NeoSettingsHierarchy.inlinePages) page = id
@@ -420,14 +418,7 @@ private fun NeoRescueSettingsContent(
                             Text(neoLabel("فتح Classic", "Open Classic"))
                         }
                     }
-                    "ABOUT" -> {
-                        Text(
-                            "ExMore — Life Planner • ${com.exmore.app.BuildConfig.VERSION_NAME} (${com.exmore.app.BuildConfig.VERSION_CODE})"
-                        )
-                        Text(
-                            "${com.exmore.app.BuildConfig.APPLICATION_ID} • Schema ${db.schemaVersion}"
-                        )
-                    }
+
                 }
         }
     }

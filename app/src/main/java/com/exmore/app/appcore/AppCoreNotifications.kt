@@ -20,12 +20,14 @@ object AppCoreNotifications {
     const val CHANNEL="exmore_appcore_updates_v2"
     private fun prefs(c: Context)=c.getSharedPreferences("appcore_notifications_v2",0)
     fun enabled(c: Context)=prefs(c).getBoolean("enabled",false) && NotificationManagerCompat.from(c).areNotificationsEnabled()
+    fun firstPromptNeeded(c: Context)=!prefs(c).getBoolean("firstPromptHandled",false) && !prefs(c).contains("enabled")
+    fun markFirstPromptHandled(c: Context): Boolean = prefs(c).edit().putBoolean("firstPromptHandled",true).commit()
     fun channel(c: Context) {
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"ExMore — Updates & News",NotificationManager.IMPORTANCE_DEFAULT))
     }
     fun consent(c: Context,enable: Boolean) {
-        check(prefs(c).edit().putBoolean("enabled",enable).commit())
+        check(prefs(c).edit().putBoolean("enabled",enable).putBoolean("firstPromptHandled",true).commit())
         refresh(c)
         AppCoreRegistry.refreshPush(c,true)
     }

@@ -7,7 +7,7 @@ import org.junit.Test
 class NeoSettingsHierarchyTest {
     @Test fun topLevelGroupsAreUniqueAndOrdered() {
         assertEquals(listOf("APPEARANCE", "LANGUAGE", "SECTIONS", "NOTIFICATIONS", "WIDGETS", "SHORTCUTS",
-            "SECURITY", "DATA", "ADVANCED"), NeoSettingsHierarchy.rootGroups)
+            "SECURITY", "DATA", "ADVANCED", "ABOUT"), NeoSettingsHierarchy.rootGroups)
         assertEquals(NeoSettingsHierarchy.rootGroups.size, NeoSettingsHierarchy.rootGroups.distinct().size)
         assertEquals(listOf("CALENDAR", "TASKS", "NOTES", "SALARY", "CASHBOOK"), NeoSettingsHierarchy.sectionGroups)
     }
@@ -24,7 +24,9 @@ class NeoSettingsHierarchyTest {
         assertEquals("CALENDAR_GROUP", NeoSettingsHierarchy.parent("FIRST_WEEKDAY"))
         assertEquals("APPEARANCE_GROUP", NeoSettingsHierarchy.parent("LAUNCH"))
         assertEquals("CASHBOOK_GROUP", NeoSettingsHierarchy.parent("FINANCE_DISPLAY"))
-        assertEquals("ADVANCED_GROUP", NeoSettingsHierarchy.parent("ABOUT"))
+        assertEquals("HOME", NeoSettingsHierarchy.parent("ABOUT"))
+        assertFalse(NeoSettingsHierarchy.children("ADVANCED").contains("ABOUT"))
+        assertEquals("About", NeoFeatureCatalog.get("ABOUT")?.en)
         assertEquals("HOME", NeoSettingsHierarchy.parent("DATA_GROUP"))
         assertEquals("HOME", NeoSettingsHierarchy.parent("SHORTCUTS"))
     }

@@ -65,7 +65,9 @@ fun NeoNotificationControls(db: V11Database) {
             error = e.message
         }
     }
-    NeoSwitch(neoLabel("جميع الإشعارات", "All notifications"), data.optBoolean("notificationsEnabled", true)) {
+    com.exmore.app.appcore.ExMoreNewsNotificationSetting(arabic = !LocalNeoEnglish.current)
+    HorizontalDivider()
+    NeoSwitch(neoLabel("تذكيرات التطبيق", "App reminders"), data.optBoolean("notificationsEnabled", true)) {
         save("notificationsEnabled", it)
     }
     NeoSwitch(neoLabel("تذكيرات المهام", "Task reminders"), data.optBoolean("notify_tasks", true)) {

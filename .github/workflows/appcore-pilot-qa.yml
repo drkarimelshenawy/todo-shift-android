@@ -37,7 +37,7 @@ jobs:
       - name: Compile and test on supported JVM (no signing or release)
         run: |
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
-            :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --stacktrace
+            :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --stacktrace
       - name: Report every failed test and full suite counts
         if: always()
         run: |
@@ -64,4 +64,13 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.*
           if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload isolated debug APK (not an official update)
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exmore-registered-accounts-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 7

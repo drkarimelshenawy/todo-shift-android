@@ -26,3 +26,6 @@ Before enabling Google, the developer must review authorization, retention, dele
 
 Contact
 Legal operator name, support email, public policy URL and applicable jurisdiction are not configured in source. Do not publish this draft as final until accurate details and review are complete.
+
+Optional AppCore account registration — proposed clause for review before activation
+Once this service and its privacy policy are approved and enabled, with separate affirmative user consent, the app may report the verified Google name and email, Firebase account identifier, app, platform, version and first/last registration times to AppCore for central account administration. Gmail messages, Drive files and work content are not included in the registry. Normal Google sign-in alone does not share these details; declining does not affect local use or backups. The administrative directory is limited to the authorized owner. Legally required privacy requests are handled separately by the operator, not by an AppCore registry deletion feature inside the app. Retention and the approved contact method must be finalized before activation. This is a proposed notice, not final approval or a claim that reporting is active.

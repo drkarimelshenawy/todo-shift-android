@@ -7,9 +7,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import org.junit.Rule
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import com.exmore.app.MainActivity
 import com.exmore.app.BuildConfig
 import com.exmore.app.v11.*
@@ -70,36 +68,45 @@ class ExMoreVisualDeviceTest {
                 val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
                 try {
                     val ar=appearance.language==NeoLanguage.ARABIC
-                    // First launch may request permission. Dismiss without enabling live notifications.
-                    val later = device.wait(Until.findObject(By.text(if (ar) "ليس الآن" else "Not now")), 15000)
-                    later?.click()
-                    assertTrue(device.wait(Until.hasObject(By.text(if(ar) "التقويم" else "Calendar")),20000))
+                    // The Compose test rule owns the frame clock. Poll through that rule
+                    // instead of blocking it with a UiAutomator wait while boot is loading.
+                    compose.mainClock.autoAdvance = true
+                    val calendarLabel = if (ar) "التقويم" else "Calendar"
+                    val settingsLabel = if (ar) "الإعدادات" else "Settings"
+                    val laterLabel = if (ar) "ليس الآن" else "Not now"
+                    fun present(label: String) = compose.onAllNodesWithText(label, useUnmergedTree = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                    compose.waitUntil(60000) { present(calendarLabel) || present(laterLabel) }
+                    if (present(laterLabel)) compose.onNodeWithText(laterLabel).performClick()
+                    compose.waitUntil(60000) { present(calendarLabel) && !present(laterLabel) }
+                    compose.waitForIdle()
                     capture("$name-calendar")
-                    val settings = device.wait(Until.findObject(By.text(if(ar) "الإعدادات" else "Settings")),5000)
-                    assertNotNull("Settings route",settings)
-                    settings.click()
+                    compose.onAllNodes(hasText(settingsLabel) and hasClickAction()).onFirst()
+                        .assertIsDisplayed().performClick()
                     // Use Compose's own scroll semantics, not UiAutomator's generic swipe heuristic.
                     // The previous emulator screenshot shows the About row partially clipped at the bottom.
                     compose.onNodeWithTag("exmore_settings_root").assertExists()
                     compose.onNodeWithTag("exmore_settings_group_ABOUT")
                         .assertExists().performScrollTo().assertIsDisplayed().performClick()
                     compose.onNodeWithContentDescription("ExMore").assertIsDisplayed()
-                    assertTrue(device.wait(Until.hasObject(By.desc("ExMore")),5000))
+                    compose.waitForIdle()
                     capture("$name-about-top")
                     compose.onNodeWithContentDescription("K.A")
                         .assertExists().performScrollTo().assertIsDisplayed()
-                    assertTrue(device.wait(Until.hasObject(By.desc("K.A")),5000))
+                    compose.waitForIdle()
                     capture("$name-about-developer")
                     device.pressBack()
-                    val calendar = device.wait(Until.findObject(By.text(if(ar) "التقويم" else "Calendar")),5000)
-                    assertNotNull("Calendar route",calendar)
-                    calendar.click()
+                    compose.waitUntil(20000) { present(calendarLabel) }
+                    compose.onAllNodes(hasText(calendarLabel) and hasClickAction()).onFirst()
+                        .assertIsDisplayed().performClick()
+                    compose.waitForIdle()
                     val title=if(ar) "معاينة اختبار التحديث" else "Update UI test preview"
                     val release=AppCorePolicyV2.Release(BuildConfig.VERSION_CODE+1,"visual-test-only",
                         "https://github.com/drkarimelshenawy/todo-shift-android/releases/download/visual-test/fixture.apk",1024L*1024,
                         "a".repeat(64),"b".repeat(64),title,"","",false)
                     instrumentation.runOnMainSync {AppCoreUpdateDialog.show(activity,release)}
-                    assertTrue(device.wait(Until.hasObject(By.text(title)),5000))
+                    compose.waitUntil(20000) { present(title) }
+                    compose.onNodeWithText(title).assertIsDisplayed()
                     capture("$name-update-preview")
                     device.pressBack()
                 } catch (failure: Throwable) {

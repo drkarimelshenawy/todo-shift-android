@@ -20,8 +20,8 @@ fun AppCorePrivacySettings(arabic: Boolean) {
         AppCoreNotifications.consent(app,granted); notifications=AppCoreNotifications.enabled(app)
     }
     Text(label("الخصوصية والإحصائيات التشغيلية", "Privacy and operational statistics"))
-    Text(label("السماح بتسجيل تثبيت مجهول وإصدار التطبيق وآخر اتصال. لا تُرسل الملاحظات أو البيانات المالية أو حساب Google.",
-        "Allow anonymous installation registration, app version and last connection. Notes, financial data and Google account information are not sent."))
+    Text(label("السماح بتسجيل تثبيت مجهول وإصدار التطبيق وآخر اتصال. لا يرسل تسجيل الجهاز المجهول الملاحظات أو البيانات المالية أو معلومات حساب Google.",
+        "Allow anonymous installation registration, app version and last connection. Anonymous installation registration does not send notes, financial data or Google account information."))
     Switch(checked = enabled, enabled = !busy, onCheckedChange = { value ->
         busy = true
         AppCoreRegistry.consent(app, value, BuildConfig.VERSION_CODE) { result ->

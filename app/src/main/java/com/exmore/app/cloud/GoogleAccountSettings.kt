@@ -64,6 +64,37 @@ fun GoogleAccountSettings(arabic: Boolean) {
             finally { busy = false }
         }
     }) { Text(label("تسجيل الخروج", "Sign out")) }
+    if (com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED && account != null) {
+        var confirmAction by remember { mutableStateOf<String?>(null) }
+        Text(label("تسجيل الحساب في AppCore اختياري", "Optional AppCore account registration"), style = MaterialTheme.typography.titleSmall)
+        Text(label(
+            "بموافقتك فقط، يحفظ AppCore اسمك وبريدك الموثقين والتطبيق والمنصة والإصدار وتاريخ أول وآخر تسجيل. لا تُرسل رسائل Gmail أو ملفات Drive أو البيانات المالية والملاحظات. يمكنك حذف السجل دون التأثير على بياناتك؛ يبقى مؤشر حذف محدود لمنع إعادة التسجيل بموافقة قديمة.",
+            "Only with your consent, AppCore stores your verified name and email, app, platform, version and first/last registration dates. No Gmail, Drive files, finance or notes are sent. You can delete the record without affecting your data; a minimal deletion marker prevents old consent from recreating it."))
+        TextButton(enabled = !busy, onClick = { confirmAction = "share" }) { Text(label("الموافقة وتسجيل الحساب", "Consent and register account")) }
+        TextButton(enabled = !busy, onClick = { confirmAction = "delete" }) { Text(label("حذف سجل حساب AppCore", "Delete AppCore account record")) }
+        confirmAction?.let { selected ->
+            AlertDialog(onDismissRequest = { confirmAction = null },
+                title = { Text(if (selected == "delete") label("حذف سجل الحساب؟", "Delete account record?") else label("مشاركة الحساب مع AppCore؟", "Share account with AppCore?")) },
+                text = { Text(if (selected == "delete") label("سنطلب التحقق من حساب Google نفسه. لن نحذف حساب Google أو بيانات التطبيق أو Drive.", "Reauthenticate the same Google account. Google, local and Drive data are not deleted.") else label("سنطلب التحقق من حساب Google نفسه لتسجيل البيانات الموضحة أعلاه لدى مدير AppCore.", "Reauthenticate the same Google account to register the information described above with the AppCore owner.")) },
+                confirmButton = { TextButton(onClick = {
+                    confirmAction = null; busy = true; message = ""
+                    scope.launch {
+                        try {
+                            message = when (store.registeredAccountAction(context as android.app.Activity, selected == "delete")) {
+                                "registered", "already_registered" -> label("تم تسجيل الحساب", "Account registered")
+                                "deleted" -> label("تم حذف سجل الحساب", "Account record deleted")
+                                "account-mismatch" -> label("اختر حساب Google المرتبط نفسه", "Select the same linked Google account")
+                                "not-enabled" -> label("خدمة الحسابات غير مفعلة", "Account registration is not enabled")
+                                else -> label("لم يتأكد تنفيذ العملية. بياناتك المحلية لم تتغير.", "Operation not confirmed. Local data is unchanged.")
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { message = label("تعذر تأكيد العملية", "Operation could not be confirmed") }
+                        finally { busy = false }
+                    }
+                }) { Text(label("تأكيد", "Confirm")) } },
+                dismissButton = { TextButton(onClick = { confirmAction = null }) { Text(label("إلغاء", "Cancel")) } })
+        }
+    }
     if (message.isNotBlank()) Text(message)
     if (!store.configured()) Text(label("تسجيل Google غير مهيأ لهذا الإصدار", "Google sign-in is not configured for this build"))
 }

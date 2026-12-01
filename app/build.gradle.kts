@@ -21,6 +21,7 @@ android {
         versionName = "4.4.4"
         val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()
         require(googleClient.isEmpty() || googleClient.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")))
+        buildConfigField("boolean", "REGISTERED_ACCOUNTS_ENABLED", providers.gradleProperty("EXMORE_REGISTERED_ACCOUNTS_ENABLED").orElse("false").map { (it == "true").toString() }.get())
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleClient\"")
         // Keep this release identity synchronized with tools/PREMIUM_CANDIDATE.json.
     }

@@ -1,37 +1,23 @@
 package com.exmore.app.appcore
 
 import android.content.Context
-import com.google.firebase.FirebaseApp
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.perf.FirebasePerformance
 
-/** Explicit local consent; no tasks, notes, finance data or custom identifiers attached. */
+/** SIMPLE excludes telemetry. Preserve call sites but never collect or enable it. */
 object AppCoreDiagnostics {
-    fun operationalEvent(context: Context,event: String) {
-        if(!enabled(context) || event !in setOf("google_sign_in_completed","backup_completed","sync_completed")) return
-        runCatching { FirebaseAnalytics.getInstance(context).logEvent(event,null) }
-    }
-    private fun prefs(context: Context) = context.getSharedPreferences("appcore_diagnostics_v1", Context.MODE_PRIVATE)
-    fun enabled(context: Context) = prefs(context).getBoolean("enabled", false)
+    fun enabled(context: Context) = false
+    fun operationalEvent(context: Context,event: String) = Unit
     fun setEnabled(context: Context, enable: Boolean) {
-        check(FirebaseApp.getInstance().options.projectId == "appcore-2026")
-        // Persist consent before enabling any SDK. On failure attempt to disable all SDKs.
-        check(prefs(context).edit().putBoolean("enabled", enable).commit())
-        try {
-            FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(enable)
-            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enable)
-            FirebasePerformance.getInstance().setPerformanceCollectionEnabled(enable)
-        } catch (failure: Exception) {
-            prefs(context).edit().putBoolean("enabled", false).commit()
-            runCatching { FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(false) }
-            runCatching { FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false) }
-            runCatching { FirebasePerformance.getInstance().setPerformanceCollectionEnabled(false) }
-            throw failure
-        }
+        context.getSharedPreferences("appcore_diagnostics_v1", Context.MODE_PRIVATE)
+            .edit().putBoolean("enabled", false).apply()
+        context.getSharedPreferences("appcore_observed_events_v2", Context.MODE_PRIVATE)
+            .edit().clear().apply()
+        runCatching { FirebaseAnalytics.getInstance(context).setAnalyticsCollectionEnabled(false) }
+        runCatching { FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(false) }
+        runCatching { FirebaseCrashlytics.getInstance().deleteUnsentReports() }
+        runCatching { FirebasePerformance.getInstance().setPerformanceCollectionEnabled(false) }
     }
-    fun startHeartbeatTrace(context: Context): com.google.firebase.perf.metrics.Trace? =
-        if (!enabled(context)) null else runCatching {
-            FirebasePerformance.getInstance().newTrace("appcore_pilot_heartbeat").also { it.start() }
-        }.getOrNull()
+    fun startHeartbeatTrace(context: Context): com.google.firebase.perf.metrics.Trace? = null
 }

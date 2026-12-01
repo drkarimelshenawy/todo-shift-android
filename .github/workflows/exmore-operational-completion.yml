@@ -1,7 +1,7 @@
 name: ExMore operational completion — original-key candidate
 on:
   push:
-    branches: [feat/exmore-final-user-owned-data-20261130]
+    branches: [feat/exmore-final-user-owned-data-20261130, feat/exmore-appcore-simple-v2-20261201]
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,9 +63,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
-          grep -q "package: name='com.exmore.app' versionCode='83'" delivery/APK-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='84'" delivery/APK-BADGING.txt
           grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
-          cp "$APK" delivery/ExMore-4.4.4-vc83-CANDIDATE.apk
+          cp "$APK" delivery/ExMore-4.4.5-vc84-CANDIDATE.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/androidTest/release/app-release-androidTest.apk > delivery/ANDROID-TEST-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/ANDROID-TEST-SIGNATURE.txt
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk delivery/ExMore-visual-androidTest.apk
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && steps.signing.outcome == 'success'
         with:
-          name: ExMore-4.4.4-vc83-original-key-CANDIDATE
+          name: ExMore-4.4.5-vc84-original-key-CANDIDATE
           path: delivery/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -108,7 +108,7 @@ jobs:
           java-version: '17'
       - uses: actions/download-artifact@v4
         with:
-          name: ExMore-4.4.4-vc83-original-key-CANDIDATE
+          name: ExMore-4.4.5-vc84-original-key-CANDIDATE
           path: candidate
       - uses: actions/download-artifact@v4
         with:

@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 fun AppCorePrivacySettings(arabic: Boolean) {
     val app = LocalContext.current.applicationContext
     var notifications by remember { mutableStateOf(AppCoreNotifications.enabled(app)) }
-    var diagnostics by remember { mutableStateOf(AppCoreDiagnostics.enabled(app)) }
     var enabled by remember { mutableStateOf(AppCoreRegistry.enabled(app)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -19,9 +18,9 @@ fun AppCorePrivacySettings(arabic: Boolean) {
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         AppCoreNotifications.consent(app,granted); notifications=AppCoreNotifications.enabled(app)
     }
-    Text(label("الخصوصية والإحصائيات التشغيلية", "Privacy and operational statistics"))
-    Text(label("السماح بتسجيل تثبيت مجهول وإصدار التطبيق وآخر اتصال. لا تُرسل الملاحظات أو البيانات المالية أو حساب Google.",
-        "Allow anonymous installation registration, app version and last connection. Notes, financial data and Google account information are not sent."))
+    Text(label("خصوصية اتصال AppCore", "AppCore connection privacy"))
+    Text(label("يُسجّل تثبيت مجهول وإصدار التطبيق وآخر اتصال تلقائيًا. يمكنك إيقاف التسجيل. لا تُرسل الملاحظات أو البيانات المالية أو حساب Google.",
+        "Anonymous installation registration, app version and last connection are automatic. You can opt out. Notes, financial data and Google account information are not sent."))
     Switch(checked = enabled, enabled = !busy, onCheckedChange = { value ->
         busy = true
         AppCoreRegistry.consent(app, value, BuildConfig.VERSION_CODE) { result ->
@@ -39,9 +38,5 @@ fun AppCorePrivacySettings(arabic: Boolean) {
         if(value && android.os.Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(app,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         else { AppCoreNotifications.consent(app,value); notifications=AppCoreNotifications.enabled(app) }
-    })
-    Text(label("مشاركة تشخيص الأعطال والأداء وعدّ أحداث التحديث والإشعارات دون محتوى شخصي", "Share crash/performance diagnostics and update/notification event counts without personal content"))
-    Switch(checked=diagnostics,onCheckedChange={ value ->
-        runCatching { AppCoreDiagnostics.setEnabled(app,value) }.onSuccess { diagnostics=value }
     })
 }

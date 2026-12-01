@@ -21,7 +21,8 @@ object AppCoreConfig {
         if (ticket == epoch) current = value
     }
     fun maintenance(): Boolean = current?.takeIf { valid(it) }?.optBoolean("maintenance") ?: false
-    fun flag(key: String): Boolean = current?.takeIf { valid(it) }?.optJSONObject("flags")?.optBoolean(key) ?: false
+    // Keep parsing the compatible server envelope, but SIMPLE does not activate remote feature flags.
+    fun flag(key: String): Boolean = false
     private fun integer(value: Any?): Long? = when (value) {
         is Int -> value.toLong()
         is Long -> value.takeIf { it in -9007199254740991L..9007199254740991L }

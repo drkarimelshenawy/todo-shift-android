@@ -89,6 +89,7 @@ import com.exmore.app.data.PainterSelection
 import com.exmore.app.data.ShiftPainterEngine
 
 class MainActivity : FragmentActivity() {
+    private var maintenanceNoticeShown = false
     override fun onResume() {
         super.onResume()
         com.exmore.app.appcore.AppCoreUpdateDialog.confirmInstalled(this)
@@ -99,6 +100,12 @@ class MainActivity : FragmentActivity() {
         com.exmore.app.appcore.AppCoreConfig.refresh(applicationContext) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    val maintenance = com.exmore.app.appcore.AppCoreConfig.maintenance()
+                    if (maintenance && !maintenanceNoticeShown) {
+                        maintenanceNoticeShown = true
+                        val ar = java.util.Locale.getDefault().language == "ar"
+                        android.widget.Toast.makeText(this, if (ar) "صيانة خدمات AppCore؛ بياناتك ووظائف ExMore متاحة." else "AppCore maintenance; your ExMore data and functions remain available.", android.widget.Toast.LENGTH_LONG).show()
+                    } else if (!maintenance) maintenanceNoticeShown = false
                     com.exmore.app.appcore.AppCoreUpdatePrompt.check(this)
                     com.exmore.app.appcore.AppCoreBulletin.check(this)
                 }

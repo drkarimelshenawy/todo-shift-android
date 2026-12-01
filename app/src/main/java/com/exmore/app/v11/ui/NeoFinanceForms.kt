@@ -16,6 +16,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 
+// The real ledger read stays on IO in production; restoration tests can control its scheduling.
+internal val LocalReceiptAccountDispatcher = staticCompositionLocalOf<kotlinx.coroutines.CoroutineDispatcher> { kotlinx.coroutines.Dispatchers.IO }
+
 @Composable
 fun NeoPaymentForm(
     db: V11Database,
@@ -25,12 +28,13 @@ fun NeoPaymentForm(
     onSave: (PaymentV11) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val receiptAccountDispatcher = LocalReceiptAccountDispatcher.current
     var cashAccount by rememberSaveable(existing?.id) { mutableStateOf(existing?.cashBookAccountId) }
     var cashAccounts by remember { mutableStateOf(emptyList<com.exmore.cashbook.ui.SalaryIncomeLedgerBridge.EligibleAccount>()) }
     var cashAccountsFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
-            cashAccounts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            cashAccounts = kotlinx.coroutines.withContext(receiptAccountDispatcher) {
                 com.exmore.cashbook.ui.SalaryIncomeLedgerBridge(context).accounts()
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

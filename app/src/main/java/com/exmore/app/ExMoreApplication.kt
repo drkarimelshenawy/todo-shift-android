@@ -11,6 +11,7 @@ import com.exmore.app.cloud.SyncVisibility
 class ExMoreApplication: Application() {
     override fun onCreate() {
         super.onCreate()
+        com.exmore.app.appcore.AppCoreDiagnostics.setEnabled(this, false)
         val active=mutableSetOf<Activity>()
         val handler=Handler(Looper.getMainLooper())
         var generation=0L

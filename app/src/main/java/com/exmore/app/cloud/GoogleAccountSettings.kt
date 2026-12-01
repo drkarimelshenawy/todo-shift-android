@@ -17,6 +17,10 @@ fun GoogleAccountSettings(arabic: Boolean) {
     val context = LocalContext.current
     val store = remember { GoogleAccountStore(context.applicationContext) }
     var account by remember { mutableStateOf(store.account()) }
+    DisposableEffect(store) {
+        val subscription=store.observeSession { account=store.account() }
+        onDispose { subscription.close() }
+    }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -52,7 +56,7 @@ fun GoogleAccountSettings(arabic: Boolean) {
             try { account = store.signIn(context as android.app.Activity) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { message = label("لم يكتمل تسجيل الدخول. تحقق من الاتصال أو حاول لاحقًا.", "Sign-in did not complete. Check your connection or try later.") }
-            finally { busy = false }
+            finally { account=store.account(); busy = false }
         }
     }) { Text(if (account == null) label("تسجيل الدخول باستخدام Google", "Sign in with Google") else label("تبديل الحساب", "Switch account")) }
     if (account != null) TextButton(enabled = !busy, onClick = {

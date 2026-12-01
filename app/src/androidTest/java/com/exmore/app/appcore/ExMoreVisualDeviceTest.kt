@@ -3,6 +3,9 @@ package com.exmore.app.appcore
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import org.junit.Rule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -19,6 +22,7 @@ import org.junit.runner.RunWith
 /** Real installed app UI. The update dialog is an explicitly labelled visual fixture, not a published policy. */
 @RunWith(AndroidJUnit4::class)
 class ExMoreVisualDeviceTest {
+    @get:Rule val compose = createEmptyComposeRule()
     @Test fun encryptedLocalBackupRestoresStableRecordsAndRejectsDamage() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val runtime=V11Runtime(context);val original=runtime.start()
@@ -74,27 +78,16 @@ class ExMoreVisualDeviceTest {
                     val settings = device.wait(Until.findObject(By.text(if(ar) "الإعدادات" else "Settings")),5000)
                     assertNotNull("Settings route",settings)
                     settings.click()
-                    // Compose can merge a row's title and summary into one accessibility node.
-                    // Target the actual settings scroll container and row, not arbitrary exact text.
-                    assertTrue("Settings home did not open ($name)",
-                        device.wait(Until.hasObject(By.res("exmore_settings_root")),10000))
-                    val aboutTag = "exmore_settings_group_ABOUT"
-                    val scroll = androidx.test.uiautomator.UiScrollable(
-                        androidx.test.uiautomator.UiSelector().resourceId("exmore_settings_root").scrollable(true))
-                    if (!device.hasObject(By.res(aboutTag))) {
-                        scroll.setMaxSearchSwipes(20)
-                        assertTrue("About row is not reachable by scrolling ($name)",
-                            scroll.scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId(aboutTag)))
-                    }
-                    val about = device.wait(Until.findObject(By.res(aboutTag)),5000)
-                    assertNotNull("About row ($name)",about)
-                    about.click()
+                    // Use Compose's own scroll semantics, not UiAutomator's generic swipe heuristic.
+                    // The previous emulator screenshot shows the About row partially clipped at the bottom.
+                    compose.onNodeWithTag("exmore_settings_root").assertExists()
+                    compose.onNodeWithTag("exmore_settings_group_ABOUT")
+                        .assertExists().performScrollTo().assertIsDisplayed().performClick()
+                    compose.onNodeWithContentDescription("ExMore").assertIsDisplayed()
                     assertTrue(device.wait(Until.hasObject(By.desc("ExMore")),5000))
                     capture("$name-about-top")
-                    if (!device.hasObject(By.desc("K.A"))) {
-                        val aboutScroll = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
-                        assertTrue(aboutScroll.scrollIntoView(androidx.test.uiautomator.UiSelector().description("K.A")))
-                    }
+                    compose.onNodeWithContentDescription("K.A")
+                        .assertExists().performScrollTo().assertIsDisplayed()
                     assertTrue(device.wait(Until.hasObject(By.desc("K.A")),5000))
                     capture("$name-about-developer")
                     device.pressBack()

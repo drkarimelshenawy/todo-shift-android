@@ -16,6 +16,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import com.exmore.app.v11.*
@@ -46,14 +49,14 @@ private fun neoSettingsGroupNames(group: String): Pair<String, String> = when (g
 }
 
 @Composable
-private fun NeoSettingsCompactTile(title: String, summary: String, icon: ImageVector, onClick: () -> Unit) {
+private fun NeoSettingsCompactTile(id: String, title: String, summary: String, icon: ImageVector, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f),
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = onClick)
+            Modifier.fillMaxWidth().testTag("exmore_settings_group_$id").clickable(onClick = onClick)
                 .heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -94,6 +97,7 @@ fun NeoRescueSettings(
     }
 }
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun NeoRescueSettingsContent(
     db: V11Database,
@@ -180,7 +184,10 @@ private fun NeoRescueSettingsContent(
         }
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(neoSpacing()),
+        Modifier.fillMaxSize()
+            .testTag(if (page == "HOME") "exmore_settings_root" else "exmore_settings_subpage")
+            .semantics { testTagsAsResourceId = true }
+            .verticalScroll(rememberScrollState()).padding(neoSpacing()),
         verticalArrangement = Arrangement.spacedBy(NeoSpace.gap),
     ) {
         if (page == "HOME") {
@@ -225,7 +232,7 @@ private fun NeoRescueSettingsContent(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    NeoSettingsCompactTile(neoLabel(ar, en), summaries[index], icons[index]) {
+                    NeoSettingsCompactTile(id, neoLabel(ar, en), summaries[index], icons[index]) {
                         when (id) {
                             "SHORTCUTS" -> page = id
                             "NOTIFICATIONS", "WIDGETS", "SECURITY", "ABOUT" -> nav.open(id)

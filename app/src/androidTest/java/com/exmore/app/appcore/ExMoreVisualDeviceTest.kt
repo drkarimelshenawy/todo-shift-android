@@ -74,9 +74,21 @@ class ExMoreVisualDeviceTest {
                     val settings = device.wait(Until.findObject(By.text(if(ar) "الإعدادات" else "Settings")),5000)
                     assertNotNull("Settings route",settings)
                     settings.click()
-                    val scroll = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().scrollable(true))
-                    assertTrue(scroll.scrollTextIntoView(if(ar) "حول التطبيق" else "About"))
-                    device.findObject(By.text(if(ar) "حول التطبيق" else "About")).click()
+                    // Compose can merge a row's title and summary into one accessibility node.
+                    // Target the actual settings scroll container and row, not arbitrary exact text.
+                    assertTrue("Settings home did not open ($name)",
+                        device.wait(Until.hasObject(By.res("exmore_settings_root")),10000))
+                    val aboutTag = "exmore_settings_group_ABOUT"
+                    val scroll = androidx.test.uiautomator.UiScrollable(
+                        androidx.test.uiautomator.UiSelector().resourceId("exmore_settings_root").scrollable(true))
+                    if (!device.hasObject(By.res(aboutTag))) {
+                        scroll.setMaxSearchSwipes(20)
+                        assertTrue("About row is not reachable by scrolling ($name)",
+                            scroll.scrollIntoView(androidx.test.uiautomator.UiSelector().resourceId(aboutTag)))
+                    }
+                    val about = device.wait(Until.findObject(By.res(aboutTag)),5000)
+                    assertNotNull("About row ($name)",about)
+                    about.click()
                     assertTrue(device.wait(Until.hasObject(By.desc("ExMore")),5000))
                     capture("$name-about-top")
                     if (!device.hasObject(By.desc("K.A"))) {
@@ -97,6 +109,10 @@ class ExMoreVisualDeviceTest {
                     assertTrue(device.wait(Until.hasObject(By.text(title)),5000))
                     capture("$name-update-preview")
                     device.pressBack()
+                } catch (failure: Throwable) {
+                    runCatching { capture("$name-failure") }
+                    runCatching { shell("uiautomator dump /sdcard/Download/exmore-visual-qa/$name-failure.xml") }
+                    throw failure
                 } finally {instrumentation.runOnMainSync {activity.finish()};instrumentation.waitForIdleSync()}
             }
         } finally {store.save(original)}

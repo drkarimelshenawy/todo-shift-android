@@ -2,6 +2,8 @@
 # Disposable emulator only. Verifies OS upgrade and launch; not Google account acceptance or content-fixture validation.
 set -euo pipefail
 mkdir -p emulator-evidence
+# Retain partial screenshots and hierarchy even when an assertion stops the test.
+trap 'adb pull /sdcard/Download/exmore-visual-qa/. emulator-evidence/ >/dev/null 2>&1 || true' EXIT
 BASELINE_CODE="${BASELINE_CODE:-81}"
 BASELINE_APK="${BASELINE_APK:-baseline/app-release.apk}"
 case "$BASELINE_CODE" in 81|84|85) ;; *) exit 2;; esac

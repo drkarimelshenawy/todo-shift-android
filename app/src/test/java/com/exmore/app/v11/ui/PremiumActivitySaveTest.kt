@@ -25,6 +25,10 @@ class PremiumActivitySaveTest {
         object : ExternalResource() {
             override fun before() {
                 val c = RuntimeEnvironment.getApplication()
+                // These tests model a returning user after the separate first-launch consent flow.
+                // Persist only the handled flag; never opt the fixture into live notifications.
+                assertTrue(com.exmore.app.appcore.AppCoreNotifications.markFirstPromptHandled(c))
+                assertFalse(com.exmore.app.appcore.AppCoreNotifications.firstPromptNeeded(c))
                 V11Runtime(c).start()
                 V11UiSettingsStore(c).save(V11UiSettings(experience = V11Experience.PREMIUM))
                 NeoAppearanceStore(c)

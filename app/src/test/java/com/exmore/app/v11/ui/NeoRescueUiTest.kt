@@ -152,7 +152,7 @@ class NeoRescueUiTest {
     }
 
     @Test
-    fun settingsHomeHasNineOrganizedGroupsAndNoToolsDump() {
+    fun settingsHomeHasTenOrganizedGroupsAndNoToolsDump() {
         val context = RuntimeEnvironment.getApplication()
         render {
             NeoRescueSettings(
@@ -177,8 +177,10 @@ class NeoRescueUiTest {
                 "Launcher shortcuts",
                 "Security & Privacy",
                 "Data & Backup",
-                "About & Advanced",
+                "Advanced options",
+                "About",
             )) compose.onNodeWithText(title).assertExists()
+        compose.onNodeWithText("About & Advanced").assertDoesNotExist()
         compose.onNodeWithText("Smart tools and search").assertDoesNotExist()
     }
 

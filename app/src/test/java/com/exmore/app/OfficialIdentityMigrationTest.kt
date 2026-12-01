@@ -17,8 +17,8 @@ class OfficialIdentityMigrationTest {
         val context: Context = RuntimeEnvironment.getApplication()
         assertEquals("com.exmore.app", context.packageName)
         assertEquals("com.exmore.app", BuildConfig.APPLICATION_ID)
-        assertEquals(81, BuildConfig.VERSION_CODE)
-        assertEquals("4.4.2", BuildConfig.VERSION_NAME)
+        assertEquals(83, BuildConfig.VERSION_CODE)
+        assertEquals("4.4.4", BuildConfig.VERSION_NAME)
     }
 
     @Test

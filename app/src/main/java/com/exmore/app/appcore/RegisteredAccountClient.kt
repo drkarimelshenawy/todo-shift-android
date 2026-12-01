@@ -8,9 +8,6 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.Source
 import org.json.JSONObject
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -24,7 +21,7 @@ object RegisteredAccountClient {
     private const val ENDPOINT = "https://appcore-poc.dr-karimelshenawy.workers.dev/api/v1/apps/exmore/registered-account"
 
     @Synchronized
-    fun execute(context: Context, googleIdToken: String, expectedEmail: String, delete: Boolean): String {
+    fun execute(context: Context, googleIdToken: String, expectedEmail: String): String {
         if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || context.packageName != "com.exmore.app") return "not-enabled"
         if (googleIdToken.isBlank() || expectedEmail.isBlank()) return "unconfirmed"
         val base = FirebaseApp.getInstance()
@@ -45,18 +42,6 @@ object RegisteredAccountClient {
                 ?: return "unconfirmed"
             if (user.isAnonymous || !user.isEmailVerified || !expectedEmail.equals(user.email, ignoreCase = true)) return "account-mismatch"
             if (!user.uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return "unconfirmed"
-            if (delete) {
-                val db = FirebaseFirestore.getInstance(app)
-                val record = db.collection("registeredAccounts").document("exmore").collection("items").document(user.uid)
-                val marker = db.collection("registeredAccountDeletionMarkers").document("exmore").collection("items").document(user.uid)
-                val batch = db.batch()
-                batch.set(marker, mapOf("deletedAt" to FieldValue.serverTimestamp()))
-                batch.delete(record)
-                Tasks.await(batch.commit(), 25, TimeUnit.SECONDS)
-                val remaining = Tasks.await(record.get(Source.SERVER), 20, TimeUnit.SECONDS)
-                val blocked = Tasks.await(marker.get(Source.SERVER), 20, TimeUnit.SECONDS)
-                return if (!remaining.exists() && blocked.exists()) "deleted" else "unconfirmed"
-            }
             val token = Tasks.await(user.getIdToken(false), 20, TimeUnit.SECONDS).token ?: return "unconfirmed"
             val body = JSONObject().put("versionCode", BuildConfig.VERSION_CODE).put("consent", true).toString().toByteArray(Charsets.UTF_8)
             val connection = URL(ENDPOINT).openConnection() as HttpsURLConnection
@@ -73,7 +58,8 @@ object RegisteredAccountClient {
                 connection.setFixedLengthStreamingMode(body.size)
                 connection.outputStream.use { it.write(body) }
                 val code = connection.responseCode
-                if (code == 403 || code == 503) return "not-enabled"
+                if (code == 403) return "not-enabled"
+                if (code == 503) return "unconfirmed"
                 if (code != 200) return "unconfirmed"
                 val bytes = connection.inputStream.use { stream ->
                     val out = java.io.ByteArrayOutputStream()

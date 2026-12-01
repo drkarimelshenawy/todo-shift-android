@@ -38,7 +38,7 @@ class GoogleAccountStore(private val context: Context) {
         return requireNotNull(account())
     }
     /** Reauthenticate the already linked account for a separate, explicitly confirmed registry action. */
-    suspend fun registeredAccountAction(activity: android.app.Activity, delete: Boolean): String {
+    suspend fun registeredAccountAction(activity: android.app.Activity): String {
         if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || !configured()) return "not-enabled"
         val linked = account()?.email ?: return "not-enabled"
         val option = GetSignInWithGoogleOption.Builder(clientId()).build()
@@ -50,7 +50,7 @@ class GoogleAccountStore(private val context: Context) {
         if (!linked.equals(google.id, ignoreCase = true) || !linked.equals(account()?.email, ignoreCase = true))
             return "account-mismatch"
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked, delete)
+            com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked)
         }
     }
     suspend fun signOut() {

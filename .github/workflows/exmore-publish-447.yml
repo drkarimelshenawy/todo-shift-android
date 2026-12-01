@@ -1,0 +1,92 @@
+name: Publish verified ExMore 4.4.7 candidate
+on:
+  push:
+    branches: [feat/exmore-release-445-20261201]
+    paths: ['.github/workflows/exmore-publish-447.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: exmore-v447-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-release-445-20261201' && contains(github.event.head_commit.message, '[approved-exmore-447-release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify full production checks and successful final device QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46703995675 --jq '[.head_sha,.status]|join(" ")' | grep -Fx 'ec8ddd66e08114625a4868edcd992d8fb85101a1 completed'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46703995675/jobs --paginate --jq '.jobs[]|[.name,.conclusion]|@tsv' | grep -E '^candidate[[:space:]]+success$'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46710368983 --jq '[.head_sha,.conclusion]|join(" ")' | grep -Fx '552254594930b34cfa02cff0d7b889a7b02103d7 success'
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46710368983/jobs --paginate --jq '.jobs[]|[.name,.conclusion]|@tsv' > "$RUNNER_TEMP/jobs.tsv"
+          grep -E '^candidate[[:space:]]+success$' "$RUNNER_TEMP/jobs.tsv"
+          grep -E '^android-upgrade-smoke.*85.*success$' "$RUNNER_TEMP/jobs.tsv"
+          git fetch origin feat/exmore-customer-settings-20261201
+          python3 - <<'PY'
+          import subprocess
+          base='ec8ddd66e08114625a4868edcd992d8fb85101a1'
+          qa='552254594930b34cfa02cff0d7b889a7b02103d7'
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,qa])
+          changed=set(subprocess.check_output(['git','diff','--name-only',base,qa],text=True).splitlines())
+          assert changed <= {'app/src/androidTest/java/com/exmore/app/appcore/ExMoreVisualDeviceTest.kt','.github/workflows/exmore-customer-settings-qa.yml'}, changed
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc86-original-key-CANDIDATE
+          run-id: 46710368983
+          github-token: ${{ github.token }}
+          path: delivery
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc86-original-key-CANDIDATE
+          run-id: 46703995675
+          github-token: ${{ github.token }}
+          path: previous
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'build-tools;35.0.0'
+      - name: Independently verify exact signed artifact
+        run: |
+          set -euo pipefail
+          test "$(cat delivery/SOURCE-COMMIT.txt)" = ec8ddd66e08114625a4868edcd992d8fb85101a1
+          test "$(cat delivery/TEST-SOURCE-COMMIT.txt)" = 552254594930b34cfa02cff0d7b889a7b02103d7
+          test "$(cat delivery/PRIOR-PRODUCTION-QA-RUN.txt)" = 46703995675
+          sha256sum -c delivery/SHA256SUMS
+          apk=delivery/ExMore-4.4.7-vc86-CANDIDATE.apk
+          cmp "$apk" previous/ExMore-4.4.7-vc86-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > delivery/RELEASE-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/RELEASE-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > delivery/RELEASE-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='86' versionName='4.4.7'" delivery/RELEASE-BADGING.txt
+          mkdir -p release
+          cp "$apk" release/ExMore-4.4.7-vc86-signed.apk
+          (cd release && sha256sum ExMore-4.4.7-vc86-signed.apk > SHA256SUMS)
+          cp delivery/RELEASE-SIGNATURE.txt delivery/RELEASE-BADGING.txt delivery/SOURCE-COMMIT.txt delivery/TEST-SOURCE-COMMIT.txt delivery/PRIOR-PRODUCTION-QA-RUN.txt release/
+      - name: Publish verified normal non-Latest QA release without activating update policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v4.4.7-vc86
+          if gh release view "$tag" >/dev/null 2>&1; then
+            mkdir -p existing
+            gh release download "$tag" --pattern ExMore-4.4.7-vc86-signed.apk --dir existing
+            cmp release/ExMore-4.4.7-vc86-signed.apk existing/ExMore-4.4.7-vc86-signed.apk
+          else
+            gh release create "$tag" release/* --target ec8ddd66e08114625a4868edcd992d8fb85101a1 --title 'ExMore 4.4.7 (86) — signed QA candidate' --notes 'Original-key signed candidate. Full production checks passed in 46703995675 (candidate job); final device and upgrade QA passed in 46710368983 against the identical APK. Live AppCore and Google acceptance remain pending. No update policy is activated.' --latest=false
+          fi
+          gh release view "$tag" --json url,isDraft,isPrerelease,assets
+          cat release/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

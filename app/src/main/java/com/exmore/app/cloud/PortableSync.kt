@@ -176,7 +176,7 @@ class PortableSync(private val context: Context) {
             check(mayContinue() && account()==plan.account && backup.syncFingerprint()==plan.expected)
             if(requireBackground) check(!SyncVisibility.foreground)
             prefs.edit().remove("reviewAfterRestore").putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
-            return Outcome(null,true)
+            return@synchronized Outcome(null,true)
         }
         val prepared=if(plan.changed) backup.preview(ByteArrayInputStream(archive(plan))) else null
         val raw=serialize(plan.records)
@@ -189,8 +189,8 @@ class PortableSync(private val context: Context) {
             if(prepared!=null) backup.restore(prepared,prepared.token,BackupSection.entries.toSet(),RestoreMode.REPLACE,syncRestore=true) else null
         }
         val local=baseline(plan.account)
-        val output=try {local.startWrite()} catch(_: Exception) {return Outcome(restored,false)}
-        try { output.write(envelope); local.finishWrite(output) } catch(e: Exception) { local.failWrite(output); return Outcome(restored,false) }
+        val output=try {local.startWrite()} catch(_: Exception) {return@synchronized Outcome(restored,false)}
+        try { output.write(envelope); local.finishWrite(output) } catch(e: Exception) { local.failWrite(output); return@synchronized Outcome(restored,false) }
         prefs.edit().remove("reviewAfterRestore").apply()
         val file=File(context.cacheDir,"ExMore-sync-${java.util.UUID.randomUUID()}.tdsb")
         val uploaded=try {
@@ -201,7 +201,7 @@ class PortableSync(private val context: Context) {
         } catch(e: kotlinx.coroutines.CancellationException) { throw e }
         catch(_: Exception) { false } finally { file.delete() }
         if(uploaded && mayContinue() && account()==plan.account) prefs.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
-        return Outcome(restored,uploaded)
+        return@synchronized Outcome(restored,uploaded)
     }
     fun lastSuccess(): Long = if(prefs.getString("lastAccount",null)==GoogleAccountStore(context).account()?.email) prefs.getLong("lastSuccess",0) else 0
 }

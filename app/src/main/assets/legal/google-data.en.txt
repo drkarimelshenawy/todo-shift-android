@@ -1,22 +1,12 @@
-Google Account Data Usage
+Google data usage
 
-No active connection
-Review explanation dated 4 November 2026. This build has no active Google authentication or Drive authorization adapter. Controls are disabled and do not request Google permissions.
+Sign-in and access
+Sign-in is optional. The app uses Credential Manager to select a Google account and stores the selected name, email and available photo URL locally. Sign-in does not grant Drive access.
 
-Identity versus authorization
-The architecture separates account identity through Credential Manager from Drive access authorization through AuthorizationClient. An identity token does not grant permission to read Drive files.
+Drive permission
+Drive authorization is requested separately using AuthorizationClient and the drive.appdata scope. The app uses its private app data folder for encrypted backups and sync revisions, not your other Drive files. These files may not appear in the ordinary Drive interface.
 
-Intended data use
-A reviewed future adapter may use an account name, email and subject identifier to show the chosen account and bind authorization to it. A user-selected backup archive and descriptive metadata may then be stored in that account’s app data space. This data is not requested or uploaded by the current readiness interfaces.
+Protection and controls
+Access tokens stay in memory and are excluded from backups. The Google profile and planner records are not sent to the application management registry. You may decline authorization, disconnect, sign out or revoke access through your Google account. Disconnecting does not delete your planner data or cloud files. Backup and sync are explained separately.
 
-Least privilege
-The planned path uses drive.appdata where suitable rather than broad access to all Drive files. App data files differ from ordinary Drive files and may not appear in the normal Drive interface.
-
-Choice and control
-Sign-in must remain optional. Future linking must show the account and scopes before consent. Signing out must not delete the local database. Cloud-backup deletion and authorization revocation are separate operations that must be implemented, explained and tested.
-
-Storage and protection
-OAuth secrets and access tokens must not be included in source or exported backups. This build implements no encrypted archive or cross-device key exchange. Any future protection must be described as actually implemented rather than presumed from using Google.
-
-Before activation
-Complete developer details and public policy URLs, configure OAuth and signing certificates, implement SDK adapters, review Limited Use and retention/deletion behavior, and test account changes and denied or revoked permissions. This build does not claim Google verification or Google Play approval.
+Google configuration has been registered; real-account operational acceptance and public OAuth policy review remain pending. No Google verification or Play approval is claimed.

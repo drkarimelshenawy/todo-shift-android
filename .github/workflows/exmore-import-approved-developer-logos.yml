@@ -1,0 +1,30 @@
+name: Import exact approved K.A artwork
+on:
+  push:
+    branches: [feat/exmore-customer-settings-20261201]
+    paths: ['.github/workflows/exmore-import-approved-developer-logos.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && contains(github.event.head_commit.message, '[import-approved-ka-artwork]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy only byte-identical user artwork from the pinned HatchTracker revision
+        run: |
+          set -euo pipefail
+          dest=app/src/main/res/drawable-nodpi
+          mkdir -p "$dest"
+          base=https://raw.githubusercontent.com/drkarimelshenawy/HatchTracker/9781ca3c77bc0bb334ea9c041f89ff5a2dabbb48/app/src/main/res/drawable-nodpi
+          curl --fail --silent --show-error --proto '=https' --max-time 40 "$base/ka_dark.png" -o "$dest/ka_dark.png"
+          curl --fail --silent --show-error --proto '=https' --max-time 40 "$base/ka_light.png" -o "$dest/ka_light.png"
+          test "$(git hash-object "$dest/ka_dark.png")" = 4ae4d70f99884a81ca5ee544105a7dd732ceadf9
+          test "$(git hash-object "$dest/ka_light.png")" = 4d292fff787cc274b991c8e960688d5203fb5f96
+          git config user.name 'ExMore artwork import'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add "$dest/ka_dark.png" "$dest/ka_light.png"
+          git diff --cached --quiet && exit 0
+          git commit -m 'Import exact approved transparent K.A logos for light and dark themes'
+          git push origin HEAD:refs/heads/feat/exmore-customer-settings-20261201

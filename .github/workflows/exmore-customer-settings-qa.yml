@@ -1,0 +1,196 @@
+name: ExMore customer settings — original-key candidate
+on:
+  push:
+    branches: [feat/exmore-customer-settings-20261201]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: exmore-operational-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VISUAL_QA_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[visual-qa-only]') }}
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Guard reuse of previously accepted production APK
+        if: env.VISUAL_QA_ONLY == 'true'
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base = 'ec8ddd66e08114625a4868edcd992d8fb85101a1'
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          changed = set(subprocess.check_output(['git','diff','--name-only',base,'HEAD'],text=True).splitlines())
+          allowed = {'app/src/androidTest/java/com/exmore/app/appcore/ExMoreVisualDeviceTest.kt','.github/workflows/exmore-customer-settings-qa.yml'}
+          assert changed <= allowed, f'Production changes require full QA: {changed - allowed}'
+          PY
+      - uses: actions/download-artifact@v4
+        if: env.VISUAL_QA_ONLY == 'true'
+        with:
+          name: ExMore-4.4.7-vc86-original-key-CANDIDATE
+          run-id: 46703995675
+          github-token: ${{ github.token }}
+          path: previous/delivery
+      - name: Check reused APK provenance and checksums
+        if: env.VISUAL_QA_ONLY == 'true'
+        run: |
+          cd previous
+          test "$(cat delivery/SOURCE-COMMIT.txt)" = ec8ddd66e08114625a4868edcd992d8fb85101a1
+          sha256sum -c delivery/SHA256SUMS
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify original user artwork and corrected OAuth config
+        run: |
+          test "$(git hash-object app/src/main/res/drawable-nodpi/ka_dark.png)" = 4ae4d70f99884a81ca5ee544105a7dd732ceadf9
+          test "$(git hash-object app/src/main/res/drawable-nodpi/ka_light.png)" = 4d292fff787cc274b991c8e960688d5203fb5f96
+          python3 - <<'PY'
+          import json
+          d=json.load(open('app/google-services.json'))
+          c=next(c for c in d['client'] if c['client_info']['android_client_info']['package_name']=='com.exmore.app')
+          assert d['project_info']['project_id']=='appcore-2026'
+          assert any(o.get('android_info',{}).get('certificate_hash')=='b22507fbf2898f42b6cde38e186163bcdd0acd05' for o in c['oauth_client'])
+          PY
+      - name: Restore original signing configuration
+        id: signing
+        continue-on-error: true
+        env:
+          KEYSTORE_B64: ${{ secrets.TODOSHIFT_KEYSTORE_B64 }}
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
+          chmod 600 "$RUNNER_TEMP/exmore.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD | tee "$RUNNER_TEMP/original-certificate.txt"
+          grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
+      - name: Compile, whole-app unit regression and lint
+        if: env.VISUAL_QA_ONLY != 'true'
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: |
+          set -o pipefail
+          gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
+            :app:testDebugUnitTest \
+            :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+      - name: Build original-key APK only after certificate acceptance
+        if: steps.signing.outcome == 'success'
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: |
+          if [ "$VISUAL_QA_ONLY" = true ]; then
+            gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true :app:assembleReleaseAndroidTest
+          else
+            gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true :app:assembleRelease :app:assembleReleaseAndroidTest
+          fi
+      - name: Independently verify candidate
+        if: steps.signing.outcome == 'success'
+        run: |
+          mkdir -p delivery
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [ "$VISUAL_QA_ONLY" = true ]; then
+            APK=previous/delivery/ExMore-4.4.7-vc86-CANDIDATE.apk
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='86'" delivery/APK-BADGING.txt
+          grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
+          cp "$APK" delivery/ExMore-4.4.7-vc86-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/androidTest/release/app-release-androidTest.apk > delivery/ANDROID-TEST-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/ANDROID-TEST-SIGNATURE.txt
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk delivery/ExMore-visual-androidTest.apk
+          sha256sum delivery/*.apk > delivery/SHA256SUMS
+          if [ "$VISUAL_QA_ONLY" = true ]; then
+            cp previous/delivery/SOURCE-COMMIT.txt delivery/SOURCE-COMMIT.txt
+            printf '%s\n' '46703995675' > delivery/PRIOR-PRODUCTION-QA-RUN.txt
+          else
+            git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
+          fi
+          git rev-parse HEAD > delivery/TEST-SOURCE-COMMIT.txt
+          cp "$RUNNER_TEMP/original-certificate.txt" delivery/ORIGINAL-CERTIFICATE.txt
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.signing.outcome == 'success'
+        with:
+          name: ExMore-4.4.7-vc86-original-key-CANDIDATE
+          path: delivery/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ExMore-operational-test-evidence
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.*
+            cashbook-core/build/test-results/
+            ${{ runner.temp }}/original-certificate.txt
+      - name: Require original signing acceptance
+        if: steps.signing.outcome != 'success'
+        run: |
+          echo 'Original signing certificate was not accepted; compilation evidence is retained, but no APK is distributed.'
+          exit 1
+      - name: Remove transient original signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/exmore.jks"
+  android-upgrade-smoke:
+    needs: candidate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - code: 85
+            run: 46635043211
+            artifact: ExMore-4.4.6-vc85-original-key-CANDIDATE
+            apk: baseline/ExMore-4.4.6-vc85-CANDIDATE.apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc86-original-key-CANDIDATE
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+          path: baseline
+      - name: Enable KVM for disposable test emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: BASELINE_CODE=${{ matrix.code }} BASELINE_APK=${{ matrix.apk }} bash tools/android-upgrade-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ExMore-Android-upgrade-smoke-v${{ matrix.code }}-to-v86
+          path: emulator-evidence/

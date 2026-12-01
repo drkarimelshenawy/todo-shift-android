@@ -1,16 +1,18 @@
-ExMore - Life Planner — User-owned data disclosure
-Development candidate, 30 November 2026. Google configuration and signed-device acceptance are not yet verified. This disclosure supersedes older draft descriptions of Google, backup encryption and automatic backup. Operator identity, support contact and public HTTPS policy URLs still require completion before public OAuth publication.
+Privacy policy — ExMore Life Planner
 
-Your notes, tasks, shifts, financial records and attachments remain on your devices. Core functions work offline and without an account. The developer operates no central storage service for this content. AppCore manages application operation, not your planner content.
+Your planner data
+Your notes, tasks, shifts, financial records and attachments are stored locally. Core features work without an account or network. The developer does not operate central storage for this content.
 
-Google sign-in is optional. The selected email, name and available photo URL are stored locally to show the selected account. They are not sent to AppCore. Sign-in does not grant Drive permission. Drive permission is requested separately when you connect Drive. Access tokens stay in memory; they are not included in backups. Signing out or switching accounts does not erase planner data and disables automatic backup. You can revoke Google permission through your Google account.
+Google and backup
+Google sign-in is optional. Your selected name, email and available photo URL are stored locally to show the account. Drive authorization is separate. If you connect Drive, encrypted backups and sync revisions are stored in your own Google account's private app data folder, not a developer database. Access tokens are kept in memory and excluded from backups. Signing out or switching accounts stops automatic Drive backup and sync without deleting local planner data or saved cloud files.
 
-Local files use Android's document picker, including supported external or cloud document providers. Direct Drive operations use your account's private app data folder and the drive.appdata permission. Encrypted backups are listed, downloaded and validated before the existing restore review. Deleting a Drive backup is permanent and requires confirmation. Signing out does not delete your backups.
+Application operation
+Anonymous installation registration sends an anonymous installation ID, Android platform, version and last connection. You may disable registration in Privacy & policies. When you enable app news and update notifications, a delivery token may be stored in the restricted notification registry. Disabling news notifications does not disable local reminders. The registry does not receive your Google account information or planner content. No usage, crash, performance or notification-open analytics are collected by this integration.
 
-Backup files use password-based authenticated AES-GCM encryption. Keep your recovery passphrase: the developer cannot recover it. It is not included in the archive. Automatic backup stores a device-protected copy of that passphrase using Android Keystore; your original passphrase can still restore the backup on another device. App passwords, device keys, biometric credentials and Google tokens are excluded from backup content.
+Your choices
+You choose files through Android's document picker and manage exported files at their destination. You can delete your local records, remove cloud backup files after confirmation, disable automatic backup or sync, sign out and revoke Google authorization in your Google account. Uninstalling the app may remove local data but does not remove independent exports or Drive backups. Keep your backup passphrase safe.
 
-Automatic Drive backup is optional and uses Android background work with daily, weekly or calendar-month intervals and optional Wi-Fi restriction. Android may delay execution. Retention deletes older automatic copies according to your selected count; manual copies are not deleted by retention. A scheduled job is not a completed backup. Success is recorded only after upload and downloaded-ciphertext checksum verification. Expired authorization may require reconnecting Drive in the foreground.
+Device protection
+PIN, pattern and biometric controls protect app access locally; they do not themselves encrypt every local record. Backup encryption is described in Backup & sync. Widgets may show selected information outside the app; use widget privacy settings to hide sensitive content.
 
-This development candidate includes record-based multi-device sync through encrypted immutable Drive revisions. Deletions retain tombstones. Concurrent changes require your choice; related financial data stays together as one conflict unit. Automatic sync is optional, approximately every 8 hours when Android permits and while the app is not visible. It defers conflicts and authorization requests for foreground review. A verified successor revision may compact its observed predecessor sync files; manual backups are unaffected. This path still requires two-device operational acceptance with real Google accounts. Your recovery passphrase is required on a new device.
-
-Anonymous installation registration is automatic and can be disabled independently in AppCore privacy settings. It sends platform, build version and last connection using an isolated anonymous identity. Only when notifications are enabled may a delivery token be stored in an operator-only registry. It does not send your Google profile, planner content, account identifiers or hardware identifiers. This scope excludes usage, crash, performance and notification-open analytics.
+Developer: K.A.

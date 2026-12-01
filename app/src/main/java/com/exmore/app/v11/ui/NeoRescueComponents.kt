@@ -188,10 +188,11 @@ object NeoFeatureCatalog {
             ),
             NeoFeature(
                 "ABOUT",
-                "حول التطبيق والتشخيص",
-                "About and diagnostics",
+                "حول التطبيق",
+                "About",
                 "Settings",
-                "ADVANCED",
+                "ABOUT",
+                "version developer إصدار مطور تحديث",
             ),
             NeoFeature(
                 "TASK_OVERVIEW",
@@ -249,7 +250,7 @@ object NeoFeatureRoutePolicy {
 object NeoSettingsHierarchy {
     val rootGroups = listOf(
         "APPEARANCE", "LANGUAGE", "SECTIONS", "NOTIFICATIONS", "WIDGETS", "SHORTCUTS",
-        "SECURITY", "DATA", "ADVANCED",
+        "SECURITY", "DATA", "ADVANCED", "ABOUT",
     )
     val sectionGroups = listOf("CALENDAR", "TASKS", "NOTES", "SALARY", "CASHBOOK")
     val inlinePages = setOf(
@@ -266,7 +267,7 @@ object NeoSettingsHierarchy {
         "SALARY" -> listOf("RATES", "STATEMENT")
         "CASHBOOK" -> listOf("FINANCE_DISPLAY")
         "DATA" -> listOf("BACKUP", "HEALTH", "STORAGE")
-        "ADVANCED" -> listOf("ABOUT", "LEGAL", "PERFORMANCE", "USAGE", "LEGACY")
+        "ADVANCED" -> listOf("LEGAL", "PERFORMANCE", "USAGE", "LEGACY")
         else -> emptyList()
     }
 
@@ -277,7 +278,8 @@ object NeoSettingsHierarchy {
         "TASK_NOTES", "NOTES_PREFERENCES" -> "NOTES_GROUP"
         "FINANCE_DISPLAY" -> "CASHBOOK_GROUP"
         "LAUNCH" -> "APPEARANCE_GROUP"
-        "PERFORMANCE", "LEGACY", "ABOUT" -> "ADVANCED_GROUP"
+        "PERFORMANCE", "LEGACY" -> "ADVANCED_GROUP"
+        "ABOUT" -> "HOME"
         else -> "HOME"
     }
 }

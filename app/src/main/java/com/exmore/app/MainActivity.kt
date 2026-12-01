@@ -104,7 +104,7 @@ class MainActivity : FragmentActivity() {
                     if (maintenance && !maintenanceNoticeShown) {
                         maintenanceNoticeShown = true
                         val ar = java.util.Locale.getDefault().language == "ar"
-                        android.widget.Toast.makeText(this, if (ar) "صيانة خدمات AppCore؛ بياناتك ووظائف ExMore متاحة." else "AppCore maintenance; your ExMore data and functions remain available.", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(this, if (ar) "بعض الخدمات المتصلة قيد الصيانة؛ بياناتك ووظائف التطبيق متاحة." else "Some online services are undergoing maintenance. Your data and app functions remain available.", android.widget.Toast.LENGTH_LONG).show()
                     } else if (!maintenance) maintenanceNoticeShown = false
                     com.exmore.app.appcore.AppCoreUpdatePrompt.check(this)
                     com.exmore.app.appcore.AppCoreBulletin.check(this)

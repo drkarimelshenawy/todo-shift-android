@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -14,22 +15,38 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun Neo4LegalHub(onBack: () -> Unit) {
-    val context = LocalContext.current; val en = LocalNeoEnglish.current
-    var selected by remember { mutableStateOf<String?>(null) }
-    BackHandler { if (selected == null) onBack() else selected = null }
+    val context = LocalContext.current
+    val en = LocalNeoEnglish.current
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    fun back() { if (selected == null) onBack() else selected = null }
+    BackHandler { back() }
+    val documents = listOf(
+        "privacy" to neoLabel("سياسة الخصوصية", "Privacy policy"),
+        "terms" to neoLabel("شروط الاستخدام", "Terms of use"),
+        "backup-sync" to neoLabel("النسخ الاحتياطي والمزامنة", "Backup & sync"),
+        "google-data" to neoLabel("استخدام بيانات Google", "Google data usage"),
+    )
     var document by remember(selected, en) { mutableStateOf<String?>(null) }
     LaunchedEffect(selected, en) {
-        selected?.let { slug -> document = withContext(Dispatchers.IO) { runCatching { context.assets.open("legal/$slug.${if (en) "en" else "ar"}.txt").bufferedReader().use { it.readText() } }.getOrDefault(if (en) "Document unavailable" else "المستند غير متاح") } }
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = { if (selected == null) onBack() else selected = null }) { Text(neoLabel("رجوع", "Back")) }
-        if (selected == null) {
-            Text(neoLabel("الخصوصية والسياسات", "Privacy & Legal"), style = MaterialTheme.typography.titleLarge)
-            Text(neoLabel("نصوص مراجعة؛ بيانات المطور وروابط النشر لم تُستكمل.", "Review drafts; developer details and publication URLs are incomplete."))
-            listOf("user-owned-data" to neoLabel("ملكية البيانات — الإفصاح الحالي", "User-owned data — current disclosure"), "privacy" to neoLabel("سياسة الخصوصية — مسودة سابقة", "Privacy Policy — earlier draft"), "terms" to neoLabel("شروط الاستخدام", "Terms of Use"),
-                "backup-sync" to neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"), "google-data" to neoLabel("استخدام بيانات Google", "Google data usage")).forEach { (slug, title) ->
-                OutlinedButton(onClick = { selected = slug }, modifier = Modifier.fillMaxWidth()) { Text(title) }
+        selected?.let { slug ->
+            document = withContext(Dispatchers.IO) {
+                runCatching { context.assets.open("legal/$slug.${if (en) "en" else "ar"}.txt").bufferedReader().use { it.readText() } }
+                    .getOrDefault(if (en) "Document unavailable" else "المستند غير متاح")
             }
-        } else if (document == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else Text(document.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
+        NeoPageHeader(documents.firstOrNull { it.first == selected }?.second ?: neoLabel("الخصوصية والسياسات", "Privacy & policies"), { back() })
+        key(selected) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (selected == null) {
+                    Text(neoLabel("بياناتك وخصوصيتك", "Your data and privacy"), style = MaterialTheme.typography.titleMedium)
+                    com.exmore.app.appcore.ExMoreConnectionPrivacySetting(arabic = !en)
+                    HorizontalDivider()
+                    documents.forEach { (slug, title) -> NeoSettingsRow(title) { selected = slug } }
+                } else if (document == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(document.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
     }
 }

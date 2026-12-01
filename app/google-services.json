@@ -51,6 +51,14 @@
           }
         },
         {
+          "client_id": "316863421809-gcfcv94k0m7363jtpg12bg1u5ftglu16.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.exmore.app",
+            "certificate_hash": "b22507fbf2898f42b6cde38e186163bcdd0acd05"
+          }
+        },
+        {
           "client_id": "316863421809-fhjbra0e6d4vf10gnnc6bcj0rodvaegp.apps.googleusercontent.com",
           "client_type": 3
         }

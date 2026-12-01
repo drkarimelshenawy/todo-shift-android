@@ -680,7 +680,7 @@ fun V11Home(
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalNeoShellPageHeader provides
-                    (uiSettings.experience == V11Experience.PREMIUM && navigation.featureOpen),
+                    (uiSettings.experience == V11Experience.PREMIUM && navigation.featureOpen && navigation.feature !in setOf("ABOUT", "LEGAL")),
                 LocalNeoLeaveGate provides leaveGate,
                 LocalNeoAppearanceCommit provides { value, done -> saveAppearance(value, done) },
                 LocalNeoOpenNoteTask provides {taskId -> pendingTaskAction="open";pendingTaskId=taskId;navigation.selectTab(4)},
@@ -765,6 +765,10 @@ fun V11Home(
                             androidx.compose.ui.unit.LayoutDirection.Rtl,
                         LocalNeoRuntimeReduced.current || temporaryFocus,
                     )
+                val standaloneInfo = navigation.featureOpen && navigation.feature in setOf("ABOUT", "LEGAL")
+                val notificationPromptAllowed = accountsUnlocked || !securitySettings.anyProtection ||
+                    (securitySettings.mode == V11LockMode.NONE && !securitySettings.biometricEnabled)
+                if (notificationPromptAllowed) com.exmore.app.appcore.ExMoreFirstNotificationPrompt(arabic = !LocalNeoEnglish.current)
                 if ((securitySettings.protectApplication ||
                     (navigation.tab==0 && securitySettings.protectCalendar) ||
                     (navigation.tab==2 && securitySettings.protectNotes) ||
@@ -778,7 +782,7 @@ fun V11Home(
                     containerColor = MaterialTheme.colorScheme.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
-                        Column {
+                        if (!standaloneInfo) Column {
                             V11GlobalHeader(
                                 onBack =
                                     if (navigation.featureOpen) ({ go { navigation.back() } })
@@ -828,7 +832,7 @@ fun V11Home(
                         }
                     },
                     bottomBar = {
-                        Column {
+                        if (!standaloneInfo) Column {
                             if (showWriteProgress) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                         if (uiSettings.experience == V11Experience.PREMIUM) {
                             V11PremiumBottomBar(

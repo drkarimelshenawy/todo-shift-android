@@ -14,15 +14,21 @@ import java.util.zip.*
 class PortableSync(private val context: Context) {
     data class Plan internal constructor(val records: Map<String,RecordSync.Record>,val conflicts: Set<String>,
         internal val sections: Map<String,ByteArray>,internal val manifest: JSONObject,internal val expected: String,internal val account: String,
-        internal val changed: Boolean,internal val uploadNeeded: Boolean,internal val predecessors: List<DriveFiles.Entry>)
+        internal val changed: Boolean,internal val uploadNeeded: Boolean,internal val predecessors: List<DriveFiles.Entry>,internal val baselineHash: String?)
     data class Outcome(val restored: Neo4RestoredState?,val uploaded: Boolean)
+    // All instances share the commit lock; stale plans cannot overwrite a newer baseline.
+    private companion object { val commitLock=Any() }
     private val backup=Neo4LocalBackup(context)
     private val prefs=context.getSharedPreferences("exmore_sync_identity",0)
     private fun account()=requireNotNull(GoogleAccountStore(context).account()?.email)
     private fun baseline(email: String)=AtomicFile(File(context.noBackupFilesDir,"exmore-sync-"+Neo4BackupFormat.sha256(email.toByteArray())+".bin"))
-    @Synchronized private fun device(): String = prefs.getString("device",null) ?: java.util.UUID.randomUUID().toString().also {
+    private fun device(): String = synchronized(commitLock) { prefs.getString("device",null) ?: java.util.UUID.randomUUID().toString().also {
         check(prefs.edit().putString("device",it).commit())
+    } }
+    private fun baselineBytes(email: String): ByteArray? = baseline(email).let { file ->
+        if(file.baseFile.exists() || File(file.baseFile.path+".bak").exists()) file.openRead().use { it.readBytes() } else null
     }
+    private fun baselineHash(bytes: ByteArray?): String? = bytes?.let { Neo4BackupFormat.sha256(it) }
     private fun canonical(v: Any?): String = when(v) {
         null, JSONObject.NULL -> "null"
         is JSONObject -> v.keys().asSequence().toList().sorted().joinToString(",","{","}") { JSONObject.quote(it)+":"+canonical(v.get(it)) }
@@ -101,12 +107,11 @@ class PortableSync(private val context: Context) {
         backup.exportEncrypted(V11Storage(context).load(),exported,BackupSection.entries.toSet(),password)
         val raw=EncryptedBackup.decrypt(exported.toByteArray(),password)
         val sections=try { unpack(raw) } finally { raw.fill(0) }
-        val previous=baseline(email).let { file ->
-            if(file.baseFile.exists() || File(file.baseFile.path+".bak").exists()) file.openRead().use { input ->
-                val plain=EncryptedBackup.decrypt(input.readBytes(),password)
-                try { deserialize(plain) } finally { plain.fill(0) }
-            } else emptyMap()
-        }
+        val baselineSnapshot=synchronized(commitLock) { baselineBytes(email) }
+        val previous=baselineSnapshot?.let { bytes ->
+            val plain=EncryptedBackup.decrypt(bytes,password)
+            try { deserialize(plain) } finally { plain.fill(0) }
+        } ?: emptyMap()
         val review=prefs.getBoolean("reviewAfterRestore",false) && previous.isNotEmpty()
         var merged=if(review && preferRemote==true) previous else RecordSync.capture(device(),records(sections.filterKeys { it!="manifest.json" }),previous)
         val conflicts=mutableSetOf<String>()
@@ -128,7 +133,7 @@ class PortableSync(private val context: Context) {
         check(account()==email && backup.syncFingerprint()==expected) { "Local data changed; retry sync" }
         // A persisted local merge is not evidence of a completed upload. Retry until a verified remote head contains it.
         return Plan(merged,conflicts,sections,JSONObject(String(sections.getValue("manifest.json"))),expected,email,
-            merged!=previous || review,revisionHash(merged) !in remoteHashes,copies)
+            merged!=previous || review,revisionHash(merged) !in remoteHashes,copies,baselineHash(baselineSnapshot))
     }
     private fun archive(plan: Plan): ByteArray {
         val db=JSONObject(); val sections=linkedMapOf<String,ByteArray>()
@@ -161,12 +166,15 @@ class PortableSync(private val context: Context) {
         ZipOutputStream(out).use { zip -> (mapOf("manifest.json" to manifest.toString().toByteArray())+sections).forEach { (name,data) -> zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() } }
         return out.toByteArray()
     }
-    fun apply(drive: SyncTransport,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false,mayContinue: ()->Boolean = {true}): Outcome {
+    fun apply(drive: SyncTransport,plan: Plan,password: CharArray,conflictsConfirmed: Boolean,requireBackground: Boolean=false,mayContinue: ()->Boolean = {true}): Outcome = synchronized(commitLock) {
         require(plan.conflicts.isEmpty() || conflictsConfirmed)
+        check(baselineHash(baselineBytes(plan.account))==plan.baselineHash) { "Sync baseline changed; prepare again" }
+        if(requireBackground) check(!SyncVisibility.foreground)
         check(mayContinue())
         check(account()==plan.account)
         if(!plan.changed && !plan.uploadNeeded) {
-            check(backup.syncFingerprint()==plan.expected)
+            check(mayContinue() && account()==plan.account && backup.syncFingerprint()==plan.expected)
+            if(requireBackground) check(!SyncVisibility.foreground)
             prefs.edit().remove("reviewAfterRestore").putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
             return Outcome(null,true)
         }
@@ -190,7 +198,8 @@ class PortableSync(private val context: Context) {
             // A verified successor contains the joined revisions and every tombstone. Only its observed predecessors are compacted.
             plan.predecessors.forEach { previous -> runCatching { check(mayContinue() && account()==plan.account); drive.delete(previous) } }
             true
-        } catch(_: Exception) { false } finally { file.delete() }
+        } catch(e: kotlinx.coroutines.CancellationException) { throw e }
+        catch(_: Exception) { false } finally { file.delete() }
         if(uploaded && mayContinue() && account()==plan.account) prefs.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("lastAccount",plan.account).apply()
         return Outcome(restored,uploaded)
     }

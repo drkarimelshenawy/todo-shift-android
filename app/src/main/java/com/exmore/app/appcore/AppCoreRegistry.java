@@ -24,7 +24,10 @@ public final class AppCoreRegistry {
     private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean BUSY = new AtomicBoolean();
     private static volatile long lastAttempt = -3600000L;
-    private static volatile long lastSuccess = -3600000L;
+    private static volatile long lastSuccess = -3660000L;
+    private static final Object CONSENT_LOCK=new Object();
+    private static final Object PUSH_LOCK=new Object();
+    private static boolean pushRefreshPending=false;
     private static final AtomicBoolean PUSH_BUSY=new AtomicBoolean();
     private static volatile long lastPushAttempt=-3600000L;
     public interface Callback { void complete(String result); }
@@ -55,10 +58,17 @@ public final class AppCoreRegistry {
     private static boolean save(Context c,boolean enabled,boolean pending) { return prefs(c).edit().putBoolean("enabled",enabled).putBoolean("deletePending",pending).commit(); }
     public static void consent(Context context,boolean enable,int version,Callback cb) {
         Context c=context.getApplicationContext();
-        if(!BUSY.compareAndSet(false,true)){done(cb,"busy");return;}
-        if(!save(c,enable,!enable)){BUSY.set(false);done(cb,"storage_failed");return;}
-        lastAttempt=-3600000L;lastSuccess=-3600000L;
-        EXEC.execute(()->execute(c,enable,version,cb));
+        // Persist the user's choice immediately, even if a heartbeat is already in flight.
+        // The single executor serializes network operations; a queued opt-out is never discarded.
+        synchronized(CONSENT_LOCK){
+            if(!save(c,enable,!enable)){done(cb,"storage_failed");return;}
+            lastAttempt=-3600000L;lastSuccess=-3660000L;
+            EXEC.execute(()->{
+                if(enabled(c)!=enable){done(cb,"superseded");return;}
+                BUSY.set(true);
+                execute(c,enable,version,cb);
+            });
+        }
     }
     public static void heartbeat(Context context,int version) {
         Context c=context.getApplicationContext();long now=SystemClock.elapsedRealtime();
@@ -70,8 +80,11 @@ public final class AppCoreRegistry {
     public static void refreshPush(Context context,boolean immediate) {
         Context c=context.getApplicationContext();
         long now=SystemClock.elapsedRealtime();
-        if(!enabled(c)||deletionPending(c)||(!immediate&&now-lastPushAttempt<300000L)||!PUSH_BUSY.compareAndSet(false,true))return;
-        lastPushAttempt=now;
+        synchronized(PUSH_LOCK){
+            if(!enabled(c)||deletionPending(c)||(!immediate&&now-lastPushAttempt<300000L))return;
+            if(!PUSH_BUSY.compareAndSet(false,true)){if(immediate)pushRefreshPending=true;return;}
+            lastPushAttempt=now;
+        }
         EXEC.execute(()->{
             try {
                 if(!enabled(c)||deletionPending(c))return;
@@ -89,7 +102,11 @@ public final class AppCoreRegistry {
                 row.put("token",token);row.put("updatedAt",FieldValue.serverTimestamp());
                 Tasks.await(sub.set(row),20,TimeUnit.SECONDS);
             } catch(Exception unavailable) { /* Retry on later foreground or token refresh. */ }
-            finally {PUSH_BUSY.set(false);}
+            finally {
+                boolean again;
+                synchronized(PUSH_LOCK){PUSH_BUSY.set(false);again=pushRefreshPending;pushRefreshPending=false;}
+                if(again)refreshPush(c,true);
+            }
         });
     }
     private static void execute(Context c,boolean enable,int version,Callback cb) {
@@ -97,6 +114,7 @@ public final class AppCoreRegistry {
         try {
             FirebaseApp app=instance(c);FirebaseAuth auth=FirebaseAuth.getInstance(app);FirebaseUser user=auth.getCurrentUser();
             if(user!=null&&!user.isAnonymous())throw new IllegalStateException("Unexpected auth state");
+            if(enabled(c)!=enable){result="superseded";return;}
             if(!enable){
                 if(user!=null){
                     try { Tasks.await(FirebaseFirestore.getInstance(app).collection("exmorePushSubscriptions").document(user.getUid()).delete(),20,TimeUnit.SECONDS); } catch(Exception unavailablePush) { /* Backend also requires a linked active registration. */ }
@@ -104,7 +122,10 @@ public final class AppCoreRegistry {
                     Tasks.await(FirebaseFirestore.getInstance(app).collection("registeredDevices").document(PROJECT).collection("items").document(user.getUid()).delete(),20,TimeUnit.SECONDS);
                     auth.signOut();
                 }
-                if(!save(c,false,false))throw new IllegalStateException("Storage");result="removed";
+                synchronized(CONSENT_LOCK){
+                    if(!enabled(c)){if(!save(c,false,false))throw new IllegalStateException("Storage");result="removed";}
+                    else result="superseded";
+                }
             }else{
                 if(version<1||version>2100000000||!enabled(c))throw new IllegalStateException("Invalid registration");
                 if(user==null){user=Tasks.await(auth.signInAnonymously(),20,TimeUnit.SECONDS).getUser();}
@@ -118,8 +139,8 @@ public final class AppCoreRegistry {
                 report.put("capabilities",java.util.Arrays.asList("registration-v2","remote-config-v2"));
                 try { Tasks.await(db.collection("simpleCapabilityReports").document("exmore_android").collection("items").document(user.getUid()).set(report),20,TimeUnit.SECONDS); }
                 catch(Exception unavailableReport) { /* Advisory only. Never grant trusted capabilities. */ }
-                lastSuccess=SystemClock.elapsedRealtime();result="accepted";
-                refreshPush(c,true);
+                if(enabled(c)){lastSuccess=SystemClock.elapsedRealtime();result="accepted";refreshPush(c,true);}
+                else result="superseded";
             }
         }catch(Exception ignored){result=enable?"retry":"delete_pending";}
         finally{lastAttempt=SystemClock.elapsedRealtime();BUSY.set(false);done(cb,result);}

@@ -33,14 +33,16 @@ class DriveFiles(private val token: String): SyncTransport {
     override fun listSync(): List<Entry> = listFormat("exmore-sync-v1")
     private fun listFormat(format: String): List<Entry> {
         val result = mutableListOf<Entry>(); var page = ""
+        val seenPages=mutableSetOf<String>(); var pages=0
         do {
+            require(++pages<=1000 && seenPages.add(page)) { "Invalid Drive pagination" }
             val payload = request("drive/v3/files?spaces=appDataFolder&q=trashed%3Dfalse&fields=nextPageToken,files(id,name,size,createdTime,appProperties)&pageSize=100" +
                 if (page.isBlank()) "" else "&pageToken=" + java.net.URLEncoder.encode(page, "UTF-8"))
             val json = JSONObject(String(payload, Charsets.UTF_8)); val entries = json.getJSONArray("files")
             for (i in 0 until entries.length()) {
                 val f = entries.getJSONObject(i); val props = f.optJSONObject("appProperties") ?: continue
                 if (props.optString("format") != format) continue
-                result += Entry(f.getString("id"), f.getString("name"), f.optString("size", "0").toLong(), f.optString("createdTime"), props.optString("sha256"))
+                result += Entry(f.getString("id"), f.getString("name"), f.optString("size", "0").toLongOrNull() ?: continue, f.optString("createdTime"), props.optString("sha256"))
             }
             page = json.optString("nextPageToken")
             require(result.size <= 10000)

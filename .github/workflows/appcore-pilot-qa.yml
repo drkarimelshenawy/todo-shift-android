@@ -1,7 +1,7 @@
 name: AppCore ExMore pilot QA (no release)
 on:
   push:
-    branches: [feat/exmore-official-identity-migration]
+    branches: [feat/exmore-official-identity-migration, feat/appcore-registered-accounts-20261201]
     paths:
       - 'app/src/main/java/com/exmore/app/appcore/**'
       - 'app/src/main/java/com/exmore/app/MainActivity.kt'

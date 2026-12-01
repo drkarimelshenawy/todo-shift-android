@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 84,
-  "versionName": "4.4.5",
-  "branch": "feat/exmore-appcore-simple-v2-20261201",
-  "baseline": "e79ee5d6731689c2fe3925735db09f2372df65f8",
-  "classification": "AppCore SIMPLE integration candidate; signed-device, Firebase and Google operational acceptance pending"
+  "versionCode": 85,
+  "versionName": "4.4.6",
+  "branch": "feat/exmore-cloud-closure-20261201",
+  "baseline": "510a861cfc264111787bd0409a5225504a3a447f",
+  "classification": "Cloud-session and synchronization hardening; real Google and AppCore acceptance pending"
 }

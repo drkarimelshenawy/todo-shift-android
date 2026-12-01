@@ -60,6 +60,24 @@ class PortableSyncTest {
         assertTrue(V11Storage(a).load().tasks.isEmpty())
         assertTrue(drive.data.size<=2)
     }
+    @Test fun twoPreparedPlansCannotCommitAgainstSameBaseline() {
+        val c=device("competing-plan");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
+        val first=PortableSync(c);val second=PortableSync(c)
+        val a=first.prepare(drive,password);val b=second.prepare(drive,password)
+        assertTrue(first.apply(drive,a,password,false).uploaded)
+        val before=drive.data.keys.toSet()
+        assertTrue(runCatching { second.apply(drive,b,password,false) }.isFailure)
+        assertEquals(before,drive.data.keys.toSet())
+    }
+    @Test fun sameEmailNewSessionInvalidatesOldAuthorization() {
+        val c=device("account-session");val store=GoogleAccountStore(c)
+        val previous=store.session()
+        c.getSharedPreferences("exmore_google_profile",0).edit().putString("session","next-session").commit()
+        assertNotEquals(previous,store.session())
+        assertEquals("next-session",store.session())
+        c.getSharedPreferences("exmore_google_profile",0).edit().clear().commit()
+        assertNull(store.session())
+    }
     @Test fun localChangesAfterPlanningPreventAnyOverwrite() {
         val c=device("stale");val drive=MemoryDrive();val password="fixture-Recovery-2026".toCharArray()
         val engine=PortableSync(c);val plan=engine.prepare(drive,password)

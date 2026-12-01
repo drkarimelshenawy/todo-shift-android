@@ -15,6 +15,15 @@ class GoogleAccountStore(private val context: Context) {
         CloudAccount(it, it, prefs.getString("name", null))
     }
     fun photo(): String? = prefs.getString("photo", null)
+    // A new local session invalidates in-memory Drive tokens, even if the same email returns.
+    fun session(): String? = account()?.let { prefs.getString("session", null) ?: "legacy:" + it.email }
+    fun observeSession(listener: () -> Unit): AutoCloseable {
+        val observer = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "email" || key == "session") listener()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(observer)
+        return AutoCloseable { prefs.unregisterOnSharedPreferenceChangeListener(observer) }
+    }
     private fun clientId(): String {
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) return BuildConfig.GOOGLE_WEB_CLIENT_ID
         val resource = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -32,16 +41,19 @@ class GoogleAccountStore(private val context: Context) {
         // id is the Google-selected account email. Never inspect a JWT as server authorization.
         require(google.id.isNotBlank())
         if (account()?.email != google.id) { AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context) }
-        prefs.edit().putString("email", google.id).putString("name", google.displayName)
-            .putString("photo", google.profilePictureUri?.toString()).commit()
+        check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
+            .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
         return requireNotNull(account())
     }
     suspend fun signOut() {
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
-        CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-        prefs.edit().clear().commit()
+        // Complete local logout even if the credential provider is offline.
+        check(prefs.edit().clear().commit())
+        try { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Local logout is complete; provider cleanup may be unavailable. */ }
         // Local planner/financial storage is intentionally untouched.
     }
 }

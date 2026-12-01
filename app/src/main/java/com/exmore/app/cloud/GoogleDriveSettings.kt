@@ -26,6 +26,12 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf<String?>(null) }
     var accountEmail by remember { mutableStateOf<String?>(null) }
+    var accountSession by remember { mutableStateOf<String?>(null) }
+    var profileSession by remember { mutableStateOf(store.session()) }
+    DisposableEffect(store) {
+        val subscription=store.observeSession { profileSession=store.session() }
+        onDispose { subscription.close() }
+    }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var copies by remember { mutableStateOf<List<DriveFiles.Entry>>(emptyList()) }
@@ -33,6 +39,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var syncPassword by remember { mutableStateOf(false) }
     var syncSecret by remember { mutableStateOf<CharArray?>(null) }
     var syncConflicts by remember { mutableIntStateOf(0) }
+    var reviewedPlan by remember { mutableStateOf<PortableSync.Plan?>(null) }
     var syncAutomaticPassword by remember { mutableStateOf(false) }
     var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
     var lastSyncSuccess by remember { mutableLongStateOf(PortableSync(context).lastSuccess()) }
@@ -42,28 +49,41 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var schedule by remember { mutableStateOf(CloudReadinessStore(context).schedule()) }
     var delete by remember { mutableStateOf<DriveFiles.Entry?>(null) }
     fun label(ar: String, en: String) = if (arabic) ar else en
+    fun currentSession() = accountSession != null && accountSession == store.session() && accountEmail != null && store.account()?.email == accountEmail
     fun client(): DriveFiles {
-        require(accountEmail != null && store.account()?.email == accountEmail)
+        require(currentSession())
         com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
         return DriveFiles(requireNotNull(token))
     }
     fun refresh() { scope.launch {
         busy = true
-        try { copies = withContext(Dispatchers.IO) { client().list() }; message = label("تم عرض النسخ", "Backups loaded") }
+        try { val session=requireNotNull(accountSession); val drive=client(); val loaded=withContext(Dispatchers.IO) { drive.list() }; check(currentSession() && store.session()==session); copies=loaded; message = label("تم عرض النسخ", "Backups loaded") }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { token = null; copies = emptyList(); message = label("تعذر الوصول إلى Drive. أعد الاتصال.", "Drive unavailable. Connect again.") }
         finally { busy = false }
     } }
-    fun sync(secret: CharArray,preferRemote: Boolean?=null) {
+    fun sync(secret: CharArray,preferRemote: Boolean?=null,confirmedPlan: PortableSync.Plan?=null) {
         busy=true
         scope.launch {
             var keepSecret=false
             try {
+                val session=requireNotNull(accountSession)
+                val drive=client()
                 val engine=PortableSync(context.applicationContext)
-                val plan=withContext(Dispatchers.IO) { engine.prepare(client(),secret,preferRemote) }
-                if(plan.conflicts.isNotEmpty() && preferRemote==null) {
-                    syncConflicts=plan.conflicts.size; syncSecret=secret; keepSecret=true
+                val plan=withContext(Dispatchers.IO) { engine.prepare(drive,secret,preferRemote) }
+                check(currentSession() && store.session()==session)
+                // A choice applies only to the local snapshot and remote revisions actually reviewed.
+                val changedSinceReview=confirmedPlan!=null && (
+                    confirmedPlan.expected!=plan.expected || confirmedPlan.baselineHash!=plan.baselineHash ||
+                    confirmedPlan.account!=plan.account || confirmedPlan.conflicts!=plan.conflicts ||
+                    confirmedPlan.predecessors.map { it.id to it.sha256 }.toSet()!=plan.predecessors.map { it.id to it.sha256 }.toSet())
+                if(changedSinceReview) {
+                    reviewedPlan=null
+                    message=label("تغيرت البيانات أثناء مراجعة التعارض. أعد المزامنة لمراجعة التعارضات الجديدة.", "Data changed during conflict review. Sync again to review the new conflicts.")
+                } else if(plan.conflicts.isNotEmpty() && preferRemote==null) {
+                    reviewedPlan=plan; syncConflicts=plan.conflicts.size; syncSecret=secret; keepSecret=true
                 } else {
-                    val outcome=withContext(Dispatchers.IO) { engine.apply(client(),plan,secret,preferRemote!=null) }
+                    val outcome=withContext(Dispatchers.IO) { engine.apply(drive,plan,secret,preferRemote!=null,mayContinue={store.session()==session}) }
                     outcome.restored?.let(onRestored)
                     lastSyncSuccess=PortableSync(context).lastSuccess()
                     if(outcome.uploaded) com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"sync_completed")
@@ -78,15 +98,21 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     val authorization = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         try {
             require(result.resultCode == android.app.Activity.RESULT_OK)
-            require(store.account()?.email == accountEmail)
+            require(currentSession())
             val auth = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
             require(auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA))
             token = requireNotNull(auth.accessToken); refresh()
         } catch (_: Exception) { busy = false; token = null; message = label("لم تكتمل الموافقة على Drive", "Drive authorization did not complete") }
     }
     // Profile changes invalidate the in-memory authorization; no token enters backups or preferences.
-    LaunchedEffect(store.account()?.email) {
-        if (accountEmail != store.account()?.email) { token = null; copies = emptyList() }
+    LaunchedEffect(profileSession) {
+        if (!currentSession()) {
+            token=null; copies=emptyList(); delete=null; syncConflicts=0; reviewedPlan=null
+            syncSecret?.fill('\u0000'); syncSecret=null
+            password=false; syncPassword=false; automaticPassword=false; syncAutomaticPassword=false
+            syncAutomatic=AutomaticUserSync.enabled(context); lastSyncSuccess=PortableSync(context).lastSuccess()
+            schedule=CloudReadinessStore(context).schedule(); retention=AutomaticDriveBackup.retention(context)
+        }
     }
     Text(label("التخزين السحابي — Google Drive", "Cloud storage — Google Drive"), style = MaterialTheme.typography.titleMedium)
     Text(label("نسخ مشفرة بكلمة مرور داخل حسابك. احتفظ بكلمة المرور للاستعادة على جهاز آخر.",
@@ -94,17 +120,17 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     Button(enabled = !busy, onClick = {
         val email = store.account()?.email
         if (email == null) { message = label("سجل الدخول أولًا", "Sign in first"); return@Button }
-        busy = true; accountEmail = email; token = null
+        busy = true; accountEmail = email; accountSession=store.session(); token = null; copies=emptyList()
         val request = AuthorizationRequest.builder().setAccount(Account(email, "com.google"))
             .setRequestedScopes(listOf(Scope(CloudScope.DRIVE_APPDATA))).build()
         Identity.getAuthorizationClient(context).authorize(request).addOnSuccessListener { auth ->
-            if (store.account()?.email != accountEmail) { busy = false; return@addOnSuccessListener }
+            if (!currentSession()) { busy = false; return@addOnSuccessListener }
             if (auth.hasResolution()) {
                 val intent = auth.pendingIntent
                 if (intent != null) authorization.launch(IntentSenderRequest.Builder(intent).build()) else busy = false
             } else {
-                token = auth.accessToken
-                if (token != null && auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA)) refresh() else busy = false
+                token = auth.accessToken?.takeIf { auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA) }
+                if (token != null) refresh() else { busy = false; message = label("لم يتم منح إذن Drive المطلوب", "Required Drive permission was not granted") }
             }
         }.addOnFailureListener { busy = false; message = label("تعذر الاتصال بـDrive؛ تحقق من الاتصال والصلاحية", "Unable to connect to Drive; check connection and authorization") }
     }) { Text(label("الاتصال بحسابي على Drive", "Connect my Drive account")) }
@@ -133,7 +159,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             TextButton(enabled = !busy, onClick = { scope.launch {
                 busy = true
                 val file = File(context.cacheDir, "drive-${java.util.UUID.randomUUID()}.tdsb")
-                try { withContext(Dispatchers.IO) { client().download(entry, file) }; onImport(android.net.Uri.fromFile(file)) }
+                try { val session=requireNotNull(accountSession); val drive=client(); withContext(Dispatchers.IO) { drive.download(entry, file) }; check(currentSession() && store.session()==session); onImport(android.net.Uri.fromFile(file)) }
                 catch (_: Exception) { file.delete(); message = label("تعذر تنزيل النسخة والتحقق منها", "Unable to download and verify backup") }
                 finally { busy = false }
             } }) { Text(label("فحص واستعادة", "Inspect and restore")) }
@@ -172,8 +198,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    val session=requireNotNull(accountSession)
                     val plan=PortableSync(context).prepare(client(),secret)
-                    require(plan.conflicts.isEmpty())
+                    require(plan.conflicts.isEmpty() && store.session()==session)
                     AutomaticUserSync.enable(context,secret)
                 }
                 syncAutomatic=true;message=label("تمت جدولة المزامنة التلقائية", "Automatic sync scheduled")
@@ -181,12 +208,12 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             finally { secret.fill('\u0000');busy=false }
         }
     }
-    if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;syncSecret?.fill('\u0000');syncSecret=null},
+    if(syncConflicts>0) AlertDialog(onDismissRequest={syncConflicts=0;reviewedPlan=null;syncSecret?.fill('\u0000');syncSecret=null},
         title={Text(label("تعارضات تحتاج قرارك", "Conflicts need your decision"))},
         text={Text(label("يوجد $syncConflicts قرار مطلوب. البيانات المالية المرتبطة وحدة واحدة. بعد استعادة نسخة قديمة، اختر الإبقاء على البيانات المستعادة أو العودة إلى بيانات المزامنة الأحدث؛ وفي التعارضات العادية يقتصر الاختيار على السجلات المتعارضة. ستُنشأ نسخة أمان قبل التطبيق.",
             "$syncConflicts decisions needed. Related financial data is one unit. After restoring an older backup, choose to keep restored data or return to the latest synced data; ordinary conflicts affect only conflicting records. A safety copy is created before applying."))},
-        confirmButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,false)}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
-        dismissButton={TextButton(onClick={val secret=syncSecret;syncSecret=null;syncConflicts=0;if(secret!=null)sync(secret,true)}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
+        confirmButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,false,plan) else secret?.fill('\u0000')}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
+        dismissButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,true,plan) else secret?.fill('\u0000')}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
     if (message.isNotBlank()) Text(message)
     if (password) BackupExportPasswordDialog(onDismiss = { password = false }) { secret ->
         password = false; busy = true
@@ -206,7 +233,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     }
     if (automaticPassword) BackupExportPasswordDialog(onDismiss = { automaticPassword = false }) { secret ->
         automaticPassword = false
-        try { AutomaticDriveBackup.configure(context, schedule, secret, retention); message = label("تمت جدولة النسخ؛ سيؤكد آخر نجاح اكتمال أول نسخة", "Backup scheduled; last success will confirm the first completed backup") }
+        try { check(currentSession()); AutomaticDriveBackup.configure(context, schedule, secret, retention); message = label("تمت جدولة النسخ؛ سيؤكد آخر نجاح اكتمال أول نسخة", "Backup scheduled; last success will confirm the first completed backup") }
         catch (_: Exception) { message = label("تعذر حفظ جدول النسخ", "Unable to save backup schedule") }
         finally { secret.fill('\u0000') }
     }

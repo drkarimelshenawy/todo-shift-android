@@ -30,8 +30,8 @@ task_actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' delivery/APK
 test "$task_actual" = "$task_expected" || { echo 'Built APK certificate mismatch.'; exit 1; }
 "$task_sdk/build-tools/35.0.0/aapt" dump badging "$task_apk" > delivery/APK-BADGING.txt
 grep -q "package: name='com.exmore.app'" delivery/APK-BADGING.txt
-cp "$task_apk" delivery/ExMore-4.4.5-vc84-CANDIDATE.apk
-sha256sum delivery/ExMore-4.4.5-vc84-CANDIDATE.apk > delivery/APK-SHA256.txt
+cp "$task_apk" delivery/ExMore-4.4.6-vc85-CANDIDATE.apk
+sha256sum delivery/ExMore-4.4.6-vc85-CANDIDATE.apk > delivery/APK-SHA256.txt
 unset EXMORE_SIGNING_PASSWORD
 echo 'Signed CANDIDATE built and verified. OAuth/Drive device validation and multi-device sync remain separate gates; see docs/FINAL-DEVELOPMENT-HANDOVER.md.'
-echo "$task_repo/delivery/ExMore-4.4.5-vc84-CANDIDATE.apk"
+echo "$task_repo/delivery/ExMore-4.4.6-vc85-CANDIDATE.apk"

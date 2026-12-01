@@ -174,14 +174,22 @@ class ActivitySemantics(
     }
 
     fun input(label: String, raw: String) {
-        await(label)
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val n =
-                nodes(actions = true).lastOrNull {
+        // A label can appear before the actual editable semantics node in a Compose dialog.
+        // Wait for and invoke the real SetText action in the same main-thread snapshot.
+        until {
+            var performed = false
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val action = nodes(actions = true).lastOrNull {
                     matches(it, label) &&
-                        it.config.getOrNull(SemanticsActions.SetText)?.action != null
-                } ?: error("No editable Activity node: $label")
-            check(n.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(raw)))
+                        it.config.getOrNull(SemanticsActions.SetText)?.action != null &&
+                        !it.config.contains(SemanticsProperties.Disabled)
+                }?.config?.getOrNull(SemanticsActions.SetText)?.action
+                if (action != null) {
+                    check(action.invoke(AnnotatedString(raw)))
+                    performed = true
+                }
+            }
+            performed
         }
         frame()
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))

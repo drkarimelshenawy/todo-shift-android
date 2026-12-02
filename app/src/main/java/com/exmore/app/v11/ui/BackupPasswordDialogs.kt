@@ -23,10 +23,10 @@ internal fun BackupExportPasswordDialog(onDismiss: () -> Unit, onReady: (CharArr
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        title = { Text(neoLabel("تشفير النسخة الاحتياطية", "Encrypt backup")) },
+        title = { Text(neoLabel("مفتاح استعادة النسخ", "Backup recovery key")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(neoLabel("استخدم عبارة مرور مستقلة لا تقل عن 12 حرفًا. لا يمكن استعادة النسخة إذا نسيتها، ولا تُغير PIN التطبيق.", "Use a separate passphrase of at least 12 characters. A forgotten password cannot be recovered. This does not change the application PIN."))
+                Text(neoLabel("استخدم عبارة مرور مستقلة من 12 حرفًا على الأقل واحتفظ بها للاستعادة على جهاز آخر. لا يمكن استعادة النسخة إذا نسيتها، ولا تُغير PIN التطبيق.", "Use a separate passphrase of at least 12 characters and keep it for recovery on another device. A forgotten password cannot be recovered. This does not change the application PIN."))
                 OutlinedTextField(password, { password = it.take(256) }, label = { Text(neoLabel("كلمة مرور النسخة", "Backup password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 OutlinedTextField(confirmation, { confirmation = it.take(256) }, label = { Text(neoLabel("تأكيد كلمة المرور", "Confirm password")) }, singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
             }

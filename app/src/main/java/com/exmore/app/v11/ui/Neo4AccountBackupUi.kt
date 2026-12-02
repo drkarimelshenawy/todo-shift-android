@@ -43,6 +43,10 @@ fun Neo4AccountBackupPage(
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var advancedLocal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Uri?>(null) }
+    var createdInFolder by remember { mutableStateOf(false) }
+    var folder by remember { mutableStateOf(LocalBackupFolder.current(app)) }
+    var saveAs by remember { mutableStateOf(false) }
+    var lastLocation by remember { mutableStateOf(LocalBackupFolder.lastLocation(app)) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     var prepared by remember { mutableStateOf<Neo4PreparedRestore?>(null) }
     var encryptedInput by remember { mutableStateOf<ByteArray?>(null) }
@@ -80,9 +84,16 @@ fun Neo4AccountBackupPage(
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) {
+            createdInFolder = false
             pendingExport = it
             if (it == null) { exportPassword?.fill('\u0000'); exportPassword = null }
         }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
+        if(selected!=null) {
+            try { LocalBackupFolder.select(app,selected);folder=LocalBackupFolder.current(app);message=null }
+            catch(_:Exception) { failed=true;message=neoLiteral("تعذر حفظ صلاحية المجلد","Unable to retain folder access") }
+        }
+    }
     val importPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             pendingImport = it
@@ -94,6 +105,8 @@ fun Neo4AccountBackupPage(
     LaunchedEffect(backupAuthorized, pendingExport, pendingImport) {
         if (backupAuthorized && !busy && (pendingExport != null || pendingImport != null)) {
             val destination = pendingExport
+            val removeIncomplete = createdInFolder
+            createdInFolder = false
             val source = pendingImport
             pendingExport = null
             pendingImport = null
@@ -105,12 +118,14 @@ fun Neo4AccountBackupPage(
                     withContext(Dispatchers.IO) {
                         if (destination != null) {
                             var count = 0L
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
                             context.contentResolver.openOutputStream(destination, "wt")?.use { raw
                                 ->
                                 val counted =
                                     object : java.io.OutputStream() {
                                         override fun write(value: Int) {
                                             raw.write(value)
+                                            digest.update(value.toByte())
                                             count++
                                         }
 
@@ -120,6 +135,7 @@ fun Neo4AccountBackupPage(
                                             length: Int,
                                         ) {
                                             raw.write(buffer, offset, length)
+                                            digest.update(buffer,offset,length)
                                             count += length
                                         }
 
@@ -131,6 +147,15 @@ fun Neo4AccountBackupPage(
                                 try { backup.exportEncrypted(db, counted, exportScope, secret) }
                                 finally { secret.fill('\u0000'); exportPassword = null }
                             } ?: error("Cannot open backup destination")
+                            val expected=digest.digest()
+                            val actual=java.security.MessageDigest.getInstance("SHA-256")
+                            var read=0L
+                            requireNotNull(context.contentResolver.openInputStream(destination)).use { input ->
+                                val buffer=ByteArray(65536)
+                                while(true) { val n=input.read(buffer);if(n<0)break;read+=n;require(read<=count);actual.update(buffer,0,n) }
+                            }
+                            require(count>0 && read==count && expected.contentEquals(actual.digest())) { "Backup verification failed" }
+                            LocalBackupFolder.record(app,destination)
                             cloud.localSuccess(count)
                             null
                         } else
@@ -144,11 +169,16 @@ fun Neo4AccountBackupPage(
                         if (value == null) {
                             lastLocal = cloud.lastLocalSuccess()
                             lastBytes = cloud.lastLocalBytes()
+                            lastLocation = LocalBackupFolder.lastLocation(app)
                             message = neoLiteral("تم إنشاء النسخة المحلية", "Local backup created")
                             com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"backup_completed")
                         } else { restoreScope = value.preview.availableSections; prepared = value }
                     }
                     .onFailure {
+                        if(destination!=null && removeIncomplete) withContext(Dispatchers.IO) {
+                            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver,destination) }
+                        }
+                        exportPassword?.fill('\u0000');exportPassword=null
                         if (it is BackupPasswordRequired) encryptedInput = it.envelope
                         failed = it !is BackupPasswordRequired
                         message =
@@ -188,7 +218,26 @@ fun Neo4AccountBackupPage(
     }
     if (requestExportPassword) RememberedRecoveryDialog(onDismiss = { requestExportPassword = false }) { secret ->
         exportPassword?.fill('\u0000'); exportPassword = secret; requestExportPassword = false
-        exportPicker.launch("ExMore-${java.time.LocalDate.now()}.tdsb")
+        if(saveAs) {
+            saveAs=false
+            exportPicker.launch("ExMore-${java.time.LocalDate.now()}.tdsb")
+        } else {
+            val chosen=LocalBackupFolder.current(app)
+            if(chosen==null) {
+                exportPassword?.fill('\u0000');exportPassword=null
+                folderPicker.launch(LocalBackupFolder.initial())
+            } else {
+                busy=true
+                scope.launch {
+                    try {
+                        val destination=withContext(Dispatchers.IO) { LocalBackupFolder.create(app,chosen) }
+                        createdInFolder=true;pendingExport=destination
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception) { exportPassword?.fill('\u0000');exportPassword=null;failed=true;message=neoLiteral("تعذر إنشاء الملف في المجلد","Unable to create file in the folder") }
+                    finally { busy=false }
+                }
+            }
+        }
     }
     encryptedInput?.let { envelope -> BackupImportPasswordDialog(envelope, backup, onDismiss = { encryptedInput = null }) { value ->
         restoreScope = value.preview.availableSections; prepared = value; encryptedInput = null; message = null; failed = false
@@ -223,14 +272,20 @@ fun Neo4AccountBackupPage(
         TextButton(onClick={advancedLocal=!advancedLocal}) {Text(neoLabel("خيارات النسخ المتقدمة","Advanced backup options"))}
         if(advancedLocal) {
             BackupScopeControls(exportScope) { exportScope=it }
-            TextButton(onClick={RecoveryKeyStore.clear(app);message=neoLabel("سيُطلب مفتاح الاستعادة عند النسخ التالي؛ احتفظ بالمفتاح القديم.","Recovery key will be requested next time; keep your old key.")}) { Text(neoLabel("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
+            TextButton(onClick={RecoveryKeyStore.clear(app);AutomaticDocumentBackup.disable(app);message=neoLiteral("تم إيقاف النسخ التلقائي. احتفظ بالمفتاح القديم للنسخ السابقة.","Automatic backup stopped. Keep your old key for previous backups.")}) { Text(neoLabel("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
+            TextButton(onClick={saveAs=true;requestExportPassword=true},enabled=!busy && exportScope.isNotEmpty()){Text(neoLabel("تصدير إلى ملف آخر","Export to another file"))}
+        }
+        Text(neoLabel("مكان الحفظ","Save location"),style=MaterialTheme.typography.titleSmall)
+        Text(folder?.let(LocalBackupFolder::label) ?: neoLabel("اختر مجلد ExMore في التخزين الداخلي أو المستندات","Choose an ExMore folder in internal storage or Documents"),style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick={folderPicker.launch(folder ?: LocalBackupFolder.initial())},enabled=!busy,modifier=Modifier.fillMaxWidth()){
+            Text(neoLabel("اختيار / تغيير المجلد","Choose / change folder"))
         }
         Button(
-            enabled = !busy && exportScope.isNotEmpty(),
-            onClick = { requestExportPassword = true },
+            enabled = !busy && exportScope.isNotEmpty() && folder!=null,
+            onClick = { saveAs=false;requestExportPassword = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(neoLabel("تصدير نسخة محلية مشفرة", "Export encrypted local backup"))
+            Text(neoLabel("نسخ الآن", "Back up now"))
         }
         OutlinedButton(
             enabled = !busy,
@@ -251,6 +306,7 @@ fun Neo4AccountBackupPage(
             else neoLabel("لا توجد نسخة محلية ناجحة مسجلة", "No successful local backup recorded"),
             style = MaterialTheme.typography.bodySmall,
         )
+        lastLocation?.let { Text(neoLabel("آخر ملف: ","Last file: ")+it,style=MaterialTheme.typography.bodySmall) }
         message?.let {
             Text(
                 it,

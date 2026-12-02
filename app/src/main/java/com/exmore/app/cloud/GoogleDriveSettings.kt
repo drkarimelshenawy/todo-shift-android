@@ -71,7 +71,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }
         check(currentSession() && store.session()==session)
         require(!auth.hasResolution() && auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA))
-        return DriveFiles(requireNotNull(auth.accessToken))
+        val fresh=auth.accessToken ?: error("Drive authorization required")
+        return DriveFiles(fresh)
     }
     fun refresh() { scope.launch {
         busy = true
@@ -236,7 +237,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         if(advanced) {
             TextButton(enabled=!busy,onClick={
                 accountEmail?.let { RecoveryKeyStore.clear(context,it) }
-                message=label("سيُطلب مفتاح الاستعادة في العملية التالية. احتفظ بالمفتاح القديم للنسخ السابقة.","Recovery key will be requested next time. Keep the previous key for older backups.")
+                AutomaticDriveBackup.disable(context);AutomaticUserSync.disable(context);syncAutomatic=false
+                schedule=CloudReadinessStore(context).schedule()
+                message=label("تم إيقاف النسخ والمزامنة التلقائية. احتفظ بالمفتاح القديم للنسخ السابقة.","Automatic backup and sync stopped. Keep the previous key for older backups.")
             }) { Text(label("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
             OutlinedButton(enabled=!busy,onClick={disconnect=true},modifier=Modifier.fillMaxWidth()) { Text(label("إلغاء ربط Drive","Disconnect Drive")) }
             TextButton(enabled=!busy,onClick={deleteAll=true}) { Text(label("حذف بيانات ExMore من Drive","Delete ExMore data from Drive"),color=MaterialTheme.colorScheme.error) }

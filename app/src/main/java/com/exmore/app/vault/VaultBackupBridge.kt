@@ -40,6 +40,7 @@ internal object VaultBackupBridge {
         try{out.write(raw);target.finishWrite(out)}catch(e:Exception){target.failWrite(out);throw e}
     }
     fun hasPending(c:Context)=pending(c).baseFile.exists()
+    fun discardPending(c:Context)=synchronized(monitor){pending(c).delete()}
     fun importPending(c:Context,recovery:String,kind:VaultCredential,secret:CharArray):ByteArray=synchronized(monitor){
         val target=pending(c)
         val raw=target.openRead().use{it.readBytes()}

@@ -118,14 +118,22 @@ internal class VaultStore(context: Context) {
         try {val j=read();verify(j,stable);localWrap(j,stable,kind,secret,true);write(j);success()}
         finally{stable.fill(0)}
     }
-    fun readRecords(key: ByteArray): String = synchronized(monitor) {
-        val plain=VaultCrypto.open(key,bytes(read(),"payload"),"exmore-vault-records-v1")
-        try { String(plain,Charsets.UTF_8) } finally {plain.fill(0)}
+    data class Snapshot(val records:String,val revision:String){
+        override fun toString()="VaultSnapshot(redacted)"
     }
-    fun saveRecords(key: ByteArray, records: String) = synchronized(monitor) {
+    private fun revision(j:JSONObject)=com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"payload"))
+    fun readSnapshot(key:ByteArray):Snapshot=synchronized(monitor){
+        val stable=key.copyOf()
+        try{
+            val j=read()
+            val plain=VaultCrypto.open(stable,bytes(j,"payload"),"exmore-vault-records-v1")
+            try{Snapshot(String(plain,Charsets.UTF_8),revision(j))}finally{plain.fill(0)}
+        }finally{stable.fill(0)}
+    }
+    fun saveRecords(key: ByteArray, records: String, expectedRevision:String):String = synchronized(monitor) {
         val stable=key.copyOf()
         val plain=records.toByteArray(Charsets.UTF_8)
-        try {val j=read();verify(j,stable);require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")));write(j)}
+        try {val j=read();verify(j,stable);check(revision(j)==expectedRevision){"Vault changed; reopen before saving"};require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")));write(j);revision(j)}
         finally {plain.fill(0);stable.fill(0)}
     }
     fun portableCiphertext(): ByteArray = synchronized(monitor) {

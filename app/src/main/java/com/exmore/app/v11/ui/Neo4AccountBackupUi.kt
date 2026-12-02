@@ -382,6 +382,8 @@ fun Neo4AccountBackupPage(
                         RestoreMode.entries.forEach { mode -> FilterChip(selected = restoreMode == mode, onClick = { restoreMode = mode }, label = { Text(if (mode == RestoreMode.MERGE) neoLabel("دمج", "Merge") else neoLabel("استبدال", "Replace")) }) }
                     }
                     Text("${pending.preview.createdAt} • ${pending.preview.appVersion}")
+                    if(pending.preview.vaultIncluded && !com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)
+                        Text(neoLabel("النسخة تحتوي خزنة؛ إصدار التطبيق الحالي لا يتيح استعادتها. احتفظ بملف النسخة الأصلي.","This backup includes a vault. This build cannot restore it; keep the original file."),style=MaterialTheme.typography.bodySmall)
                     if(pending.preview.vaultIncluded && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
                         Text(neoLabel("تحتوي النسخة على خزنة مشفرة. استعادتها مستقلة عن البيانات العادية.","This backup includes an encrypted vault. Its restore is separate from normal data."),style=MaterialTheme.typography.bodySmall)
                         OutlinedButton(enabled=!busy && !com.exmore.app.vault.VaultBackupBridge.exists(app),onClick={

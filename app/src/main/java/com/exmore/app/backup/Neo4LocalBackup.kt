@@ -758,6 +758,8 @@ class Neo4LocalBackup(context: Context) :
                 throw failure
             }
             val warnings = mutableListOf<String>()
+            if(originalParsed.preview.vaultIncluded && !syncRestore) warnings +=
+                "Vault ciphertext is separate from the normal restore. Keep the original backup and use Vault recovery."
             // Revision history is optional and is restored only after the
             // core transaction has committed. Every version is encrypted
             // immediately using the destination device's Keystore.

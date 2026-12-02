@@ -11,6 +11,7 @@ import java.security.SecureRandom
 
 internal fun JSONObject.removeLegacyValue():JSONObject=apply{remove("value")}
 internal data class VaultField(val id:String,val name:String,val kind:VaultFieldType,val value:String) {
+    override fun toString()="VaultField(redacted)"
     fun json()=JSONObject().put("id",id).put("name",name).put("kind",kind.name).put("value",value)
     companion object {
         fun new(kind:VaultFieldType,name:String=kind.name)=VaultField(java.util.UUID.randomUUID().toString(),name,kind,"")

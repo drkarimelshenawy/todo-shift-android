@@ -1,4 +1,4 @@
-name: ExMore 4.4.10 persistent config signed QA
+name: ExMore 4.4.10 final stabilization signed QA
 on:
   push:
     branches: [feat/exmore-privacy-4410-20261202]
@@ -39,7 +39,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/exmore.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD | tee "$RUNNER_TEMP/original-certificate.txt"
           grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
-      - name: Compile, whole-app unit regression and lint
+      - name: Compile, whole-app unit regression and lint (Vault QA preview)
         env:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
           EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -o pipefail
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
-            :app:testDebugUnitTest \
+            -PEXMORE_VAULT_PREVIEW=true :app:testDebugUnitTest \
             :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
       - name: Build original-key APK only after certificate acceptance
         if: steps.signing.outcome == 'success'
@@ -55,19 +55,20 @@ jobs:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
           EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
           EXMORE_SIGNING_ALIAS: todoshift
-        run: gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:assembleRelease :app:assembleReleaseAndroidTest
+        run: gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true -PEXMORE_VAULT_PREVIEW=true :app:assembleRelease :app:assembleReleaseAndroidTest
       - name: Independently verify candidate
         if: steps.signing.outcome == 'success'
         run: |
           mkdir -p delivery
           grep -Eq 'REGISTERED_ACCOUNTS_ENABLED = true;' app/build/generated/source/buildConfig/release/com/exmore/app/BuildConfig.java
+          grep -Eq 'VAULT_PREVIEW_ENABLED = true;' app/build/generated/source/buildConfig/release/com/exmore/app/BuildConfig.java
           APK=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
           grep -q "package: name='com.exmore.app' versionCode='89'" delivery/APK-BADGING.txt
           grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
-          cp "$APK" delivery/ExMore-4.4.10-vc89-CANDIDATE.apk
+          cp "$APK" delivery/ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/androidTest/release/app-release-androidTest.apk > delivery/ANDROID-TEST-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/ANDROID-TEST-SIGNATURE.txt
           cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk delivery/ExMore-visual-androidTest.apk
@@ -77,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && steps.signing.outcome == 'success'
         with:
-          name: ExMore-4.4.10-vc89-original-key-CANDIDATE
+          name: ExMore-4.4.10-vc89-original-key-VAULT-QA-CANDIDATE
           path: delivery/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

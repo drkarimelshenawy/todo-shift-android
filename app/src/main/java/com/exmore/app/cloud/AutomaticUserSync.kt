@@ -82,6 +82,12 @@ class UserOwnedSyncWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p) 
             check(current())
             val result=engine.apply(drive,plan,requireNotNull(password),false,requireBackground=true,mayContinue=::current)
             if(current()) AutomaticUserSync.status(c,if(result.uploaded) "success" else "retry")
+            if(result.uploaded && current() && !SyncVisibility.foreground){
+                // Existing schedule only; vault failure never rolls back the ordinary sync.
+                try {com.exmore.app.vault.VaultSync(c).run(drive,requireNotNull(password)){current()&&!SyncVisibility.foreground}}
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){ /* Local/remote vault remain intact; user can retry explicitly. */ }
+            }
             if(result.uploaded) Result.success() else Result.retry()
         } catch(e: kotlinx.coroutines.CancellationException) { throw e }
         catch(_: Exception) {

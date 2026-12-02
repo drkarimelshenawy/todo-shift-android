@@ -157,6 +157,11 @@ class VaultActivity : FragmentActivity() {
         val scope=rememberCoroutineScope();val request=generation
         var existing by remember{mutableStateOf(store.exists())}
         var recoveryMode by remember{mutableStateOf(false)}
+        var emptyReview by remember{mutableStateOf(false)}
+        if(emptyReview){
+            VaultSyncReviewScreen(null,{emptyReview=false},{generation++},::l)
+            return
+        }
         val pendingRestore=remember { !existing && VaultBackupBridge.hasPending(this) }
         var restorePending by remember{mutableStateOf(pendingRestore)}
         var discardPending by remember{mutableStateOf(false)}
@@ -173,6 +178,7 @@ class VaultActivity : FragmentActivity() {
             Text(if(setup)l("إعداد الحماية","Set protection") else l("الخزنة مقفلة","Vault locked"))
             if(setup)VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(when(k){VaultCredential.PATTERN->l("نمط مخفي","Hidden pattern");VaultCredential.PIN->"PIN";VaultCredential.PASSWORD->l("كلمة مرور","Password")})}}
             if(transferMessage.isNotBlank())Text(transferMessage,style=MaterialTheme.typography.bodySmall)
+            if(!existing && VaultSync.enabled(this@VaultActivity))TextButton(enabled=!busy,onClick={emptyReview=true}){Text(l("مراجعة النسخ السحابية المجهزة","Review staged cloud revisions"))}
             if(!existing)OutlinedButton(onClick={importPicker.launch(arrayOf("application/octet-stream","application/json","*/*"))},enabled=!busy){Text(l("استيراد خزنة مشفرة","Import encrypted vault"))}
             if(!existing && pendingRestore) {
                 Row(verticalAlignment=Alignment.CenterVertically){Checkbox(restorePending,{restorePending=it},enabled=!busy);Text(l("استعادة الخزنة من النسخة المجهزة","Restore staged vault"))}
@@ -238,6 +244,7 @@ class VaultActivity : FragmentActivity() {
         var edit by remember{mutableStateOf<JSONObject?>(null)}
         var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
         var securityCenter by remember{mutableStateOf(false)}
+        var syncReview by remember{mutableStateOf(false)}
         var authRevision by remember{mutableIntStateOf(0)}
         var changeCredential by remember{mutableStateOf(false)}
         var busy by remember{mutableStateOf(false)}
@@ -255,7 +262,11 @@ class VaultActivity : FragmentActivity() {
                 if(retained.size!=loaded.size)persist(retained)else items=loaded
             }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
-        BackHandler{if(securityCenter)securityCenter=false else {lock();finish()}}
+        BackHandler{if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else {lock();finish()}}
+        if(syncReview){
+            VaultSyncReviewScreen(keyBytes,{syncReview=false},{lock()},::l)
+            return
+        }
         if(securityCenter){
             VaultSecurityCenter(store,keyBytes,idleSeconds,{securityCenter=false},{lock()},::l)
             return
@@ -315,6 +326,9 @@ class VaultActivity : FragmentActivity() {
             if(settings){
                 OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={securityCenter=true},modifier=Modifier.fillMaxWidth()){
                     Text(l("مركز أمان الخزنة","Vault security center"))
+                }
+                OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={syncReview=true},modifier=Modifier.fillMaxWidth()){
+                    Text(l("مراجعة مزامنة الخزنة","Review vault sync"))
                 }
                 listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"app" to l("اتباع مظهر ExMore","Follow ExMore")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
                 key(authRevision) {

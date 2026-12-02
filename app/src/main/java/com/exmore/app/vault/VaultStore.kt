@@ -156,6 +156,26 @@ internal class VaultStore(context: Context) {
         val j=read()
         JSONObject().put("v",1).put("recovery",j.getString("recovery")).put("payload",j.getString("payload")).toString().toByteArray(Charsets.UTF_8)
     }
+    /** Replace only an authenticated revision from the same vault; keep exact previous portable ciphertext. */
+    fun replacePortable(data:ByteArray,key:ByteArray,expectedDigest:String)=synchronized(monitor){
+        VaultBackupBridge.validatePortable(data)
+        val stable=key.copyOf()
+        try{
+            val old=read()
+            val local=portableCiphertext()
+            require(com.exmore.app.backup.Neo4BackupFormat.sha256(local)==expectedDigest)
+            verify(old,stable)
+            val incoming=JSONObject(String(data,Charsets.UTF_8))
+            require(java.security.MessageDigest.isEqual(bytes(old,"recovery"),bytes(incoming,"recovery"))){"Different vault; cannot overwrite"}
+            verify(incoming,stable)
+            val safe=AtomicFile(File(app.noBackupFilesDir,"vault-before-sync-${java.util.UUID.randomUUID()}.vault"))
+            val out=safe.startWrite()
+            try{out.write(local);safe.finishWrite(out)}catch(e:Exception){safe.failWrite(out);throw e}
+            require(safe.openRead().use{it.readBytes()}.contentEquals(local))
+            old.put("payload",incoming.getString("payload"));write(old)
+            verify(read(),stable)
+        }finally{stable.fill(0)}
+    }
     /** Initial restore only; never overwrite an existing vault. Recovery authenticates the payload before write. */
     fun importNew(data:ByteArray,recovery:String,kind:VaultCredential,secret:CharArray): ByteArray = synchronized(monitor) {
         check(!exists());require(data.size in 1..MAX && kind.valid(secret))

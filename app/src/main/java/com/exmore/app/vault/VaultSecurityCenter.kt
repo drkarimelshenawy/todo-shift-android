@@ -97,6 +97,8 @@ import kotlinx.coroutines.withContext
                 SecurityRow(l("آخر نسخة محلية مؤكدة","Last verified local backup"),date(backups[VaultSecurityHistory.Destination.LOCAL]?:0))
                 SecurityRow(l("آخر نسخة Drive مؤكدة","Last verified Drive backup"),date(backups[VaultSecurityHistory.Destination.DRIVE]?:0))
                 SecurityRow(l("آخر تصدير مستقل مؤكد","Last verified standalone export"),date(backups[VaultSecurityHistory.Destination.STANDALONE]?:0))
+                SecurityRow(l("مزامنة الخزنة","Vault sync"),if(VaultSync.enabled(context))l("مفعلة","On")else l("غير مفعلة","Off"))
+                SecurityRow(l("آخر مزامنة مؤكدة","Last verified sync"),date(VaultSync.lastSuccess(context)))
                 Text(l("هذه تواريخ تحقق الحفظ على هذا الجهاز، وليست تأكيدًا أن الملفات ما زالت موجودة. النسخ القديمة قبل إضافة المركز قد لا تظهر.","These are confirmed write times on this device, not proof the files still exist. Earlier backups may not appear."),style=MaterialTheme.typography.bodySmall)
             }
         }

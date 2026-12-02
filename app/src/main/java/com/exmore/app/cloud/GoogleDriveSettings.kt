@@ -45,6 +45,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var reviewedPlan by remember { mutableStateOf<PortableSync.Plan?>(null) }
     var syncAutomaticPassword by remember { mutableStateOf(false) }
     var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
+    var vaultSyncEnabled by remember { mutableStateOf(com.exmore.app.vault.VaultSync.enabled(context)) }
+    var vaultSyncPassword by remember { mutableStateOf(false) }
+    var vaultSyncMessage by remember { mutableStateOf("") }
     var syncHours by remember { mutableIntStateOf(AutomaticUserSync.hours(context)) }
     var syncWifi by remember { mutableStateOf(AutomaticUserSync.wifiOnly(context)) }
     var cloudTab by remember { mutableIntStateOf(0) }
@@ -130,6 +133,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             syncSecret?.fill('\u0000'); syncSecret=null
             password=false; syncPassword=false; automaticPassword=false; syncAutomaticPassword=false
             syncAutomatic=AutomaticUserSync.enabled(context); lastSyncSuccess=PortableSync(context).lastSuccess()
+            vaultSyncEnabled=com.exmore.app.vault.VaultSync.enabled(context);vaultSyncPassword=false;vaultSyncMessage=""
             schedule=CloudReadinessStore(context).schedule(); retention=AutomaticDriveBackup.retention(context)
             syncHours=AutomaticUserSync.hours(context);syncWifi=AutomaticUserSync.wifiOnly(context)
         }
@@ -175,6 +179,22 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         Text(label("استخدم كلمة استعادة واحدة على أجهزتك. تُدمج السجلات مع تتبع الحذف، ويُطلب قرارك عند التعارض. لا يتم اختيار أحدث ملف بدل قاعدة بياناتك.",
             "Use the same recovery passphrase on your devices. Records and deletions are merged; conflicts require your choice. A latest-file snapshot never blindly replaces your database."))
         Button(enabled=!busy,onClick={syncPassword=true}) { Text(label("مزامنة الآن", "Sync now")) }
+        if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                Text(label("مزامنة الخزنة المشفرة","Encrypted vault sync"),Modifier.weight(1f))
+                Switch(vaultSyncEnabled,{value->
+                    com.exmore.app.vault.VaultSync.setEnabled(context,value);vaultSyncEnabled=value
+                },enabled=!busy&&currentSession())
+            }
+            if(vaultSyncEnabled){
+                Text(label("تستخدم نفس جدول المزامنة التلقائية، ويُراجع أي اختلاف داخل الخزنة بعد فتحها.","Uses the existing automatic sync schedule. Review any differing revision inside the unlocked vault."),style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled=!busy,onClick={vaultSyncPassword=true}){Text(label("مزامنة الخزنة الآن","Sync vault now"))}
+                TextButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))}){Text(label("فتح الخزنة ومراجعة النسخ","Open vault and review revisions"))}
+                if(vaultSyncMessage.isNotBlank())Text(vaultSyncMessage)
+            }
+            HorizontalDivider()
+        }
         Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Text(label("المزامنة التلقائية","Automatic sync"), Modifier.weight(1f))
             Switch(checked=syncAutomatic,enabled=!busy,onCheckedChange={ value ->
@@ -262,10 +282,11 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                 val drive=client()
                 AutomaticDriveBackup.disable(context);AutomaticUserSync.disable(context);syncAutomatic=false
                 schedule=CloudReadinessStore(context).schedule()
+                com.exmore.app.vault.VaultSync.setEnabled(context,false);vaultSyncEnabled=false
                 withContext(Dispatchers.IO) {
-                    val entries=(drive.list()+drive.listSync()).distinctBy{it.id}
+                    val entries=(drive.list()+drive.listSync()+drive.listVaultSync()).distinctBy{it.id}
                     entries.forEach { check(store.session()==session);drive.delete(it) }
-                    check(store.session()==session && drive.list().isEmpty() && drive.listSync().isEmpty())
+                    check(store.session()==session && drive.list().isEmpty() && drive.listSync().isEmpty() && drive.listVaultSync().isEmpty())
                 }
                 copies=emptyList();message=label("تم حذف النسخ وبيانات المزامنة","Cloud backups and sync data deleted")
             } catch(e:kotlinx.coroutines.CancellationException){throw e}
@@ -274,6 +295,23 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }}){Text(label("حذف نهائي","Delete permanently"),color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(onClick={deleteAll=false}){Text(label("إلغاء","Cancel"))}})
     if (busy) CircularProgressIndicator()
+    if(vaultSyncPassword)RememberedRecoveryDialog(email=accountEmail,onDismiss={vaultSyncPassword=false}){secret->
+        vaultSyncPassword=false;busy=true
+        scope.launch{
+            try{
+                val session=requireNotNull(accountSession);val drive=client()
+                val result=withContext(Dispatchers.IO){com.exmore.app.vault.VaultSync(context.applicationContext).run(drive,secret){store.session()==session}}
+                vaultSyncMessage=when(result){
+                    com.exmore.app.vault.VaultSync.Outcome.CURRENT,com.exmore.app.vault.VaultSync.Outcome.UPLOADED->label("تم التحقق من مزامنة الخزنة","Vault sync verified")
+                    com.exmore.app.vault.VaultSync.Outcome.REVIEW->label("توجد نسخ تحتاج مراجعة داخل الخزنة","Vault revisions require review")
+                    com.exmore.app.vault.VaultSync.Outcome.RESTORE_STAGED->label("افتح الخزنة واستعدها بمفتاح الاستعادة","Open vault and restore with its recovery key")
+                    com.exmore.app.vault.VaultSync.Outcome.NO_VAULT->label("لا توجد خزنة محلية أو سحابية","No local or cloud vault")
+                    else->label("المزامنة غير مفعلة","Vault sync is off")
+                }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){vaultSyncMessage=label("تعذرت مزامنة الخزنة؛ لم تُستبدل بياناتك","Vault sync failed; your records were not replaced")}
+            finally{secret.fill('\u0000');busy=false}
+        }
+    }
     if(syncPassword) RememberedRecoveryDialog(email=accountEmail,onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
     if(syncAutomaticPassword) RememberedRecoveryDialog(email=accountEmail,onDismiss={syncAutomaticPassword=false}) { secret ->
         syncAutomaticPassword=false;busy=true

@@ -45,6 +45,7 @@ class GoogleAccountStore(private val context: Context) {
         if (account()?.email != google.id) {
             account()?.email?.let { RecoveryKeyStore.clear(context,it) }
             AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context)
+            com.exmore.app.vault.VaultSync.setEnabled(context,false)
             markDriveLinked(false)
         }
         check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
@@ -76,6 +77,7 @@ class GoogleAccountStore(private val context: Context) {
         RecoveryKeyStore.clear(context,email)
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
+        com.exmore.app.vault.VaultSync.setEnabled(context,false)
         check(prefs.edit().putString("session",java.util.UUID.randomUUID().toString()).commit())
         val invalidatedSession = session()
         check(invalidatedSession != originalSession)
@@ -91,6 +93,7 @@ class GoogleAccountStore(private val context: Context) {
         account()?.email?.let { RecoveryKeyStore.clear(context,it) }
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
+        com.exmore.app.vault.VaultSync.setEnabled(context,false)
         // Complete local logout even if the credential provider is offline.
         check(prefs.edit().clear().commit())
         try { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }

@@ -19,6 +19,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 89
         versionName = "4.4.10"
+        // Preview remains opt-in until independent security and restore acceptance.
+        buildConfigField("boolean", "VAULT_PREVIEW_ENABLED", providers.gradleProperty("EXMORE_VAULT_PREVIEW").orElse("false").map { (it == "true").toString() }.get())
         val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()
         require(googleClient.isEmpty() || googleClient.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")))
         buildConfigField("boolean", "REGISTERED_ACCOUNTS_ENABLED", providers.gradleProperty("EXMORE_REGISTERED_ACCOUNTS_ENABLED").orElse("false").map { (it == "true").toString() }.get())

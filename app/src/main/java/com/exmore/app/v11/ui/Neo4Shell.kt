@@ -118,6 +118,13 @@ fun Neo4CompactHeader(
                 IconButton(onClick = onOverview, modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
                     Icon(Icons.Rounded.Search, neoLabel("بحث", "Search"))
                 }
+            if (destination == "Notes" && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                val context=androidx.compose.ui.platform.LocalContext.current
+                IconButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))}) {
+                    Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),
+                        neoLabel("الخزنة السرية","ExMore Vault"),Modifier.size(24.dp))
+                }
+            }
             if (neoHasHeaderContextActions(destination))
                 NeoContextActions(destination)
             if (showMoney)

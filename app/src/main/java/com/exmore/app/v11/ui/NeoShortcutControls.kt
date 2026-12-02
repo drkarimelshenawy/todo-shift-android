@@ -24,19 +24,20 @@ fun NeoShortcutControls() {
         Triple("new_note",neoLabel("ملاحظة جديدة","New note"),2),
         Triple("cashbook",neoLabel("الإدارة المالية","Cash Book"),1),
         Triple("settings",neoLabel("الإعدادات","Settings"),3),
-    )
+    ) + if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) listOf(Triple("vault","ExMore Vault",2)) else emptyList()
     if(manager?.isRequestPinShortcutSupported!=true)
         Text(neoLabel("المشغّل الحالي لا يدعم طلب تثبيت الاختصارات","This launcher does not support shortcut pin requests"))
     destinations.forEach { (id,label,tab) ->
         TextButton(enabled=manager?.isRequestPinShortcutSupported==true,onClick={
             result=try {
-                val intent=Intent(context,MainActivity::class.java).setAction(Intent.ACTION_VIEW)
+                val intent=Intent(context,if(id=="vault") com.exmore.app.vault.VaultActivity::class.java else MainActivity::class.java).setAction(Intent.ACTION_VIEW)
                     .putExtra("neo4_open_tab",tab)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 if(id=="tasks") intent.putExtra("todo_shift_task_action","tasks")
                 if(id=="notes") intent.putExtra("todo_shift_task_action","notes")
                 if(id=="new_note") intent.putExtra("todo_shift_task_action","new_note")
                 val icon=when(id){
+                    "vault"->R.drawable.exmore_shortcut_vault
                     "calendar"->R.drawable.exmore_shortcut_calendar_work
                     "cashbook"->R.drawable.exmore_shortcut_cash_book
                     "settings"->R.drawable.exmore_shortcut_settings

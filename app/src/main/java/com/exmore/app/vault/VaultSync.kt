@@ -19,7 +19,6 @@ import java.util.UUID
 internal class VaultSync(private val context:Context) {
     companion object {
         private val monitor=Any()
-        private const val MAX_HISTORY=200
         private const val MAX_HEADS=4
         private fun prefs(c:Context)=c.getSharedPreferences("exmore_vault_sync_v1",0)
         private fun account(c:Context)=GoogleAccountStore(c).account()?.email
@@ -53,6 +52,13 @@ internal class VaultSync(private val context:Context) {
             val id=accountId(c)?:return 0
             if(vaultId==null||prefs(c).getString("success_vault_"+id,null)!=vaultId)return 0
             return prefs(c).getLong("success_"+id,0)
+        }
+        fun historyStatus(c:Context):VaultHistoryBudget.Status?{
+            val id=accountId(c)?:return null
+            val p=prefs(c)
+            val count=p.getInt("history_count_"+id,-1)
+            val bytes=p.getLong("history_bytes_"+id,-1)
+            return if(count>=0&&bytes>=0)VaultHistoryBudget.Status(count,bytes)else null
         }
         private fun hash(b:ByteArray)=Neo4BackupFormat.sha256(b)
     }
@@ -104,6 +110,10 @@ internal class VaultSync(private val context:Context) {
         val f=path(account);val out=f.startWrite()
         try{out.write(raw);f.finishWrite(out)}catch(e:Exception){f.failWrite(out);throw e}
     }
+    private fun rememberHistory(account:String,status:VaultHistoryBudget.Status){
+        // Local informational metadata only; never a basis for deleting files.
+        p().edit().putInt("history_count_"+account,status.count).putLong("history_bytes_"+account,status.bytes).apply()
+    }
     private fun baseline(account:String)=p().getString("base_"+account,null)
     private fun baselineDigest(account:String)=p().getString("digest_"+account,null)
     private fun mark(account:String,base:String,digest:String,vaultId:String){
@@ -120,13 +130,17 @@ internal class VaultSync(private val context:Context) {
         val account=accountKey();val session=requireNotNull(GoogleAccountStore(context).session())
         fun checkCurrent(){check(current(account,session,mayContinue))}
         checkCurrent()
-        val entries=drive.listVaultSync();require(entries.size<=MAX_HISTORY){"Vault history requires review"}
+        val entries=drive.listVaultSync()
+        checkCurrent()
+        val history=VaultHistoryBudget.inspect(entries.map{it.size})
+        rememberHistory(account,history)
+        require(history.readable){"Vault history requires review; no revision deleted"}
         val all=mutableListOf<Revision>()
         // Bound both total downloaded bytes and individual files, not just revision count.
         var downloaded=0L
         for(entry in entries){
-            checkCurrent();require(entry.size in 1..24L*1024*1024)
-            downloaded+=entry.size;require(downloaded<=64L*1024*1024){"Vault history exceeds review limit"}
+            checkCurrent();require(entry.size in 1..VaultHistoryBudget.MAX_REVISION_BYTES)
+            downloaded+=entry.size;require(downloaded<=VaultHistoryBudget.MAX_BYTES){"Vault history exceeds review limit"}
             val file=File(context.cacheDir,"vault-sync-in-${UUID.randomUUID()}.bin")
             try{
                 drive.download(entry,file)
@@ -157,7 +171,7 @@ internal class VaultSync(private val context:Context) {
             checkCurrent();stageReview(account,digest,heads,common)
             return@synchronized Outcome.REVIEW
         }
-        require(entries.size<MAX_HISTORY){"Vault history limit; no revision deleted"}
+        require(entries.size<VaultHistoryBudget.MAX_COUNT){"Vault history limit; no revision deleted"}
         checkCurrent()
         require(hash(store.portableCiphertext())==digest){"Vault changed during sync"}
         val revision=Revision(UUID.randomUUID().toString(),headIds,local,System.currentTimeMillis())
@@ -165,8 +179,10 @@ internal class VaultSync(private val context:Context) {
         val envelope=try{EncryptedBackup.encrypt(plain,password)}finally{plain.fill(0)}
         val file=File(context.cacheDir,"ExMore-vault-sync-${UUID.randomUUID()}.tdsb")
         try{
+            require(history.canAppend(envelope.size.toLong())){"Next revision exceeds safe history budget; no upload or deletion"}
             file.writeBytes(envelope)
             checkCurrent();drive.uploadVaultSync(file);checkCurrent()
+            rememberHistory(account,VaultHistoryBudget.Status(history.count+1,history.bytes+envelope.size))
             mark(account,revision.id,digest,VaultSecurityHistory.receipt(local))
             Outcome.UPLOADED
         }finally{file.delete();envelope.fill(0)}
@@ -196,11 +212,11 @@ internal class VaultSync(private val context:Context) {
     fun planRecords(review:Review,key:ByteArray):VaultRecordMerge.Plan=synchronized(monitor){
         mergePlan(currentReview(review),key)
     }
-    fun resolveRecords(review:Review,choices:Map<String,VaultRecordMerge.Choice>,key:ByteArray)=synchronized(monitor){
+    fun resolveRecords(review:Review,choices:Map<String,VaultRecordMerge.Choice>,key:ByteArray,mayCommit:()->Boolean)=synchronized(monitor){
         val current=currentReview(review)
         val session=requireNotNull(GoogleAccountStore(context).session())
         val merged=mergePlan(current,key).finish(choices)
-        check(this.current(current.account,session){true})
+        check(this.current(current.account,session,mayCommit))
         // All record bodies were authenticated; preserve the previous ciphertext before replacing it.
         val digest=store.replaceMergedRecords(merged,key,current.expected)
         check(this.current(current.account,session){true})
@@ -211,10 +227,11 @@ internal class VaultSync(private val context:Context) {
     /** An authenticated user chooses a whole snapshot; the previous local ciphertext is retained.
      *  Next sync publishes a successor only if the reviewed remote heads remain unchanged.
      */
-    fun resolve(review:Review,selectedId:String?,key:ByteArray)=synchronized(monitor){
+    fun resolve(review:Review,selectedId:String?,key:ByteArray,mayCommit:()->Boolean)=synchronized(monitor){
         check(enabled(context)&&accountKey()==review.account&&store.exists())
         val current=currentReview(review)
         store.verifyKey(key)
+        check(mayCommit())
         if(selectedId!=null){
             val selected=current.heads.single{it.id==selectedId}
             store.replacePortable(selected.bytes,key,current.expected)

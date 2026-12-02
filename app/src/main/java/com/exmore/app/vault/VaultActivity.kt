@@ -199,7 +199,8 @@ class VaultActivity : FragmentActivity() {
         }
         var emptyReview by remember{mutableStateOf(false)}
         if(emptyReview){
-            VaultSyncReviewScreen(null,{emptyReview=false},{generation++},::l)
+            val epoch=operationEpoch
+            VaultSyncReviewScreen(null,{emptyReview=false},{generation++},::l){active&&operationEpoch==epoch}
             return
         }
         val pendingRestore=remember { !existing && VaultBackupBridge.hasPending(this) }
@@ -336,7 +337,8 @@ class VaultActivity : FragmentActivity() {
             return
         }
         if(syncReview){
-            VaultSyncReviewScreen(keyBytes,{syncReview=false},{lock()},::l)
+            val epoch=operationEpoch
+            VaultSyncReviewScreen(keyBytes,{syncReview=false},{lock()},::l){active&&operationEpoch==epoch}
             return
         }
         if(securityCenter){

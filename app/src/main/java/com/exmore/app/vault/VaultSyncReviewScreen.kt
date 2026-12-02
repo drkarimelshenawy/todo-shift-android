@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Review is not a silent merge. User chooses a complete encrypted snapshot, with local rollback. */
-@Composable internal fun VaultSyncReviewScreen(key:ByteArray?,onBack:()->Unit,onLock:()->Unit,l:(String,String)->String){
+@Composable internal fun VaultSyncReviewScreen(key:ByteArray?,onBack:()->Unit,onLock:()->Unit,l:(String,String)->String,mayCommit:()->Boolean){
     val context=LocalContext.current.applicationContext
     val engine=remember{VaultSync(context)}
     val scope=rememberCoroutineScope()
@@ -98,7 +98,7 @@ import kotlinx.coroutines.withContext
             confirmMerge=false;busy=true
             val current=requireNotNull(review);val stable=requireNotNull(key).copyOf();val decisions=choices.toMap()
             scope.launch{
-                try{withContext(Dispatchers.IO){engine.resolveRecords(current,decisions,stable)};onLock()}
+                try{withContext(Dispatchers.IO){engine.resolveRecords(current,decisions,stable,mayCommit)};onLock()}
                 catch(e:kotlinx.coroutines.CancellationException){throw e}
                 catch(_:Exception){message=l("لم يتأكد الدمج؛ راجع حالة الخزنة والمزامنة مجددًا.","Merge not confirmed; review vault and sync again.")}
                 finally{stable.fill(0);busy=false}
@@ -111,7 +111,7 @@ import kotlinx.coroutines.withContext
             val stable=key?.copyOf()
             scope.launch{
                 try{
-                    withContext(Dispatchers.IO){if(stable==null)engine.stageEmpty(current,requireNotNull(chosen))else engine.resolve(current,chosen,stable)}
+                    withContext(Dispatchers.IO){if(stable==null)engine.stageEmpty(current,requireNotNull(chosen))else engine.resolve(current,chosen,stable,mayCommit)}
                     onLock()
                 }catch(e:kotlinx.coroutines.CancellationException){throw e}
                 catch(_:Exception){message=l("لم يتم التطبيق؛ النسخة مختلفة أو تغيرت البيانات. راجع المزامنة مجددًا.","Not applied; different vault or changed data. Sync and review again.")}

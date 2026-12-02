@@ -99,6 +99,11 @@ import kotlinx.coroutines.withContext
                 SecurityRow(l("آخر تصدير مستقل مؤكد","Last verified standalone export"),date(backups[VaultSecurityHistory.Destination.STANDALONE]?:0))
                 SecurityRow(l("مزامنة الخزنة","Vault sync"),if(VaultSync.enabled(context))l("مفعلة","On")else l("غير مفعلة","Off"))
                 SecurityRow(l("آخر مزامنة مؤكدة","Last verified sync"),date(VaultSync.lastSuccess(context,status?.vaultId)))
+                VaultSync.historyStatus(context)?.let{history->
+                    SecurityRow(l("إصدارات المزامنة في آخر فحص","Sync revisions at last check"),"${history.count} / ${VaultHistoryBudget.MAX_COUNT}")
+                    SecurityRow(l("حجم سجل المزامنة","Sync history size"),android.text.format.Formatter.formatFileSize(context,history.bytes))
+                    if(history.nearLimit)Text(l("اقترب سجل المزامنة من حد المراجعة الآمن. احتفظ بنسخة مشفرة مستقلة؛ لن تُحذف أي نسخة تلقائيًا.","Sync history is nearing its safe review limit. Keep an independent encrypted copy; no revision is deleted automatically."),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                }
                 if(status!=null&&!loading&&backups.values.none{it>0}&&VaultSync.lastSuccess(context,status?.vaultId)<=0)
                     Text(l("لا توجد نسخة احتياطية أو مزامنة مؤكدة مسجلة لهذه الخزنة. احتفظ بنسخة مشفرة ومفتاح الاستعادة خارج الهاتف.","No verified backup or sync is recorded for this vault. Keep an encrypted copy and the recovery key outside the phone."),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Text(l("هذه تواريخ تحقق الحفظ على هذا الجهاز، وليست تأكيدًا أن الملفات ما زالت موجودة. النسخ القديمة قبل إضافة المركز قد لا تظهر.","These are confirmed write times on this device, not proof the files still exist. Earlier backups may not appear."),style=MaterialTheme.typography.bodySmall)

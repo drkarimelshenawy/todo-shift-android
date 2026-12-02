@@ -19,8 +19,11 @@ import kotlinx.coroutines.withContext
     var checking by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     var expanded by remember{mutableStateOf(false)}
-    fun status(ok:Boolean)=if(ok)neoLabel("تم التحقق","Verified")else neoLabel("تعذر التحقق","Not verified")
-    fun count(n:Int?)=n?.toString()?:neoLabel("لم يُفحص","Not checked")
+    val verifiedLabel=neoLabel("تم التحقق","Verified")
+    val notVerifiedLabel=neoLabel("تعذر التحقق","Not verified")
+    val notCheckedLabel=neoLabel("لم يُفحص","Not checked")
+    fun status(ok:Boolean)=if(ok)verifiedLabel else notVerifiedLabel
+    fun count(n:Int?)=n?.toString()?:notCheckedLabel
     Card(Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(neoLabel("فحص سلامة البيانات","Data integrity check"),style=MaterialTheme.typography.titleMedium)

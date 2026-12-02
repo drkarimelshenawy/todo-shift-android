@@ -105,6 +105,10 @@ internal class VaultStore(context: Context) {
     private fun verify(j:JSONObject,key:ByteArray) {
         VaultCrypto.open(key,bytes(j,"payload"),"exmore-vault-records-v1").fill(0)
     }
+    fun verifyKey(key:ByteArray)=synchronized(monitor){verify(read(),key)}
+    fun changeCredential(key:ByteArray,kind:VaultCredential,secret:CharArray)=synchronized(monitor){
+        val j=read();verify(j,key);localWrap(j,key,kind,secret,true);write(j);success()
+    }
     fun readRecords(key: ByteArray): String = synchronized(monitor) {
         val plain=VaultCrypto.open(key,bytes(read(),"payload"),"exmore-vault-records-v1")
         try { String(plain,Charsets.UTF_8) } finally {plain.fill(0)}

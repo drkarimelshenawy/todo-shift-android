@@ -30,8 +30,11 @@ class VaultActivity : FragmentActivity() {
     private var session by mutableStateOf<ByteArray?>(null)
     private var generation by mutableIntStateOf(0)
     private var active=false
+    private var authSignal:android.os.CancellationSignal?=null
     private val store by lazy { VaultStore(applicationContext) }
-    private fun lock(){session?.fill(0);session=null;generation++}
+    private fun lock(){
+        generation++;authSignal?.cancel();authSignal=null;session?.fill(0);session=null
+    }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -94,12 +97,12 @@ class VaultActivity : FragmentActivity() {
             Button(enabled=valid&&!busy,onClick={
                 busy=true;error="";val input=secret.toCharArray();secret="";confirm=""
                 val rk=if(recoveryMode||restorePending)recovery else generated;recovery=""
-                val mode=kind;val create=!existing;val recover=recoveryMode;val import=restorePending
+                val mode=kind;val create=!existing;val recover=recoveryMode;val importing=restorePending
                 scope.launch{
                     var unlocked:ByteArray?=null
                     try{
                         // NonCancellable ensures a key produced on IO can always be wiped if the surface closes.
-                        withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){unlocked=if(create&&import)VaultBackupBridge.importPending(applicationContext,rk,mode,input) else if(create)store.create(mode,input,rk) else if(recover)store.recover(rk,mode,input) else store.unlock(input)}
+                        withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){unlocked=if(create&&importing)VaultBackupBridge.importPending(applicationContext,rk,mode,input) else if(create)store.create(mode,input,rk) else if(recover)store.recover(rk,mode,input) else store.unlock(input)}
                         val value=requireNotNull(unlocked)
                         if(active&&generation==request&&!isFinishing){session=value;unlocked=null;generated=""}
                     }catch(e:kotlinx.coroutines.CancellationException){throw e}
@@ -107,6 +110,19 @@ class VaultActivity : FragmentActivity() {
                     finally{unlocked?.fill(0);input.fill('\u0000');busy=false}
                 }
             },modifier=Modifier.fillMaxWidth()){Text(if(setup)l("حفظ وفتح","Save and unlock") else l("فتح الخزنة","Unlock"))}
+            if(existing && !setup && android.os.Build.VERSION.SDK_INT>=30){
+                VaultPlatformAuth.Method.entries.filter{VaultPlatformAuth.enabled(this@VaultActivity,it)&&VaultPlatformAuth.supported(this@VaultActivity,it)}.forEach{method->
+                    OutlinedButton(enabled=!busy,onClick={
+                        busy=true
+                        val signal=android.os.CancellationSignal();authSignal=signal
+                        VaultPlatformAuth.unlock(this@VaultActivity,method,"ExMore Vault",l("إلغاء","Cancel"),signal){key->
+                            authSignal=null;busy=false
+                            if(key!=null && active && generation==request && !isFinishing){session=key}
+                            else {key?.fill(0);error=l("لم يكتمل التحقق؛ استخدم رمز الخزنة","Authentication incomplete; use the vault credential")}
+                        }
+                    },modifier=Modifier.fillMaxWidth()){Text(if(method==VaultPlatformAuth.Method.BIOMETRIC)l("فتح بالتحقق البيومتري","Unlock with biometrics")else l("فتح برمز الهاتف","Unlock with device credential"))}
+                }
+            }
             if(existing)TextButton(enabled=!busy,onClick={recoveryMode=!recoveryMode;secret="";confirm="";kind=runCatching{store.credential()}.getOrDefault(VaultCredential.PIN)}){Text(if(recoveryMode)l("عودة","Back") else l("نسيت الرمز؟","Forgot credential?"))}
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
@@ -120,6 +136,8 @@ class VaultActivity : FragmentActivity() {
         var type by remember{mutableStateOf(VaultTemplate.NOTE)}
         var edit by remember{mutableStateOf<JSONObject?>(null)}
         var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
+        var authRevision by remember{mutableIntStateOf(0)}
+        var changeCredential by remember{mutableStateOf(false)}
         var busy by remember{mutableStateOf(false)}
         suspend fun persist(next:List<JSONObject>){
             withContext(Dispatchers.IO){store.saveRecords(keyBytes,JSONArray().apply{next.forEach{put(it)}}.toString())};items=next
@@ -130,7 +148,30 @@ class VaultActivity : FragmentActivity() {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={lock();finish()}){Text(l("رجوع","Back"))};Text("ExMore Vault",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={lock()}){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}}
             Row{TextButton(onClick={settings=!settings}){Text(l("الإعدادات","Settings"))};TextButton(onClick={trash=!trash}){Text(if(trash)l("السجلات","Records") else l("المهملات","Trash"))}}
-            if(settings)listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"system" to l("النظام","System")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
+            if(settings){
+                listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"system" to l("النظام","System")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
+                key(authRevision) {
+                    VaultPlatformAuth.Method.entries.forEach{method->
+                        val enabled=VaultPlatformAuth.enabled(this@VaultActivity,method)
+                        val available=VaultPlatformAuth.supported(this@VaultActivity,method)
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Text(if(method==VaultPlatformAuth.Method.BIOMETRIC)l("التحقق البيومتري للهاتف","Phone biometrics") else l("رمز قفل الهاتف","Device credential"),Modifier.weight(1f))
+                            Switch(enabled,enabled=!busy&&(available||enabled),onCheckedChange={v->
+                                if(!v){runCatching{VaultPlatformAuth.disable(this@VaultActivity,method)};authRevision++}
+                                else if(android.os.Build.VERSION.SDK_INT>=30){
+                                    busy=true;val request=generation
+                                    val signal=android.os.CancellationSignal();authSignal=signal
+                                    VaultPlatformAuth.enroll(this@VaultActivity,method,"ExMore Vault",l("إلغاء","Cancel"),signal,
+                                        {session?.takeIf{active&&generation==request}},
+                                        {ok->authSignal=null;busy=false;authRevision++;if(!ok)message=l("لم يتم تفعيل وسيلة الفتح","Unlock method not enabled")})
+                                }
+                            })
+                        }
+                    }
+                }
+                Text(l("رمز الهاتف يسمح لأي شخص يعرفه بفتح الخزنة. التحقق البيومتري يقبل وسائل Android القوية المسجلة.","Anyone who knows the device credential can open the vault if enabled. Biometrics use enrolled strong Android methods."),style=MaterialTheme.typography.bodySmall)
+                TextButton(enabled=!busy,onClick={changeCredential=true}){Text(l("تغيير رمز الخزنة","Change vault credential"))}
+            }
             OutlinedTextField(query,{query=it},label={Text(l("بحث داخلي","Search vault"))},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(!trash){
                 var menu by remember{mutableStateOf(false)}
@@ -149,6 +190,22 @@ class VaultActivity : FragmentActivity() {
                 }}
             }
             if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error)
+        }
+        if(changeCredential){
+            var kind by remember{mutableStateOf(VaultCredential.PIN)}
+            var secret by remember{mutableStateOf("")}
+            var confirm by remember{mutableStateOf("")}
+            AlertDialog(onDismissRequest={if(!busy)changeCredential=false},title={Text(l("تغيير رمز الخزنة","Change vault credential"))},
+                text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+                    VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(k.name)}}
+                    CredentialInput(kind,secret,{secret=it},l("الرمز الجديد","New credential"),!busy)
+                    CredentialInput(kind,confirm,{confirm=it},l("تأكيد الرمز","Confirm credential"),!busy)
+                }},
+                confirmButton={TextButton(enabled=!busy&&secret==confirm&&kind.valid(secret.toCharArray()),onClick={
+                    busy=true;val input=secret.toCharArray();secret="";confirm=""
+                    scope.launch{try{withContext(Dispatchers.IO){store.changeCredential(keyBytes,kind,input)};changeCredential=false;message=l("تم تغيير الرمز","Credential changed")}
+                        catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=l("تعذر تغيير الرمز","Credential change failed")}finally{input.fill('\u0000');busy=false}}
+                }){Text(l("حفظ","Save"))}},dismissButton={TextButton(enabled=!busy,onClick={changeCredential=false}){Text(l("إلغاء","Cancel"))}})
         }
         edit?.let{record->
             var title by remember(record){mutableStateOf(record.optString("title"))}

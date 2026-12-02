@@ -11,12 +11,12 @@ internal object LocalBackupFolder {
     fun current(c: Context): Uri? {
         val raw=prefs(c).getString("tree",null) ?: AutomaticDocumentBackup.prefs(c).getString("tree",null) ?: return null
         val uri=Uri.parse(raw)
-        return uri.takeIf { candidate -> c.contentResolver.persistedUriPermissions.any {
+        return uri.takeIf { candidate -> candidate.authority=="com.android.externalstorage.documents" && c.contentResolver.persistedUriPermissions.any {
             it.uri==candidate && it.isReadPermission && it.isWritePermission
         } }
     }
     fun select(c: Context,uri: Uri) {
-        require(uri.scheme=="content" && DocumentsContract.isTreeUri(uri))
+        require(uri.scheme=="content" && uri.authority=="com.android.externalstorage.documents" && DocumentsContract.isTreeUri(uri))
         c.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         check(prefs(c).edit().putString("tree",uri.toString()).commit())
     }

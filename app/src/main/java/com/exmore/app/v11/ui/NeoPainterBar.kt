@@ -67,8 +67,6 @@ fun NeoPainterBar(
     var workplace by rememberSaveable {
         mutableStateOf(
             initialWorkplaceId?.takeIf { id -> workplaces.any { it.id == id } }
-                ?: saved.optString("paintWorkplace").takeIf { id -> workplaces.any { it.id == id } }
-                ?: workplaces.firstOrNull()?.id
         )
     }
     var kind by rememberSaveable {
@@ -79,6 +77,7 @@ fun NeoPainterBar(
     }
     var erase by rememberSaveable { mutableStateOf(false) }
     var typesOpen by rememberSaveable { mutableStateOf(initialWorkplaceId != null) }
+    var brushReady by rememberSaveable { mutableStateOf(false) }
     var review by remember { mutableStateOf<NeoPaintReview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val write = LocalNeoEditorWriteState.current
@@ -145,6 +144,7 @@ fun NeoPainterBar(
     LaunchedEffect(workplaces) {
         if (workplace != null && workplaces.none { it.id == workplace }) {
             workplace = null
+            brushReady = false
             typesOpen = false
             error = "Workplace no longer available; select a workplace before painting"
         }
@@ -190,7 +190,7 @@ fun NeoPainterBar(
             },
         )
     fun apply(selected: Set<LocalDate>) {
-        if (selected.isEmpty() || calendar == null) return
+        if (selected.isEmpty() || calendar == null || (!erase && !brushReady)) return
         try {
             val result = NeoPaintOperations.preview(db, selected, calendar, kind, workplace, erase)
             if (result.conflicts.isNotEmpty() || erase || selected.size > 1) review = result
@@ -202,7 +202,7 @@ fun NeoPainterBar(
         }
     }
     LaunchedEffect(request) {
-        if (request > 0 && !bulk && calendar != null) {
+        if (request > 0 && !bulk && calendar != null && (erase || brushReady)) {
             try {
                 val base = queue.fold(db) { current, edit -> edit.apply(current) }
                 queue = queue + NeoPaintEdit.tap(base, clicked, calendar, kind, workplace, erase)
@@ -246,6 +246,7 @@ fun NeoPainterBar(
                             selected = kind == type && !erase,
                             onClick = {
                                 kind = type
+                                brushReady = true
                                 erase = false
                                 typesOpen = false
                                 onTypeChosen()
@@ -335,6 +336,7 @@ fun NeoPainterBar(
                             onClick = {
                                 workplace = favoriteWorkplace
                                 kind = favoriteKind
+                                brushReady = true
                                 erase = false
                                 typesOpen = false
                                 runCatching {
@@ -356,6 +358,7 @@ fun NeoPainterBar(
                             selected = workplace == place.id && !erase,
                             onClick = {
                                 workplace = place.id
+                                brushReady = false
                                 erase = false
                                 typesOpen = true // A different workplace must reopen its available shift kinds.
                                 runCatching { store.update { it.put("paintWorkplace", place.id) } }

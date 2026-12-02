@@ -13,10 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import com.exmore.app.v11.ui.BackupExportPasswordDialog
 
 @Composable
-fun AutomaticDocumentBackupSettings(arabic: Boolean) {
+fun AutomaticDocumentBackupSettings(arabic: Boolean, selectedFolder: Uri? = null, sharedFolder: Boolean = false) {
     val c=LocalContext.current
     val p=remember {AutomaticDocumentBackup.prefs(c)}
-    var tree by remember {mutableStateOf(p.getString("tree",null)?.let(Uri::parse))}
+    var independentTree by remember {mutableStateOf(p.getString("tree",null)?.let(Uri::parse))}
+    val tree = if(sharedFolder) selectedFolder else independentTree
     var frequency by remember {mutableStateOf(runCatching{BackupFrequency.valueOf(p.getString("frequency","DAILY")!!)}.getOrDefault(BackupFrequency.DAILY))}
     var wifi by remember {mutableStateOf(p.getBoolean("wifiOnly",false))}
     var retention by remember {mutableIntStateOf(p.getInt("retention",5))}
@@ -25,7 +26,7 @@ fun AutomaticDocumentBackupSettings(arabic: Boolean) {
     var message by remember {mutableStateOf("")}
     fun label(ar: String,en: String)=if(arabic)ar else en
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { value ->
-        if(value!=null) runCatching {c.contentResolver.takePersistableUriPermission(value,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION);tree=value}
+        if(value!=null) runCatching {c.contentResolver.takePersistableUriPermission(value,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION);independentTree=value}
             .onFailure {message=label("لم يسمح مزود التخزين بالوصول المستمر للمجلد", "The provider did not allow persistent folder access")}
     }
     Text(label("النسخ المحلي التلقائي","Automatic local backup"),style=MaterialTheme.typography.titleMedium)
@@ -34,7 +35,8 @@ fun AutomaticDocumentBackupSettings(arabic: Boolean) {
         val id=runCatching{android.provider.DocumentsContract.getTreeDocumentId(uri)}.getOrDefault(uri.toString())
         Text(label("مكان الحفظ: ","Save location: ")+id,style=MaterialTheme.typography.bodyMedium)
     }
-    OutlinedButton(onClick={picker.launch(tree)},modifier=Modifier.fillMaxWidth()) {Text(if(tree==null)label("اختيار مجلد","Choose folder") else label("تغيير المجلد","Change folder"))}
+    if(!sharedFolder) OutlinedButton(onClick={picker.launch(tree)},modifier=Modifier.fillMaxWidth()) {Text(if(tree==null)label("اختيار مجلد","Choose folder") else label("تغيير المجلد","Change folder"))}
+    if(sharedFolder && enabled && p.getString("tree",null)!=tree?.toString()) Text(label("المجلد الحالي للنسخ التلقائي لن يتغير إلا بعد الحفظ.","The existing automatic destination changes only when you save."),style=MaterialTheme.typography.bodySmall)
     CloudChoice(label("تكرار النسخ","Backup frequency"),frequency,listOf(BackupFrequency.DAILY,BackupFrequency.WEEKLY,BackupFrequency.MONTHLY),
         { f -> when(f){BackupFrequency.DAILY->label("يومي","Daily");BackupFrequency.WEEKLY->label("أسبوعي","Weekly");else->label("شهري","Monthly")} },{frequency=it})
     Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {

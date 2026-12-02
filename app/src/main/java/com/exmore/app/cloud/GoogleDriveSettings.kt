@@ -261,6 +261,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                 val session=requireNotNull(accountSession)
                 val drive=client()
                 AutomaticDriveBackup.disable(context);AutomaticUserSync.disable(context);syncAutomatic=false
+                schedule=CloudReadinessStore(context).schedule()
                 withContext(Dispatchers.IO) {
                     val entries=(drive.list()+drive.listSync()).distinctBy{it.id}
                     entries.forEach { check(store.session()==session);drive.delete(it) }

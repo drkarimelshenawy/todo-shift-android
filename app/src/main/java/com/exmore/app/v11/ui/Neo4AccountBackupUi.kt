@@ -91,7 +91,7 @@ fun Neo4AccountBackupPage(
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
         if(selected!=null) {
             try { LocalBackupFolder.select(app,selected);folder=LocalBackupFolder.current(app);message=null }
-            catch(_:Exception) { failed=true;message=neoLiteral("تعذر حفظ صلاحية المجلد","Unable to retain folder access") }
+            catch(_:Exception) { failed=true;message=neoLiteral("اختر مجلدًا محليًا في التخزين الداخلي أو المستندات","Choose a local folder in internal storage or Documents") }
         }
     }
     val importPicker =
@@ -356,7 +356,7 @@ fun Neo4AccountBackupPage(
             }
         }
         HorizontalDivider()
-        AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current)
+        key(folder) { AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current,selectedFolder=folder,sharedFolder=true) }
         }
         if(page==3) message?.let { Text(it,color=if(failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
     }

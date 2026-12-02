@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
     var report by remember{mutableStateOf<NeoDataIntegrity.Report?>(null)}
     var checking by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
+    var expanded by remember{mutableStateOf(false)}
     fun status(ok:Boolean)=if(ok)neoLabel("تم التحقق","Verified")else neoLabel("تعذر التحقق","Not verified")
     fun count(n:Int?)=n?.toString()?:neoLabel("لم يُفحص","Not checked")
     Card(Modifier.fillMaxWidth()){
@@ -25,7 +26,7 @@ import kotlinx.coroutines.withContext
             Text(neoLabel("فحص سلامة البيانات","Data integrity check"),style=MaterialTheme.typography.titleMedium)
             Text(neoLabel("فحص محلي للقراءة فقط. لا يُعدّل أو يحذف البيانات ولا يعرض محتوى الملاحظات أو المبالغ.","Local read-only check. No data modification or deletion; note contents and amounts are not displayed."),style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!checking,onClick={
-                checking=true;failed=false;report=null
+                checking=true;failed=false;report=null;expanded=false
                 scope.launch{
                     try{report=withContext(Dispatchers.IO){NeoDataIntegrity.inspect(context)}}
                     catch(e:kotlinx.coroutines.CancellationException){throw e}
@@ -42,7 +43,12 @@ import kotlinx.coroutines.withContext
                 IntegrityRow(neoLabel("معرفات مكررة","Duplicate IDs"),count(r.duplicateIds))
                 IntegrityRow(neoLabel("روابط تحتاج مراجعة","References to review"),count(r.missingLinks))
                 IntegrityRow(neoLabel("القواعد المالية","Financial invariants"),r.financialValid?.let{status(it)}?:neoLabel("لم يُفحص","Not checked"))
-                IntegrityRow(neoLabel("ملاحظات الفحص الحالي","Existing health findings"),count(r.existingHealthIssues))
+                IntegrityRow(neoLabel("ملاحظات الفحص الحالي","Existing health findings"),count(r.existingHealthIssues?.size))
+                if(!r.existingHealthIssues.isNullOrEmpty()){
+                    TextButton(onClick={expanded=!expanded}){Text(if(expanded)neoLabel("إخفاء التفاصيل","Hide details")else neoLabel("عرض تفاصيل الفحص السابق","Show existing check details"))}
+                    if(expanded)Text(r.existingHealthIssues.take(100).joinToString("\n"),style=MaterialTheme.typography.bodySmall)
+                    if(expanded&&r.existingHealthIssues.size>100)Text(neoLabel("عرض أول 100 نتيجة فقط","Showing first 100 findings"),style=MaterialTheme.typography.bodySmall)
+                }
                 IntegrityRow(neoLabel("مرفقات مفقودة","Missing attachments"),count(r.attachments?.missing))
                 IntegrityRow(neoLabel("مرفقات بلا سجل مالك","Attachments with missing owners"),count(r.attachments?.orphanedOwners))
                 IntegrityRow(neoLabel("ملفات غير مرتبطة","Detached files"),count(r.attachments?.detached))

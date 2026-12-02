@@ -41,6 +41,12 @@ class VaultActivity : FragmentActivity() {
     private var authSignal:android.os.CancellationSignal?=null
     private val store by lazy { VaultStore(applicationContext) }
     private val uiPrefs by lazy { getSharedPreferences("exmore_vault_ui",0) }
+    private val appearance by lazy { com.exmore.app.v11.NeoAppearanceStore(applicationContext).load() }
+    private fun arabic()=when(appearance.language){
+        com.exmore.app.v11.NeoLanguage.ARABIC->true
+        com.exmore.app.v11.NeoLanguage.ENGLISH->false
+        else->resources.configuration.locales[0].language=="ar"
+    }
     private val handler=Handler(Looper.getMainLooper())
     private val idle=Runnable { lock() }
     private var clipboardToken:String?=null
@@ -151,9 +157,17 @@ class VaultActivity : FragmentActivity() {
             val dark=theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
             val navy=Color(0xFF071F45);val gold=Color(0xFFD4AF65)
             MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF142F52)) else lightColorScheme(primary=navy,secondary=Color(0xFF987039))){
-                Surface(Modifier.fillMaxSize()){
-                    key(generation){val unlocked=session
-                        if(unlocked==null) Gate() else Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                val rtl=when(appearance.uiDirection){
+                    com.exmore.app.v11.NeoDirection.RTL->true
+                    com.exmore.app.v11.NeoDirection.LTR->false
+                    else->arabic()
+                }
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if(rtl)androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
+                    Surface(Modifier.fillMaxSize()){
+                        key(generation){val unlocked=session
+                            if(unlocked==null) Gate() else Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                        }
                     }
                 }
             }
@@ -163,7 +177,7 @@ class VaultActivity : FragmentActivity() {
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;lock();super.onPause()}
     override fun onDestroy(){lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
-    private fun l(ar:String,en:String)=if(resources.configuration.locales[0].language=="ar")ar else en
+    private fun l(ar:String,en:String)=if(arabic())ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean){
         if(kind==VaultCredential.PATTERN){
             Text(title)
@@ -255,8 +269,9 @@ class VaultActivity : FragmentActivity() {
                         busy=true
                         val signal=android.os.CancellationSignal();authSignal=signal
                         VaultPlatformAuth.unlock(this@VaultActivity,method,"ExMore Vault",l("إلغاء","Cancel"),signal){key->
-                            authSignal=null;busy=false
-                            if(key!=null && active && generation==request && !isFinishing){session=key;armIdle()}
+                            if(authSignal===signal)authSignal=null
+                            busy=false
+                            if(key!=null && active && generation==request && !isFinishing&&!signal.isCanceled){session=key;armIdle()}
                             else {key?.fill(0);error=l("لم يكتمل التحقق؛ استخدم رمز الخزنة","Authentication incomplete; use the vault credential")}
                         }
                     },modifier=Modifier.fillMaxWidth()){Text(if(method==VaultPlatformAuth.Method.BIOMETRIC)l("فتح بالتحقق البيومتري","Unlock with biometrics")else l("فتح برمز الهاتف","Unlock with device credential"))}
@@ -403,7 +418,7 @@ class VaultActivity : FragmentActivity() {
                                     val signal=android.os.CancellationSignal();authSignal=signal
                                     VaultPlatformAuth.enroll(this@VaultActivity,method,"ExMore Vault",l("إلغاء","Cancel"),signal,
                                         {session?.takeIf{active&&generation==request}},
-                                        {ok->authSignal=null;busy=false;authRevision++;if(!ok)message=l("لم يتم تفعيل وسيلة الفتح","Unlock method not enabled")})
+                                        {ok->if(authSignal===signal)authSignal=null;busy=false;authRevision++;if(!ok)message=l("لم يتم تفعيل وسيلة الفتح","Unlock method not enabled")})
                                 }
                             })
                         }

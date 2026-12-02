@@ -27,6 +27,8 @@ object AppCoreUpdateNotice {
     private val main = Handler(Looper.getMainLooper())
     private val checks = Executors.newSingleThreadExecutor()
     private var foreground: WeakReference<MainActivity>? = null
+    // Accessed only from the main thread; coalesce resume/tap lookups.
+    private val verifying = mutableSetOf<Int>()
     private fun prefs(c: Context) = c.getSharedPreferences("appcore_update_notice_v2", Context.MODE_PRIVATE)
     private fun arabic(c: Context): Boolean = when (NeoAppearanceStore(c).load().language) {
         NeoLanguage.ARABIC -> true
@@ -131,12 +133,16 @@ object AppCoreUpdateNotice {
     }
     private fun verifyAndOpen(activity: MainActivity, version: Int, tapped: Boolean) {
         val c = activity.applicationContext
+        if (!verifying.add(version)) return
         checks.execute {
             val release = policy(c, version)
             main.post {
-                if (prefs(c).getInt("posted", 0) == version) clear(c)
+                verifying.remove(version)
                 val current = active() ?: return@post
-                if (!allowed(c)) return@post
+                if (!allowed(c)) { clear(c); return@post }
+                val posted=prefs(c).getInt("posted",0)
+                if(posted>version)return@post
+                if (posted == version) clear(c)
                 if (release != null) AppCoreUpdateDialog.show(current, release)
                 else if (tapped) Toast.makeText(current,
                     if (arabic(c)) "التحديث غير متاح حاليًا" else "Update is no longer available",

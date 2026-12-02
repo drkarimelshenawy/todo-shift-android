@@ -14,18 +14,23 @@ internal object NeoDataIntegrity {
         val duplicateIds:Int?,
         val missingLinks:Int?,
         val financialValid:Boolean?,
-        val existingHealthIssues:Int?,
+        val existingHealthIssues:List<String>?,
         val attachments:NeoIntegrityRules.AttachmentCounts?
     )
-    fun inspect(context:Context):Report=synchronized(Neo4DataGate.monitor){
+    private data class Snapshot(val db:V11Database?,val legacy:com.exmore.app.data.AppData?,
+        val metadata:List<NeoAttachmentStore.Attachment>?,val files:Set<String>?)
+    fun inspect(context:Context):Report {
         val app=context.applicationContext
-        val db=runCatching{V11Storage(app).load()}.getOrNull()
-        val legacy=runCatching{AppStorage(app).load()}.getOrNull()
-        val metadata=runCatching{NeoAttachmentStore(app).list()}.getOrNull()
-        val files=runCatching{
-            val dir=File(app.filesDir,"attachments")
-            if(!dir.exists())emptySet()else requireNotNull(dir.listFiles()).filter{it.isFile&&NeoAttachmentStore.safeName(it.name)}.map{it.name}.toSet()
-        }.getOrNull()
+        val snapshot=synchronized(Neo4DataGate.monitor){
+            Snapshot(runCatching{V11Storage(app).load()}.getOrNull(),
+                runCatching{AppStorage(app).load()}.getOrNull(),
+                runCatching{NeoAttachmentStore(app).list()}.getOrNull(),
+                runCatching{
+                    val dir=File(app.filesDir,"attachments")
+                    if(!dir.exists())emptySet()else requireNotNull(dir.listFiles()).filter{it.isFile&&NeoAttachmentStore.safeName(it.name)}.map{it.name}.toSet()
+                }.getOrNull())
+        }
+        val (db,legacy,metadata,files)=snapshot
         val attachmentCounts=if(db!=null&&metadata!=null&&files!=null)
             NeoIntegrityRules.attachments((db.tasks.map{it.id}+db.dayItems.map{it.id}).toSet(),metadata.map{it.owner to it.name},files)
             else null
@@ -35,7 +40,7 @@ internal object NeoDataIntegrity {
                 data.obligations.map{it.id},data.obligationPayments.map{it.id},data.incomeSources.map{it.id})
             groups.sumOf(NeoIntegrityRules::duplicates)
         }
-        val missingLinks=db?.let{data->
+        val missingLinks=db?.takeIf{legacy!=null}?.let{data->
             val calendars=data.calendars.map{it.id}.toSet()
             val shifts=data.days.flatMap{it.segments}.map{it.id}.toSet()
             val notes=data.dayItems.filter{it.type==DayItemTypeV11.NOTE}.map{it.id}.toSet()
@@ -47,8 +52,8 @@ internal object NeoDataIntegrity {
                 NeoIntegrityRules.missingReferences(data.obligationPayments.map{it.obligationId},obligations)+
                 (places?.let{NeoIntegrityRules.missingReferences(data.tasks.mapNotNull{it.workplaceId}+data.days.flatMap{it.segments}.mapNotNull{it.workplaceId},it)}?:0)
         }
-        Report(db!=null,legacy!=null,metadata!=null,duplicateIds,missingLinks,
+        return Report(db!=null,legacy!=null,metadata!=null,duplicateIds,missingLinks,
             db?.let{runCatching{FinancialDataValidation.validate(it)}.isSuccess},
-            db?.let{runCatching{ModernOperations.health(it).size}.getOrNull()},attachmentCounts)
+            db?.let{runCatching{ModernOperations.health(it)}.getOrNull()},attachmentCounts)
     }
 }

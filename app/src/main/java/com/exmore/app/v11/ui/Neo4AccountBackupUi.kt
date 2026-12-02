@@ -40,6 +40,8 @@ fun Neo4AccountBackupPage(
     val cloud = remember { CloudReadinessStore(app) }
     val scope = rememberCoroutineScope()
     var schedule by remember { mutableStateOf(cloud.schedule()) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var advancedLocal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Uri?>(null) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     var prepared by remember { mutableStateOf<Neo4PreparedRestore?>(null) }
@@ -191,8 +193,10 @@ fun Neo4AccountBackupPage(
     encryptedInput?.let { envelope -> BackupImportPasswordDialog(envelope, backup, onDismiss = { encryptedInput = null }) { value ->
         restoreScope = value.preview.availableSections; prepared = value; encryptedInput = null; message = null; failed = false
     } }
+    BackHandler(enabled=page!=0 && !busy && prepared==null) { page=0 }
+    val scroll = remember(page) { androidx.compose.foundation.ScrollState(0) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!LocalNeoShellPageHeader.current)
@@ -202,26 +206,22 @@ fun Neo4AccountBackupPage(
                 neoLabel("الحساب والنسخ الاحتياطي", "Account & Backup"),
                 style = MaterialTheme.typography.titleLarge,
             )
-        Text(
-            neoLabel("نسخ محلي يعمل فعليًا", "Local backup is available"),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            neoLabel(
-                "تُشفر النسخة بكلمة مرور مستقلة. تشمل البيانات والإعدادات والتخطيطات، دون PIN أو البصمة أو مفاتيح الجهاز. تُقبل النسخ القديمة أيضًا.",
-                "Backups are encrypted with a separate password. Includes data, settings and profiles; excludes PINs, biometrics and device keys. Older ZIP and JSON backups can still be imported.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            neoLabel(
-                "لنقل بيانات التطبيق القديم: صدّر منه نسخة كاملة مشفرة، ثم افحصها هنا واختر استبدال على تثبيت ExMore الجديد. أبقِ التطبيق القديم والنسخة حتى تراجع كل البيانات والمرفقات.",
-                "To migrate from the former app: export a full encrypted backup there, inspect it here, then choose Replace on the new ExMore installation. Keep the former app and backup until all data and attachments are verified.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        BackupScopeControls(exportScope) { exportScope = it }
+        if(page==0) {
+            listOf(1 to neoLabel("حسابي","My account"),2 to neoLabel("النسخ الاحتياطي المحلي","Local backup"),3 to neoLabel("Google Drive والمزامنة","Google Drive & sync")).forEach { (id,title) ->
+                OutlinedButton(onClick={page=id},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+                    Text(title,Modifier.weight(1f));Text("›")
+                }
+            }
+            TextButton(onClick=onPolicy){Text(neoLabel("سياسة النسخ والمزامنة","Backup & sync policy"))}
+        }
+        if(page!=0) TextButton(onClick={page=0},enabled=!busy){Text(neoLabel("‹ الحساب والبيانات","‹ Account & data"))}
+        if(page==1) GoogleAccountSettings(arabic=!LocalNeoEnglish.current)
+        if(page==3) GoogleDriveSettings(db,onImport={pendingImport=it},arabic=!LocalNeoEnglish.current,onRestored=onRestored)
+        if(page==2) {
+        Text(neoLabel("النسخ الاحتياطي المحلي","Local backup"),style=MaterialTheme.typography.titleMedium)
+        Text(neoLabel("نسخ مشفرة؛ النسخ القديمة مدعومة أيضًا.","Encrypted backups; older backups are also supported."),style=MaterialTheme.typography.bodySmall)
+        TextButton(onClick={advancedLocal=!advancedLocal}) {Text(neoLabel("خيارات النسخ المتقدمة","Advanced backup options"))}
+        if(advancedLocal) BackupScopeControls(exportScope) { exportScope=it }
         Button(
             enabled = !busy && exportScope.isNotEmpty(),
             onClick = { requestExportPassword = true },
@@ -296,36 +296,10 @@ fun Neo4AccountBackupPage(
                 }
             }
         }
-        TextButton(onClick = onPolicy) {
-            Text(neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"))
-        }
         HorizontalDivider()
         AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current)
-        HorizontalDivider()
-        GoogleAccountSettings(arabic = !LocalNeoEnglish.current)
-        GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current, onRestored=onRestored)
-        HorizontalDivider()
-        var cloudExpanded by remember { mutableStateOf(false) }
-        TextButton(onClick = { cloudExpanded = !cloudExpanded }) {
-            Text(
-                neoLabel(
-                    "حالة النسخ التلقائي والمزامنة",
-                    "Automatic backup and sync status",
-                )
-            )
         }
-        if (cloudExpanded) {
-            Text(
-                neoLabel(
-                    "المزامنة والنسخ التلقائي يُفعلان بصورة مستقلة في إعدادات Drive. الأوقات تقديرية، ويؤكد آخر نجاح اكتمال العملية فعليًا.",
-                    "Sync and automatic backup are enabled separately in Drive settings. Timing is approximate; last success confirms actual completion.",
-                )
-            )
-            Text(
-                neoLabel("راجع آخر نجاح في إعدادات Drive؛ حفظ الجدول وحده لا يؤكد اكتمال النسخ أو المزامنة.", "Review last success in Drive settings; saving a schedule alone does not confirm a completed backup or sync."),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        if(page==3) message?.let { Text(it,color=if(failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
     }
     prepared?.let { pending ->
         AlertDialog(

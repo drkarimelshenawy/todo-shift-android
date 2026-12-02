@@ -62,6 +62,23 @@ class GoogleAccountStore(private val context: Context) {
             com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked)
         }
     }
+    /** Revoke only the app's Drive scope, not the Google account on the phone or AppCore registry. */
+    suspend fun revokeDrive() {
+        val email = requireNotNull(account()?.email)
+        val originalSession = requireNotNull(session())
+        AutomaticDriveBackup.disable(context)
+        AutomaticUserSync.disable(context)
+        check(prefs.edit().putString("session",java.util.UUID.randomUUID().toString()).commit())
+        val invalidatedSession = session()
+        check(invalidatedSession != originalSession)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val request=com.google.android.gms.auth.api.identity.RevokeAccessRequest.builder()
+                .setAccount(android.accounts.Account(email,"com.google"))
+                .setScopes(listOf(com.google.android.gms.common.api.Scope(CloudScope.DRIVE_APPDATA))).build()
+            com.google.android.gms.tasks.Tasks.await(com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(context).revokeAccess(request),30,java.util.concurrent.TimeUnit.SECONDS)
+        }
+        check(session()==invalidatedSession && account()?.email==email)
+    }
     suspend fun signOut() {
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)

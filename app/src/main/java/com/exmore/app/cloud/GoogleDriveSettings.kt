@@ -47,6 +47,10 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
     var syncHours by remember { mutableIntStateOf(AutomaticUserSync.hours(context)) }
     var syncWifi by remember { mutableStateOf(AutomaticUserSync.wifiOnly(context)) }
+    var cloudTab by remember { mutableIntStateOf(0) }
+    var advanced by remember { mutableStateOf(false) }
+    var deleteAll by remember { mutableStateOf(false) }
+    var disconnect by remember { mutableStateOf(false) }
     var lastSyncSuccess by remember { mutableLongStateOf(PortableSync(context).lastSuccess()) }
     DisposableEffect(Unit) { onDispose { syncSecret?.fill('\u0000') } }
     var automaticPassword by remember { mutableStateOf(false) }
@@ -141,9 +145,16 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }.addOnFailureListener { busy = false; message = label("تعذر الاتصال بـDrive؛ تحقق من الاتصال والصلاحية", "Unable to connect to Drive; check connection and authorization") }
     }) { Text(label("الاتصال بحسابي على Drive", "Connect my Drive account")) }
     if (token != null) {
-        Text(accountEmail.orEmpty())
+        Text(label("متصل بحساب Google Drive", "Google Drive connected"), color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected=cloudTab==0,onClick={cloudTab=0},label={Text(label("النسخ والاستعادة","Backup & restore"))})
+            FilterChip(selected=cloudTab==1,onClick={cloudTab=1},label={Text(label("المزامنة","Sync"))})
+        }
+        if (cloudTab == 0) {
         Button(enabled = !busy, onClick = { password = true }) { Text(label("إنشاء نسخة مشفرة", "Create encrypted backup")) }
         TextButton(enabled = !busy, onClick = { refresh() }) { Text(label("استعراض النسخ", "Browse backups")) }
+        }
+        if (cloudTab == 1) {
         Text(label("المزامنة بين أجهزتي", "Sync my devices"),style=MaterialTheme.typography.titleMedium)
         Text(label("استخدم كلمة استعادة واحدة على أجهزتك. تُدمج السجلات مع تتبع الحذف، ويُطلب قرارك عند التعارض. لا يتم اختيار أحدث ملف بدل قاعدة بياناتك.",
             "Use the same recovery passphrase on your devices. Records and deletions are merged; conflicts require your choice. A latest-file snapshot never blindly replaces your database."))
@@ -169,6 +180,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             "retry" -> label("المزامنة تحتاج إعادة محاولة", "Sync needs a retry")
             else -> label("مجدولة — الوقت تقديري حسب Android", "Scheduled — Android timing is approximate")
         })
+        }
+        if (cloudTab == 0) {
+        if(copies.isEmpty()) Text(label("لا توجد نسخ محفوظة","No saved backups"))
         copies.forEach { entry ->
             Text("${entry.created} • ${entry.size / 1024} KB")
             TextButton(enabled = !busy, onClick = { scope.launch {
@@ -201,7 +215,41 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         if (success > 0) Text(label("آخر نجاح: ", "Last success: ") + cloudUiTime(success,arabic))
         val next = AutomaticDriveBackup.nextEstimated(context)
         if (next > 0) Text(label("الموعد التقديري: ", "Estimated next run: ") + cloudUiTime(next,arabic))
+        }
+        HorizontalDivider()
+        TextButton(onClick={advanced=!advanced}) { Text(label("إعدادات Drive المتقدمة","Advanced Drive settings")) }
+        if(advanced) {
+            OutlinedButton(enabled=!busy,onClick={disconnect=true},modifier=Modifier.fillMaxWidth()) { Text(label("إلغاء ربط Drive","Disconnect Drive")) }
+            TextButton(enabled=!busy,onClick={deleteAll=true}) { Text(label("حذف بيانات ExMore من Drive","Delete ExMore data from Drive"),color=MaterialTheme.colorScheme.error) }
+        }
     }
+    if(disconnect) AlertDialog(onDismissRequest={disconnect=false},title={Text(label("إلغاء ربط Drive؟","Disconnect Drive?"))},
+        text={Text(label("تتوقف المزامنة والنسخ السحابي. لا يُطلب حذف بياناتك.","Cloud backup and sync stop. No data deletion is requested."))},
+        confirmButton={TextButton(onClick={disconnect=false;busy=true;scope.launch {
+            try { store.revokeDrive(); token=null;copies=emptyList();syncAutomatic=false;message=label("تم إلغاء ربط Drive","Drive disconnected") }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){token=null;copies=emptyList();syncAutomatic=false;message=label("لم يتأكد إلغاء الصلاحية من Google","Google revocation not confirmed")}
+            finally{busy=false}
+        }}){Text(label("تأكيد","Confirm"))}},
+        dismissButton={TextButton(onClick={disconnect=false}){Text(label("إلغاء","Cancel"))}})
+    if(deleteAll) AlertDialog(onDismissRequest={deleteAll=false},title={Text(label("حذف جميع بيانات ExMore السحابية؟","Delete all ExMore cloud data?"))},
+        text={Text(label("ستُحذف النسخ وبيانات المزامنة من Drive لهذا الحساب. بيانات الهاتف وسجل AppCore لا يتغيران. أوقف المزامنة والنسخ على الأجهزة الأخرى أولًا.","Deletes backups and sync data in this account. Phone data and AppCore registry remain unchanged. Stop sync and backup on other devices first."))},
+        confirmButton={TextButton(onClick={deleteAll=false;busy=true;scope.launch {
+            try {
+                val session=requireNotNull(accountSession)
+                val drive=client()
+                AutomaticDriveBackup.disable(context);AutomaticUserSync.disable(context);syncAutomatic=false
+                withContext(Dispatchers.IO) {
+                    val entries=(drive.list()+drive.listSync()).distinctBy{it.id}
+                    entries.forEach { check(store.session()==session);drive.delete(it) }
+                    check(store.session()==session && drive.list().isEmpty() && drive.listSync().isEmpty())
+                }
+                copies=emptyList();message=label("تم حذف النسخ وبيانات المزامنة","Cloud backups and sync data deleted")
+            } catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){message=label("لم يتأكد حذف جميع البيانات؛ راجع النسخ وأعد المحاولة","Deletion not fully confirmed; review and retry")}
+            finally{busy=false}
+        }}){Text(label("حذف نهائي","Delete permanently"),color=MaterialTheme.colorScheme.error)}},
+        dismissButton={TextButton(onClick={deleteAll=false}){Text(label("إلغاء","Cancel"))}})
     if (busy) CircularProgressIndicator()
     if(syncPassword) BackupExportPasswordDialog(onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
     if(syncAutomaticPassword) BackupExportPasswordDialog(onDismiss={syncAutomaticPassword=false}) { secret ->

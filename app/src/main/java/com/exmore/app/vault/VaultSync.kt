@@ -64,20 +64,8 @@ internal class VaultSync(private val context:Context) {
         return Revision(id,parents,bytes,j.getLong("createdAt"))
     }
     private fun heads(all:List<Revision>):List<Revision>{
-        require(all.map{it.id}.distinct().size==all.size)
-        val known=all.associateBy{it.id}
-        all.forEach{r->require(r.parents.all{it in known}){"Incomplete vault history"}}
-        // Reject cycles before considering any remote revision eligible.
-        val visited=mutableSetOf<String>();val active=mutableSetOf<String>()
-        fun visit(id:String){
-            if(id in visited)return
-            require(active.add(id)){"Cyclic vault history"}
-            known.getValue(id).parents.forEach(::visit)
-            active.remove(id);visited.add(id)
-        }
-        all.forEach{visit(it.id)}
-        val parents=all.flatMap{it.parents}.toSet()
-        return all.filter{it.id !in parents}.sortedByDescending{it.time}.also{require(it.size<=MAX_HEADS)}
+        val ids=VaultSyncPolicy.heads(all.map{VaultSyncPolicy.Node(it.id,it.parents)})
+        return all.filter{it.id in ids}.sortedByDescending{it.time}.also{require(it.size<=MAX_HEADS)}
     }
     private fun current(account:String,session:String,mayContinue:()->Boolean):Boolean=
         enabled(context)&&accountId(context)==account&&GoogleAccountStore(context).session()==session&&mayContinue()
@@ -140,9 +128,9 @@ internal class VaultSync(private val context:Context) {
         val digest=hash(local)
         val matching=heads.singleOrNull()?.takeIf{it.digest==digest}
         if(matching!=null){checkCurrent();mark(account,matching.id,digest);return@synchronized Outcome.CURRENT}
-        val resolved=resolvedHeads(account)==headIds&&p().getString("resolved_digest_"+account,null)==digest
-        val safeUpload=heads.isEmpty()||resolved||(heads.size==1&&baseline(account)==heads.single().id&&baselineDigest(account)!=null)
-        if(!safeUpload){
+        val action=VaultSyncPolicy.decide(digest,heads.associate{it.id to it.digest},baseline(account),baselineDigest(account),
+            resolvedHeads(account),p().getString("resolved_digest_"+account,null))
+        if(action!=VaultSyncPolicy.Action.PUBLISH){
             checkCurrent();stageReview(account,digest,heads)
             return@synchronized Outcome.REVIEW
         }

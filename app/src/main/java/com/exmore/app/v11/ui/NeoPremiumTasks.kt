@@ -50,6 +50,19 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
     val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     val store=remember { NeoSmartStore(context.applicationContext) }
     val commit=rememberNeoCommit(onChange);val write=LocalNeoEditorWriteState.current
+    var vaultMoveNote by remember{mutableStateOf<DayItemV11?>(null)}
+    vaultMoveNote?.let{source->
+        AlertDialog(onDismissRequest={vaultMoveNote=null},
+            title={Text(neoLabel("نقل إلى ExMore Vault","Move to ExMore Vault"))},
+            text={Text(neoLabel("بعد فتح الخزنة والتحقق من النسخة المشفرة، سيُحذف الأصل من الملاحظات والتقويم. النسخ القديمة خارج الخزنة لن تُمحى تلقائيًا. افصل المهام المرتبطة واحفظ المسودات أولًا.","After unlocking the vault and verifying the encrypted copy, the original is removed from Notes and Calendar. Old copies outside the vault are not automatically erased. Unlink tasks and save drafts first."))},
+            confirmButton={TextButton(onClick={
+                vaultMoveNote=null
+                val token=com.exmore.app.vault.VaultNoteMove.request(source)
+                context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java)
+                    .putExtra(com.exmore.app.vault.VaultNoteMove.EXTRA,token))
+            }){Text(neoLabel("متابعة إلى الخزنة","Continue to vault"))}},
+            dismissButton={TextButton(onClick={vaultMoveNote=null}){Text(neoLabel("إلغاء","Cancel"))}})
+    }
     val undo=LocalNeoUndo.current;val nav=LocalNeoFeatures.current
     var options by remember { mutableStateOf(NeoTaskListOptions()) }
     var optionsReady by remember { mutableStateOf(false) };var settingsBusy by remember { mutableStateOf(false) }
@@ -1067,6 +1080,7 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                                             onMove={
                                                 selectedNotes=setOf(note.id);moveNotesDialog=true
                                             },
+                                            onVaultMove=if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED&&!note.notePrivate&&!note.noteTrashed&&db.tasks.none{it.linkedNoteId==note.id}) ({vaultMoveNote=note}) else null,
                                             onSelect={
                                                 selectedNotes=setOf(note.id);noteSelectionMode=true
                                             },
@@ -1258,6 +1272,7 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                                             onMove={
                                                 selectedNotes=setOf(note.id);moveNotesDialog=true
                                             },
+                                            onVaultMove=if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED&&!note.notePrivate&&!note.noteTrashed&&db.tasks.none{it.linkedNoteId==note.id}) ({vaultMoveNote=note}) else null,
                                             onSelect={
                                                 selectedNotes=setOf(note.id);noteSelectionMode=true
                                             },
@@ -1535,6 +1550,7 @@ private fun NeoNoteCardMenu(
     onPin:()->Unit,
     onArchive:()->Unit,
     onMove:()->Unit,
+    onVaultMove:(()->Unit)?=null,
     onSelect:()->Unit,
     onTrash:()->Unit,
     onPreview:()->Unit,
@@ -1601,6 +1617,10 @@ private fun NeoNoteCardMenu(
                 leadingIcon={Icon(Icons.Rounded.Checklist,contentDescription=null)},
                 onClick={expanded=false;onSelect()}
             )
+            if(onVaultMove!=null&&!trashed)DropdownMenuItem(
+                enabled=!locked&&!busy,
+                text={Text(neoLabel("نقل إلى ExMore Vault","Move to ExMore Vault"))},
+                leadingIcon={Icon(Icons.Rounded.Lock,null)},onClick={expanded=false;onVaultMove()})
             if(!trashed) DropdownMenuItem(
                 enabled=!locked&&!busy,
                 text={Text(neoLabel("إنشاء نسخة كمستند A4","Create A4 document copy"))},

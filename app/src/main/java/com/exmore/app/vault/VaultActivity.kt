@@ -45,6 +45,7 @@ class VaultActivity : FragmentActivity() {
     private var clipboardToken:String?=null
     private val clearClip=Runnable { clearOwnedClipboard() }
     private var exportRequested=false
+    private var moveToken by mutableStateOf<String?>(null)
     private var attachmentTarget:String?=null
     private var pendingAttachment by mutableStateOf<android.net.Uri?>(null)
     private val attachmentPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -122,6 +123,7 @@ class VaultActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){finish();return}
+        moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)}
         setContent {
             val prefs=uiPrefs
             var theme by remember{mutableStateOf(prefs.getString("theme","dark") ?: "dark")}
@@ -138,10 +140,10 @@ class VaultActivity : FragmentActivity() {
             }
         }
     }
-    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);lock();setIntent(intent)}
+    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);lock();VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;lock();super.onPause()}
-    override fun onDestroy(){lock();handler.removeCallbacks(clearClip);super.onDestroy()}
+    override fun onDestroy(){lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(resources.configuration.locales[0].language=="ar")ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean){
         if(kind==VaultCredential.PATTERN){
@@ -257,6 +259,31 @@ class VaultActivity : FragmentActivity() {
         if(securityCenter){
             VaultSecurityCenter(store,keyBytes,idleSeconds,{securityCenter=false},{lock()},::l)
             return
+        }
+        val moving=moveToken
+        if(moving!=null && !loading && !failed){
+            AlertDialog(onDismissRequest={if(!busy){VaultNoteMove.cancel(moving);moveToken=null}},
+                title={Text(l("تأكيد النقل المشفر","Confirm encrypted move"))},
+                text={Text(l("سيتم التحقق من الملاحظة ومرفقاتها وسجلها داخل الخزنة قبل حذف الأصل. إذا تعذر الحذف سيبقى الأصل.","The note, media and history are verified in the vault before removing the original. If removal fails, the original remains."))},
+                confirmButton={TextButton(enabled=!busy,onClick={
+                    busy=true
+                    val stable=keyBytes.copyOf()
+                    scope.launch{
+                        try{
+                            val outcome=withContext(Dispatchers.IO){VaultNoteMove.execute(applicationContext,moving,stable)}
+                            moveToken=null
+                            transferMessage=when(outcome){
+                                VaultNoteMove.Result.MOVED->l("تم النقل والتحقق؛ حُذف الأصل","Move verified; original removed")
+                                VaultNoteMove.Result.COPIED_SOURCE_RETAINED->l("حُفظت النسخة المشفرة؛ الأصل ما زال موجودًا","Encrypted copy saved; original retained")
+                                VaultNoteMove.Result.MOVED_CLEANUP_REVIEW->l("تم النقل؛ بعض آثار الأصل تحتاج مراجعة","Moved; some source traces need review")
+                            }
+                            lock()
+                        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                        catch(_:Exception){VaultNoteMove.cancel(moving);moveToken=null;message=l("لم يكتمل النقل؛ تحقق من المسودات والروابط وحجم المرفقات. لم يُحذف الأصل عند فشل النسخ.","Move incomplete; check drafts, links and attachment sizes. Copy failures do not delete the original.")}
+                        finally{stable.fill(0);busy=false}
+                    }
+                }){Text(l("نقل","Move"))}},
+                dismissButton={TextButton(enabled=!busy,onClick={VaultNoteMove.cancel(moving);moveToken=null}){Text(l("إلغاء","Cancel"))}})
         }
         val attachmentUri=pendingAttachment
         if(attachmentUri!=null && !loading && !failed) {
@@ -381,6 +408,7 @@ class VaultActivity : FragmentActivity() {
             var color by remember(record){mutableStateOf(record.optString("color","#D4AF65"))}
             var symbol by remember(record){mutableStateOf(record.optString("icon","🔒"))}
             val fields=remember(record){mutableStateListOf<VaultField>().apply{addAll(VaultField.initial(record))}}
+            var showSourceArchive by remember(record){mutableStateOf(false)}
             val attachments=remember(record){mutableStateListOf<JSONObject>().apply{val a=record.optJSONArray("attachments")?:JSONArray();repeat(a.length()){add(a.getJSONObject(it))}}}
             var previewAttachment by remember{mutableStateOf<JSONObject?>(null)}
             AlertDialog(onDismissRequest={if(!busy)edit=null},title={Text(l("سجل سري","Secret record"))},
@@ -400,6 +428,7 @@ class VaultActivity : FragmentActivity() {
                         VaultFieldEditor(field,busy,{fields[index]=it},{fields.removeAt(index)},
                             {copySecret(it)}, {l("نسخ","Copy")},{l("إظهار / إخفاء","Reveal / hide")},{l("توليد كلمة مرور","Generate password")})
                     }}
+                    if(record.has("sourceArchive"))TextButton(onClick={showSourceArchive=true}){Text(l("الأصل وسجل التعديلات المشفر","Encrypted original and revision history"))}
                     if(attachments.isNotEmpty())Text(l("المرفقات المشفرة","Encrypted attachments"),style=MaterialTheme.typography.titleSmall)
                     attachments.forEachIndexed{index,attachment->
                         Row(verticalAlignment=Alignment.CenterVertically){
@@ -420,6 +449,15 @@ class VaultActivity : FragmentActivity() {
                     persist(items.filterNot{it.optString("id")==updated.optString("id")}+updated);edit=null
                 }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=l("تعذر حفظ السجل","Record save failed")}finally{busy=false}}}){Text(l("حفظ","Save"))}},
                 dismissButton={TextButton(enabled=!busy,onClick={edit=null}){Text(l("إلغاء","Cancel"))}})
+            if(showSourceArchive){
+                val archive=record.getJSONObject("sourceArchive")
+                AlertDialog(onDismissRequest={showSourceArchive=false},title={Text(l("الأصل وسجل التعديلات","Original and revisions"))},
+                    text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+                        Text(archive.optString("date"));Text(archive.optString("details"))
+                        val versions=archive.optJSONArray("history")?:JSONArray()
+                        repeat(versions.length()){i->val version=versions.getJSONObject(i);HorizontalDivider();Text(java.util.Date(version.optLong("savedAt")).toString());Text(version.optString("title"));Text(version.optString("details"))}
+                    }},confirmButton={TextButton(onClick={showSourceArchive=false}){Text(l("إغلاق","Close"))}})
+            }
             previewAttachment?.let{attachment->
                 AlertDialog(onDismissRequest={previewAttachment=null},title={Text(attachment.optString("name"))},
                     text={VaultAttachmentPreview(attachment,l("معاينة هذا النوع غير متاحة حاليًا؛ الملف محفوظ مشفرًا.","Preview is unavailable for this type; the file remains encrypted."))},

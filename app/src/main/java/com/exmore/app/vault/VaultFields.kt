@@ -35,7 +35,7 @@ internal data class VaultField(val id:String,val name:String,val kind:VaultField
     var reveal by remember{mutableStateOf(false)}
     val sensitive=field.kind==VaultFieldType.SECRET
     OutlinedTextField(field.name,{onChange(field.copy(name=it.take(100)))},label={Text(field.kind.name)},enabled=!busy,modifier=Modifier.fillMaxWidth())
-    OutlinedTextField(field.value,{onChange(field.copy(value=it.take(20000)))},label={Text(field.name)},enabled=!busy,modifier=Modifier.fillMaxWidth(),
+    OutlinedTextField(field.value,{onChange(field.copy(value=it.take(maxOf(20000,field.value.length))))},label={Text(field.name)},enabled=!busy,modifier=Modifier.fillMaxWidth(),
         visualTransformation=if(sensitive&&!reveal)PasswordVisualTransformation()else VisualTransformation.None)
     Row {
         if(sensitive)TextButton(onClick={reveal=!reveal}){Text(revealLabel())}

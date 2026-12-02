@@ -104,7 +104,7 @@ class PortableSync(private val context: Context) {
     fun prepare(drive: SyncTransport,password: CharArray,preferRemote: Boolean?=null): Plan {
         val email=account(); val expected=backup.syncFingerprint()
         val exported=ByteArrayOutputStream()
-        backup.exportEncrypted(V11Storage(context).load(),exported,BackupSection.entries.toSet(),password)
+        backup.exportEncrypted(V11Storage(context).load(),exported,BackupSection.entries.toSet(),password,includeVault=false)
         val raw=EncryptedBackup.decrypt(exported.toByteArray(),password)
         val sections=try { unpack(raw) } finally { raw.fill(0) }
         val baselineSnapshot=synchronized(commitLock) { baselineBytes(email) }

@@ -42,7 +42,7 @@ internal class VaultStore(context: Context) {
         (ks.getKey(ALIAS,null) as? SecretKey)?.let { return it }
         check(create) { "Device credential key unavailable; use recovery" }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256,"AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).build())
+            init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).setDigests(KeyProperties.DIGEST_SHA256).build())
         }.generateKey()
     }
     private fun localKey(secret: CharArray,salt: ByteArray,create: Boolean): ByteArray {

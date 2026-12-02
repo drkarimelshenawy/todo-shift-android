@@ -70,7 +70,7 @@ class Neo4LocalBackup(context: Context) :
 
     private fun exportWithHistory(
         database:V11Database,output:OutputStream,
-        requestedScope:Set<BackupSection>,includeHistory:Boolean
+        requestedScope:Set<BackupSection>,includeHistory:Boolean,includeVault:Boolean=false
     ) = dataGate {
             val scope = if (BackupSection.CASHBOOK in requestedScope) requestedScope + BackupSection.SALARY else requestedScope
             recoverIfNeeded()
@@ -128,6 +128,9 @@ class Neo4LocalBackup(context: Context) :
                     sections["attachments/${attachment.name}"] =
                         file.inputStream().use { readBounded(it, NeoAttachmentStore.MAX_FILE) }
                 }
+            if(includeVault) com.exmore.app.vault.VaultBackupBridge.export(app)?.let {
+                sections[com.exmore.app.vault.VaultBackupBridge.SECTION]=it
+            }
             require(sections.values.sumOf { it.size.toLong() } <= Neo4BackupFormat.MAX_BYTES) {
                 "Backup exceeds 32 MiB"
             }
@@ -182,10 +185,10 @@ class Neo4LocalBackup(context: Context) :
             }
         }
 
-    fun exportEncrypted(database: V11Database, output: OutputStream, scope: Set<BackupSection>, password: CharArray) {
+    fun exportEncrypted(database: V11Database, output: OutputStream, scope: Set<BackupSection>, password: CharArray, includeVault: Boolean = com.exmore.app.vault.VaultBackupBridge.included(app)) {
         require(EncryptedBackup.validPassword(password)) { "Use a backup passphrase of at least 12 characters with at least four distinct characters" }
         val archive = ByteArrayOutputStream()
-        exportWithHistory(database,archive,scope,true)
+        exportWithHistory(database,archive,scope,true,includeVault)
         val plain = archive.toByteArray()
         try { output.write(EncryptedBackup.encrypt(plain, password)); output.flush() }
         finally { plain.fill(0) }
@@ -251,6 +254,7 @@ class Neo4LocalBackup(context: Context) :
                         name == "data/legacy.json" ||
                         name == "data/cashbook.bin" ||
                         name == NOTE_HISTORY_SECTION ||
+                        name == com.exmore.app.vault.VaultBackupBridge.SECTION ||
                         uiPreferences.any { name == "prefs/$it.json" } ||
                         (Neo4BackupFormat.safeAsset(name) || NeoAttachmentStore.safePath(name))
                 ) {
@@ -313,6 +317,7 @@ class Neo4LocalBackup(context: Context) :
                 Neo4BackupFormat.FORMAT
         )
         Instant.parse(manifest.getString("createdAt"))
+        all[com.exmore.app.vault.VaultBackupBridge.SECTION]?.let(com.exmore.app.vault.VaultBackupBridge::validatePortable)
         all.filterKeys { Neo4BackupFormat.safeAsset(it) }
             .forEach { (_, data) ->
                 val bounds =
@@ -409,8 +414,17 @@ class Neo4LocalBackup(context: Context) :
                 manifest.optJSONArray("selectedSections")?.let { a -> (0 until a.length()).map { BackupSection.valueOf(a.getString(it)) }.toSet() }
                     ?: BackupSection.entries.filter { it != BackupSection.CASHBOOK || "data/cashbook.bin" in all }.toSet(),
                 notes=database.dayItems.count {it.type==DayItemTypeV11.NOTE},shifts=database.days.sumOf {it.segments.size},events=database.dayItems.count {it.type!=DayItemTypeV11.NOTE},
+                vaultIncluded=com.exmore.app.vault.VaultBackupBridge.SECTION in all,
             ),
         )
+    }
+
+    /** Explicit separate extraction; general restore never overwrites a vault or unwraps its key. */
+    fun stageVaultRestore(prepared:Neo4PreparedRestore,confirmedToken:String)=dataGate {
+        require(prepared.token==confirmedToken)
+        validate(prepared)
+        val raw=parse(prepared.bytes).sections.getValue(com.exmore.app.vault.VaultBackupBridge.SECTION)
+        com.exmore.app.vault.VaultBackupBridge.stage(app,raw)
     }
 
     /** Validate and merge in memory before touching either persistent store. */
@@ -567,6 +581,7 @@ class Neo4LocalBackup(context: Context) :
                     name.startsWith("themes/") -> BackupSection.SETTINGS in scope
                     name.startsWith("attachments/") -> BackupSection.TASKS in scope
                     name==NOTE_HISTORY_SECTION -> BackupSection.TASKS in scope
+                    name==com.exmore.app.vault.VaultBackupBridge.SECTION -> false
                     else -> true
                 }
             }.toMutableMap()

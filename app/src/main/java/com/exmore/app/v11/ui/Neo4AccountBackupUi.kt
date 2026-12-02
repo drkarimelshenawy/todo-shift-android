@@ -53,6 +53,8 @@ fun Neo4AccountBackupPage(
     var exportPassword by remember { mutableStateOf<CharArray?>(null) }
     var requestExportPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var includeVault by remember { mutableStateOf(com.exmore.app.vault.VaultBackupBridge.included(app)) }
+    var vaultMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     var exportScope by remember { mutableStateOf(BackupSection.entries.toSet()) }
@@ -261,6 +263,15 @@ fun Neo4AccountBackupPage(
                     Text(title,Modifier.weight(1f));Text("›")
                 }
             }
+            if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("ExMore Vault")
+                        Text(neoLabel("تضمين الخزنة المشفرة في النسخ المحلية وDrive","Include encrypted vault in local and Drive backups"),style=MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(includeVault,{v->com.exmore.app.vault.VaultBackupBridge.include(app,v);includeVault=v},enabled=com.exmore.app.vault.VaultBackupBridge.exists(app))
+                }
+            }
             TextButton(onClick=onPolicy){Text(neoLabel("سياسة النسخ والمزامنة","Backup & sync policy"))}
         }
         if(page!=0) TextButton(onClick={page=0},enabled=!busy){Text(neoLabel("‹ الحساب والبيانات","‹ Account & data"))}
@@ -371,6 +382,21 @@ fun Neo4AccountBackupPage(
                         RestoreMode.entries.forEach { mode -> FilterChip(selected = restoreMode == mode, onClick = { restoreMode = mode }, label = { Text(if (mode == RestoreMode.MERGE) neoLabel("دمج", "Merge") else neoLabel("استبدال", "Replace")) }) }
                     }
                     Text("${pending.preview.createdAt} • ${pending.preview.appVersion}")
+                    if(pending.preview.vaultIncluded && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                        Text(neoLabel("تحتوي النسخة على خزنة مشفرة. استعادتها مستقلة عن البيانات العادية.","This backup includes an encrypted vault. Its restore is separate from normal data."),style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled=!busy && !com.exmore.app.vault.VaultBackupBridge.exists(app),onClick={
+                            busy=true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO){backup.stageVaultRestore(pending,pending.token)}
+                                    vaultMessage=neoLiteral("تم تجهيز الخزنة. افتح ExMore Vault وأدخل مفتاح الاستعادة.","Vault staged. Open ExMore Vault and enter the recovery key.")
+                                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                                catch(_:Exception){vaultMessage=neoLiteral("لم يتم تجهيز الخزنة؛ لم تتغير بياناتها.","Vault not staged; its data is unchanged.")}
+                                finally{busy=false}
+                            }
+                        }){Text(neoLabel("تجهيز استعادة الخزنة","Prepare vault restore"))}
+                        vaultMessage?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
+                    }
                     Text(neoLabel("ملاحظات: ${pending.preview.notes} • ورديات: ${pending.preview.shifts} • أحداث: ${pending.preview.events}","Notes: ${pending.preview.notes} • shifts: ${pending.preview.shifts} • events: ${pending.preview.events}"))
                     Text(
                         neoLabel(

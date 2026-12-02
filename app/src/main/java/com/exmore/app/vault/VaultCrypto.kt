@@ -20,6 +20,13 @@ internal object VaultCrypto {
         require(canonical.matches(Regex("[0-9a-fA-F]{64}")))
         return ByteArray(32) { canonical.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
+    fun recoveryMatches(original:String,entered:String):Boolean {
+        val a=runCatching{decodeRecovery(original)}.getOrNull()?:return false
+        try{
+            val b=runCatching{decodeRecovery(entered)}.getOrNull()?:return false
+            try{return java.security.MessageDigest.isEqual(a,b)}finally{b.fill(0)}
+        }finally{a.fill(0)}
+    }
     /** Read-only recovery proof: authenticate the wrapped key and current payload. */
     fun verifyRecovery(recovery: String, wrapped: ByteArray, payload: ByteArray, expectedKey: ByteArray) {
         val recoveryBytes=decodeRecovery(recovery)

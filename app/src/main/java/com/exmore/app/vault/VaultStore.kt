@@ -72,8 +72,9 @@ internal class VaultStore(context: Context) {
         try { j.put("kind",kind.name).put("salt",b64(salt)).put("local",b64(VaultCrypto.seal(wrap,key,"exmore-vault-local-v1:"+kind.name))) }
         finally { wrap.fill(0) }
     }
-    fun create(kind: VaultCredential, secret: CharArray, recovery: String): ByteArray = synchronized(monitor) {
+    fun create(kind: VaultCredential, secret: CharArray, recovery: String, confirmedRecovery:String): ByteArray = synchronized(monitor) {
         check(!exists())
+        require(VaultCrypto.recoveryMatches(recovery,confirmedRecovery)){"Recovery confirmation does not match"}
         val key=VaultCrypto.randomBytes(32)
         val recoveryBytes=VaultCrypto.decodeRecovery(recovery)
         try {
@@ -81,7 +82,12 @@ internal class VaultStore(context: Context) {
             localWrap(j,key,kind,secret,true)
             j.put("recovery",b64(VaultCrypto.seal(recoveryBytes,key,"exmore-vault-recovery-v1")))
             j.put("payload",b64(VaultCrypto.seal(key,"[]".toByteArray(),"exmore-vault-records-v1")))
-            write(j);success();key
+            VaultCrypto.verifyRecovery(confirmedRecovery,bytes(j,"recovery"),bytes(j,"payload"),key)
+            write(j)
+            verify(read(),key)
+            // A historical receipt is not part of the vault commit; never misreport a durable creation as failed.
+            runCatching {VaultSecurityHistory.recordRecovery(app,com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"recovery")))}
+            success();key
         } catch(e: Exception) {key.fill(0);throw e}
         finally { recoveryBytes.fill(0) }
     }
@@ -113,12 +119,24 @@ internal class VaultStore(context: Context) {
         VaultCrypto.open(key,bytes(j,"payload"),"exmore-vault-records-v1").fill(0)
     }
     fun verifyKey(key:ByteArray)=synchronized(monitor){verify(read(),key)}
-    data class SecurityStatus(val credential:VaultCredential,val vaultId:String)
+    data class SecurityStatus(val credential:VaultCredential,val vaultId:String,val recordCount:Int,val attachmentCount:Int,val attachmentBytes:Long,val encryptedBytes:Long)
     fun securityStatus(key:ByteArray):SecurityStatus=synchronized(monitor){
         val j=read()
-        verify(j,key)
-        SecurityStatus(VaultCredential.valueOf(j.getString("kind")),
-            com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"recovery")))
+        val plain=VaultCrypto.open(key,bytes(j,"payload"),"exmore-vault-records-v1")
+        try{
+            val records=org.json.JSONArray(String(plain,Charsets.UTF_8))
+            var count=0;var size=0L
+            for(i in 0 until records.length()){
+                val attachments=records.getJSONObject(i).optJSONArray("attachments")?:continue
+                for(k in 0 until attachments.length()){
+                    val attachment=attachments.getJSONObject(k)
+                    val decoded=VaultAttachment.decode(attachment)
+                    try{count++;size+=decoded.size}finally{decoded.fill(0)}
+                }
+            }
+            SecurityStatus(VaultCredential.valueOf(j.getString("kind")),
+                com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"recovery")),records.length(),count,size,file.baseFile.length())
+        }finally{plain.fill(0)}
     }
     /** Does not change credentials, ciphertext, or the normal unlock attempt counter. */
     fun testRecovery(recovery:String,key:ByteArray):Long=synchronized(monitor){

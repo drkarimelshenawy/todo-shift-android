@@ -32,14 +32,14 @@ internal object VaultBackupBridge {
         validatePortable(raw)
         check(!exists(c)) {"Existing vault is protected; use separate export and review"}
         val target=pending(c)
-        if(target.baseFile.exists()){
+        if(target.baseFile.exists()||File(target.baseFile.path+".bak").exists()){
             check(target.openRead().use{it.readBytes()}.contentEquals(raw)) {"Another vault restore is already pending"}
             return@synchronized
         }
         val out=target.startWrite()
         try{out.write(raw);target.finishWrite(out)}catch(e:Exception){target.failWrite(out);throw e}
     }
-    fun hasPending(c:Context)=pending(c).baseFile.exists()
+    fun hasPending(c:Context)=pending(c).let{it.baseFile.exists()||File(it.baseFile.path+".bak").exists()}
     fun discardPending(c:Context)=synchronized(monitor){pending(c).delete()}
     fun importPending(c:Context,recovery:String,kind:VaultCredential,secret:CharArray):ByteArray=synchronized(monitor){
         val target=pending(c)

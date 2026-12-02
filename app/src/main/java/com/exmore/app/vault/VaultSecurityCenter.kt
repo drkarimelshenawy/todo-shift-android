@@ -98,8 +98,22 @@ import kotlinx.coroutines.withContext
                 SecurityRow(l("آخر نسخة Drive مؤكدة","Last verified Drive backup"),date(backups[VaultSecurityHistory.Destination.DRIVE]?:0))
                 SecurityRow(l("آخر تصدير مستقل مؤكد","Last verified standalone export"),date(backups[VaultSecurityHistory.Destination.STANDALONE]?:0))
                 SecurityRow(l("مزامنة الخزنة","Vault sync"),if(VaultSync.enabled(context))l("مفعلة","On")else l("غير مفعلة","Off"))
-                SecurityRow(l("آخر مزامنة مؤكدة","Last verified sync"),date(VaultSync.lastSuccess(context)))
+                SecurityRow(l("آخر مزامنة مؤكدة","Last verified sync"),date(VaultSync.lastSuccess(context,status?.vaultId)))
+                if(status!=null&&!loading&&backups.values.none{it>0}&&VaultSync.lastSuccess(context,status?.vaultId)<=0)
+                    Text(l("لا توجد نسخة احتياطية أو مزامنة مؤكدة مسجلة لهذه الخزنة. احتفظ بنسخة مشفرة ومفتاح الاستعادة خارج الهاتف.","No verified backup or sync is recorded for this vault. Keep an encrypted copy and the recovery key outside the phone."),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                 Text(l("هذه تواريخ تحقق الحفظ على هذا الجهاز، وليست تأكيدًا أن الملفات ما زالت موجودة. النسخ القديمة قبل إضافة المركز قد لا تظهر.","These are confirmed write times on this device, not proof the files still exist. Earlier backups may not appear."),style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        status?.let{current->
+            Card(Modifier.fillMaxWidth()){
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text(l("مساحة الخزنة","Vault storage"),style=MaterialTheme.typography.titleMedium)
+                    SecurityRow(l("السجلات بما فيها المهملات","Records including trash"),current.recordCount.toString())
+                    SecurityRow(l("عدد المرفقات","Attachments"),current.attachmentCount.toString())
+                    SecurityRow(l("حجم المرفقات","Attachment size"),android.text.format.Formatter.formatFileSize(context,current.attachmentBytes))
+                    SecurityRow(l("حجم ملف الخزنة المشفر","Encrypted vault file size"),android.text.format.Formatter.formatFileSize(context,current.encryptedBytes))
+                    Text(l("الإزالة من السجلات والمهملات تتم يدويًا. قد تبقى نسخ الأمان القديمة محتوية على الملفات.","Manage records and trash manually. Older safety copies may still contain files."),style=MaterialTheme.typography.bodySmall)
+                }
             }
         }
         OutlinedButton(enabled=!loading&&!testing,onClick={refresh++},modifier=Modifier.fillMaxWidth()){Text(l("تحديث الحالة","Refresh status"))}

@@ -32,8 +32,9 @@ internal class VaultSync(private val context:Context) {
             else edit.remove("account")
             check(edit.commit())
         }
-        fun lastSuccess(c:Context):Long {
+        fun lastSuccess(c:Context,vaultId:String?):Long {
             val id=accountId(c)?:return 0
+            if(vaultId==null||prefs(c).getString("success_vault_"+id,null)!=vaultId)return 0
             return prefs(c).getLong("success_"+id,0)
         }
         private fun hash(b:ByteArray)=Neo4BackupFormat.sha256(b)
@@ -87,10 +88,10 @@ internal class VaultSync(private val context:Context) {
     }
     private fun baseline(account:String)=p().getString("base_"+account,null)
     private fun baselineDigest(account:String)=p().getString("digest_"+account,null)
-    private fun mark(account:String,base:String,digest:String){
+    private fun mark(account:String,base:String,digest:String,vaultId:String){
         check(p().edit().putString("base_"+account,base).putString("digest_"+account,digest)
             .remove("resolved_"+account).remove("resolved_digest_"+account)
-            .putLong("success_"+account,System.currentTimeMillis()).commit())
+            .putString("success_vault_"+account,vaultId).putLong("success_"+account,System.currentTimeMillis()).commit())
         path(account).delete()
     }
     private fun resolvedHeads(account:String)=p().getString("resolved_"+account,null)?.let{raw->
@@ -127,7 +128,7 @@ internal class VaultSync(private val context:Context) {
         val local=store.portableCiphertext();VaultBackupBridge.validatePortable(local)
         val digest=hash(local)
         val matching=heads.singleOrNull()?.takeIf{it.digest==digest}
-        if(matching!=null){checkCurrent();mark(account,matching.id,digest);return@synchronized Outcome.CURRENT}
+        if(matching!=null){checkCurrent();mark(account,matching.id,digest,VaultSecurityHistory.receipt(local));return@synchronized Outcome.CURRENT}
         val action=VaultSyncPolicy.decide(digest,heads.associate{it.id to it.digest},baseline(account),baselineDigest(account),
             resolvedHeads(account),p().getString("resolved_digest_"+account,null))
         if(action!=VaultSyncPolicy.Action.PUBLISH){
@@ -144,7 +145,7 @@ internal class VaultSync(private val context:Context) {
         try{
             file.writeBytes(envelope)
             checkCurrent();drive.uploadVaultSync(file);checkCurrent()
-            mark(account,revision.id,digest)
+            mark(account,revision.id,digest,VaultSecurityHistory.receipt(local))
             Outcome.UPLOADED
         }finally{file.delete();envelope.fill(0)}
     }

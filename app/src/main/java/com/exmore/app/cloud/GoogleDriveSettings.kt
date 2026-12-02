@@ -59,14 +59,23 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var delete by remember { mutableStateOf<DriveFiles.Entry?>(null) }
     fun label(ar: String, en: String) = if (arabic) ar else en
     fun currentSession() = accountSession != null && accountSession == store.session() && accountEmail != null && store.account()?.email == accountEmail
-    fun client(): DriveFiles {
+    suspend fun client(): DriveFiles {
         require(currentSession())
         com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
-        return DriveFiles(requireNotNull(token))
+        val session=requireNotNull(accountSession)
+        val email=requireNotNull(accountEmail)
+        val auth=withContext(Dispatchers.IO) {
+            val request=AuthorizationRequest.builder().setAccount(Account(email,"com.google"))
+                .setRequestedScopes(listOf(Scope(CloudScope.DRIVE_APPDATA))).build()
+            com.google.android.gms.tasks.Tasks.await(Identity.getAuthorizationClient(context).authorize(request),30,java.util.concurrent.TimeUnit.SECONDS)
+        }
+        check(currentSession() && store.session()==session)
+        require(!auth.hasResolution() && auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA))
+        return DriveFiles(requireNotNull(auth.accessToken))
     }
     fun refresh() { scope.launch {
         busy = true
-        try { val session=requireNotNull(accountSession); val drive=client(); val loaded=withContext(Dispatchers.IO) { drive.list() }; check(currentSession() && store.session()==session); copies=loaded; message = label("تم عرض النسخ", "Backups loaded") }
+        try { val session=requireNotNull(accountSession); val drive=client(); val loaded=withContext(Dispatchers.IO) { drive.list() }; check(currentSession() && store.session()==session); copies=loaded; store.markDriveLinked(true); message = label("تم عرض النسخ", "Backups loaded") }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { token = null; copies = emptyList(); message = label("تعذر الوصول إلى Drive. أعد الاتصال.", "Drive unavailable. Connect again.") }
         finally { busy = false }
@@ -127,9 +136,9 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     Text(label("التخزين السحابي — Google Drive", "Cloud storage — Google Drive"), style = MaterialTheme.typography.titleMedium)
     Text(label("نسخ مشفرة بكلمة مرور داخل حسابك. احتفظ بكلمة المرور للاستعادة على جهاز آخر.",
         "Password-encrypted backups in your own account. Keep the password for recovery on another device."))
-    Button(enabled = !busy, onClick = {
+    fun connect(interactive: Boolean) {
         val email = store.account()?.email
-        if (email == null) { message = label("سجل الدخول أولًا", "Sign in first"); return@Button }
+        if (email == null) { message = label("سجل الدخول أولًا", "Sign in first"); return }
         busy = true; accountEmail = email; accountSession=store.session(); token = null; copies=emptyList()
         val request = AuthorizationRequest.builder().setAccount(Account(email, "com.google"))
             .setRequestedScopes(listOf(Scope(CloudScope.DRIVE_APPDATA))).build()
@@ -137,13 +146,19 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             if (!currentSession()) { busy = false; return@addOnSuccessListener }
             if (auth.hasResolution()) {
                 val intent = auth.pendingIntent
-                if (intent != null) authorization.launch(IntentSenderRequest.Builder(intent).build()) else busy = false
+                if (interactive && intent != null) authorization.launch(IntentSenderRequest.Builder(intent).build()) else {
+                    busy = false; message=label("يلزم إعادة الاتصال بـDrive","Drive authorization required")
+                }
             } else {
                 token = auth.accessToken?.takeIf { auth.grantedScopes.contains(CloudScope.DRIVE_APPDATA) }
                 if (token != null) refresh() else { busy = false; message = label("لم يتم منح إذن Drive المطلوب", "Required Drive permission was not granted") }
             }
         }.addOnFailureListener { busy = false; message = label("تعذر الاتصال بـDrive؛ تحقق من الاتصال والصلاحية", "Unable to connect to Drive; check connection and authorization") }
-    }) { Text(label("الاتصال بحسابي على Drive", "Connect my Drive account")) }
+    }
+    LaunchedEffect(profileSession) { if (store.driveLinked() && !busy) connect(false) }
+    if(token==null) Button(enabled = !busy, onClick = { connect(true) },modifier=Modifier.fillMaxWidth()) {
+        Text(label("الاتصال بحسابي على Drive", "Connect my Drive account"))
+    }
     if (token != null) {
         Text(label("متصل بحساب Google Drive", "Google Drive connected"), color = MaterialTheme.colorScheme.primary)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,6 +234,10 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         HorizontalDivider()
         TextButton(onClick={advanced=!advanced}) { Text(label("إعدادات Drive المتقدمة","Advanced Drive settings")) }
         if(advanced) {
+            TextButton(enabled=!busy,onClick={
+                accountEmail?.let { RecoveryKeyStore.clear(context,it) }
+                message=label("سيُطلب مفتاح الاستعادة في العملية التالية. احتفظ بالمفتاح القديم للنسخ السابقة.","Recovery key will be requested next time. Keep the previous key for older backups.")
+            }) { Text(label("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
             OutlinedButton(enabled=!busy,onClick={disconnect=true},modifier=Modifier.fillMaxWidth()) { Text(label("إلغاء ربط Drive","Disconnect Drive")) }
             TextButton(enabled=!busy,onClick={deleteAll=true}) { Text(label("حذف بيانات ExMore من Drive","Delete ExMore data from Drive"),color=MaterialTheme.colorScheme.error) }
         }
@@ -251,8 +270,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }}){Text(label("حذف نهائي","Delete permanently"),color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(onClick={deleteAll=false}){Text(label("إلغاء","Cancel"))}})
     if (busy) CircularProgressIndicator()
-    if(syncPassword) BackupExportPasswordDialog(onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
-    if(syncAutomaticPassword) BackupExportPasswordDialog(onDismiss={syncAutomaticPassword=false}) { secret ->
+    if(syncPassword) RememberedRecoveryDialog(email=accountEmail,onDismiss={syncPassword=false}) { secret -> syncPassword=false; sync(secret) }
+    if(syncAutomaticPassword) RememberedRecoveryDialog(email=accountEmail,onDismiss={syncAutomaticPassword=false}) { secret ->
         syncAutomaticPassword=false;busy=true
         scope.launch {
             try {
@@ -274,7 +293,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         confirmButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,false,plan) else secret?.fill('\u0000')}) {Text(label("الاحتفاظ بتعديلات جهازي", "Keep this device's changes"))}},
         dismissButton={TextButton(onClick={val secret=syncSecret;val plan=reviewedPlan;reviewedPlan=null;syncSecret=null;syncConflicts=0;if(secret!=null && plan!=null)sync(secret,true,plan) else secret?.fill('\u0000')}) {Text(label("استخدام النسخة الأخرى للتعارضات", "Use other version for conflicts"))}})
     if (message.isNotBlank()) Text(message)
-    if (password) BackupExportPasswordDialog(onDismiss = { password = false }) { secret ->
+    if (password) RememberedRecoveryDialog(email=accountEmail,onDismiss = { password = false }) { secret ->
         password = false; busy = true
         scope.launch {
             val file = File(context.cacheDir, "ExMore-${java.time.Instant.now().toEpochMilli()}.tdsb")
@@ -290,7 +309,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             finally { secret.fill('\u0000'); file.delete(); busy = false }
         }
     }
-    if (automaticPassword) BackupExportPasswordDialog(onDismiss = { automaticPassword = false }) { secret ->
+    if (automaticPassword) RememberedRecoveryDialog(email=accountEmail,onDismiss = { automaticPassword = false }) { secret ->
         automaticPassword = false
         try { check(currentSession()); AutomaticDriveBackup.configure(context, schedule, secret, retention); message = label("تمت جدولة النسخ؛ سيؤكد آخر نجاح اكتمال أول نسخة", "Backup scheduled; last success will confirm the first completed backup") }
         catch (_: Exception) { message = label("تعذر حفظ جدول النسخ", "Unable to save backup schedule") }

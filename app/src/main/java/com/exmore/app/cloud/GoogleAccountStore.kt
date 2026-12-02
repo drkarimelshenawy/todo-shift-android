@@ -15,6 +15,8 @@ class GoogleAccountStore(private val context: Context) {
         CloudAccount(it, it, prefs.getString("name", null))
     }
     fun photo(): String? = prefs.getString("photo", null)
+    fun driveLinked(): Boolean = account()!=null && prefs.getBoolean("driveLinked",false)
+    fun markDriveLinked(value: Boolean) { check(prefs.edit().putBoolean("driveLinked",value).commit()) }
     // A new local session invalidates in-memory Drive tokens, even if the same email returns.
     fun session(): String? = account()?.let { prefs.getString("session", null) ?: "legacy:" + it.email }
     fun observeSession(listener: () -> Unit): AutoCloseable {
@@ -40,7 +42,11 @@ class GoogleAccountStore(private val context: Context) {
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         // id is the Google-selected account email. Never inspect a JWT as server authorization.
         require(google.id.isNotBlank())
-        if (account()?.email != google.id) { AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context) }
+        if (account()?.email != google.id) {
+            account()?.email?.let { RecoveryKeyStore.clear(context,it) }
+            AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context)
+            markDriveLinked(false)
+        }
         check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
             .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
@@ -66,6 +72,8 @@ class GoogleAccountStore(private val context: Context) {
     suspend fun revokeDrive() {
         val email = requireNotNull(account()?.email)
         val originalSession = requireNotNull(session())
+        markDriveLinked(false)
+        RecoveryKeyStore.clear(context,email)
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
         check(prefs.edit().putString("session",java.util.UUID.randomUUID().toString()).commit())
@@ -80,6 +88,7 @@ class GoogleAccountStore(private val context: Context) {
         check(session()==invalidatedSession && account()?.email==email)
     }
     suspend fun signOut() {
+        account()?.email?.let { RecoveryKeyStore.clear(context,it) }
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
         // Complete local logout even if the credential provider is offline.

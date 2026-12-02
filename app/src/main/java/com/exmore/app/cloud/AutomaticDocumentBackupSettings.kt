@@ -48,7 +48,7 @@ fun AutomaticDocumentBackupSettings(arabic: Boolean) {
     if(enabled && p.getString("status",null)=="retry")Text(label("تعذرت آخر محاولة؛ راجع صلاحية المجلد والمساحة ثم اضغط إعادة المحاولة.", "The last attempt failed; check folder permission and storage, then tap Retry."))
     if(last>0)Text(label("آخر نجاح: ", "Last success: ")+cloudUiTime(last,arabic))
     if(message.isNotBlank())Text(message)
-    if(password) BackupExportPasswordDialog(onDismiss={password=false}) { secret ->
+    if(password) RememberedRecoveryDialog(onDismiss={password=false}) { secret ->
         password=false
         try {AutomaticDocumentBackup.configure(c,requireNotNull(tree),frequency,wifi,retention,secret);enabled=true;message=label("تمت الجدولة؛ الموعد تقديري حسب Android", "Scheduled; timing is approximate under Android")}
         catch(_: Exception) {message=label("تعذر تفعيل النسخ إلى المجلد", "Unable to enable folder backup")}

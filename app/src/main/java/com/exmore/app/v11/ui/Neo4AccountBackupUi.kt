@@ -186,7 +186,7 @@ fun Neo4AccountBackupPage(
         }
         return
     }
-    if (requestExportPassword) BackupExportPasswordDialog(onDismiss = { requestExportPassword = false }) { secret ->
+    if (requestExportPassword) RememberedRecoveryDialog(onDismiss = { requestExportPassword = false }) { secret ->
         exportPassword?.fill('\u0000'); exportPassword = secret; requestExportPassword = false
         exportPicker.launch("ExMore-${java.time.LocalDate.now()}.tdsb")
     }
@@ -221,7 +221,10 @@ fun Neo4AccountBackupPage(
         Text(neoLabel("النسخ الاحتياطي المحلي","Local backup"),style=MaterialTheme.typography.titleMedium)
         Text(neoLabel("نسخ مشفرة؛ النسخ القديمة مدعومة أيضًا.","Encrypted backups; older backups are also supported."),style=MaterialTheme.typography.bodySmall)
         TextButton(onClick={advancedLocal=!advancedLocal}) {Text(neoLabel("خيارات النسخ المتقدمة","Advanced backup options"))}
-        if(advancedLocal) BackupScopeControls(exportScope) { exportScope=it }
+        if(advancedLocal) {
+            BackupScopeControls(exportScope) { exportScope=it }
+            TextButton(onClick={RecoveryKeyStore.clear(app);message=neoLabel("سيُطلب مفتاح الاستعادة عند النسخ التالي؛ احتفظ بالمفتاح القديم.","Recovery key will be requested next time; keep your old key.")}) { Text(neoLabel("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
+        }
         Button(
             enabled = !busy && exportScope.isNotEmpty(),
             onClick = { requestExportPassword = true },

@@ -1,0 +1,137 @@
+package com.exmore.app.vault
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import android.util.Base64
+import org.json.JSONObject
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+
+/** Ciphertext-only private file. Portable export excludes the device-bound credential wrap. */
+internal class VaultStore(context: Context) {
+    private val app = context.applicationContext
+    private val file = AtomicFile(File(app.noBackupFilesDir, "exmore-vault-v1.json"))
+    private val prefs = app.getSharedPreferences("exmore_vault_attempts_v1",Context.MODE_PRIVATE)
+    companion object {
+        private val monitor = Any()
+        private const val ALIAS = "exmore-vault-credential-hmac-v1"
+        private const val MAX = 16 * 1024 * 1024
+    }
+    fun exists() = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
+    private fun b64(b: ByteArray) = Base64.encodeToString(b,Base64.NO_WRAP)
+    private fun bytes(j: JSONObject,k: String) = Base64.decode(j.getString(k),Base64.NO_WRAP)
+    private fun read(): JSONObject {
+        val data=file.openRead().use { it.readBytes() }
+        require(data.size in 1..MAX)
+        return JSONObject(String(data,Charsets.UTF_8)).also { require(it.getInt("v")==1) }
+    }
+    private fun write(j: JSONObject) {
+        val data=j.toString().toByteArray(Charsets.UTF_8)
+        require(data.size<=MAX)
+        val out=file.startWrite()
+        try { out.write(data);file.finishWrite(out) }
+        catch(e: Exception) {file.failWrite(out);throw e}
+    }
+    private fun pepper(create: Boolean): SecretKey {
+        val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS,null) as? SecretKey)?.let { return it }
+        check(create) { "Device credential key unavailable; use recovery" }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256,"AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY).build())
+        }.generateKey()
+    }
+    private fun localKey(secret: CharArray,salt: ByteArray,create: Boolean): ByteArray {
+        val derived=VaultCrypto.derive(secret,salt)
+        return try { Mac.getInstance("HmacSHA256").apply { init(pepper(create)) }.doFinal(derived) }
+        finally { derived.fill(0) }
+    }
+    fun credential(): VaultCredential = synchronized(monitor) { VaultCredential.valueOf(read().getString("kind")) }
+    fun retrySeconds(): Long = ((prefs.getLong("until",0)-System.currentTimeMillis()).coerceAtLeast(0)+999)/1000
+    private fun failure() {
+        val count=(prefs.getInt("count",0)+1).coerceAtMost(30)
+        val delay=if(count<3) 0L else (1000L shl (count-3).coerceAtMost(8)).coerceAtMost(300_000)
+        check(prefs.edit().putInt("count",count).putLong("until",System.currentTimeMillis()+delay).commit())
+    }
+    private fun success() { check(prefs.edit().clear().commit()) }
+    private fun localWrap(j:JSONObject,key:ByteArray,kind:VaultCredential,secret:CharArray,create:Boolean) {
+        require(kind.valid(secret))
+        val salt=VaultCrypto.randomBytes(16)
+        val wrap=localKey(secret,salt,create)
+        try { j.put("kind",kind.name).put("salt",b64(salt)).put("local",b64(VaultCrypto.seal(wrap,key,"exmore-vault-local-v1:"+kind.name))) }
+        finally { wrap.fill(0) }
+    }
+    fun create(kind: VaultCredential, secret: CharArray, recovery: String): ByteArray = synchronized(monitor) {
+        check(!exists())
+        val key=VaultCrypto.randomBytes(32)
+        val recoveryBytes=VaultCrypto.decodeRecovery(recovery)
+        try {
+            val j=JSONObject().put("v",1)
+            localWrap(j,key,kind,secret,true)
+            j.put("recovery",b64(VaultCrypto.seal(recoveryBytes,key,"exmore-vault-recovery-v1")))
+            j.put("payload",b64(VaultCrypto.seal(key,"[]".toByteArray(),"exmore-vault-records-v1")))
+            write(j);success();key
+        } catch(e: Exception) {key.fill(0);throw e}
+        finally { recoveryBytes.fill(0) }
+    }
+    fun unlock(secret: CharArray): ByteArray = synchronized(monitor) {
+        check(retrySeconds()==0L) { "Try again later" }
+        val j=read();val kind=VaultCredential.valueOf(j.getString("kind"))
+        try {
+            require(kind.valid(secret))
+            val wrap=localKey(secret,bytes(j,"salt"),false)
+            try {
+                val key=VaultCrypto.open(wrap,bytes(j,"local"),"exmore-vault-local-v1:"+kind.name)
+                try { verify(j,key);success();key } catch(e:Exception){key.fill(0);throw e}
+            } finally {wrap.fill(0)}
+        } catch(e:Exception) {failure();throw e}
+    }
+    fun recover(recovery: String,kind: VaultCredential,secret: CharArray): ByteArray = synchronized(monitor) {
+        check(retrySeconds()==0L) { "Try again later" }
+        require(kind.valid(secret))
+        val j=read()
+        val recoveryBytes=try { VaultCrypto.decodeRecovery(recovery) } catch(e:Exception){failure();throw e}
+        try {
+            val key=try { VaultCrypto.open(recoveryBytes,bytes(j,"recovery"),"exmore-vault-recovery-v1") }
+                catch(e:Exception){failure();throw e}
+            try { verify(j,key);localWrap(j,key,kind,secret,true);write(j);success();key }
+            catch(e:Exception){key.fill(0);throw e}
+        } finally {recoveryBytes.fill(0)}
+    }
+    private fun verify(j:JSONObject,key:ByteArray) {
+        VaultCrypto.open(key,bytes(j,"payload"),"exmore-vault-records-v1").fill(0)
+    }
+    fun readRecords(key: ByteArray): String = synchronized(monitor) {
+        val plain=VaultCrypto.open(key,bytes(read(),"payload"),"exmore-vault-records-v1")
+        try { String(plain,Charsets.UTF_8) } finally {plain.fill(0)}
+    }
+    fun saveRecords(key: ByteArray, records: String) = synchronized(monitor) {
+        val j=read();verify(j,key)
+        val plain=records.toByteArray(Charsets.UTF_8)
+        try { require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(key,plain,"exmore-vault-records-v1")));write(j) }
+        finally {plain.fill(0)}
+    }
+    fun portableCiphertext(): ByteArray = synchronized(monitor) {
+        val j=read()
+        JSONObject().put("v",1).put("recovery",j.getString("recovery")).put("payload",j.getString("payload")).toString().toByteArray(Charsets.UTF_8)
+    }
+    /** Initial restore only; never overwrite an existing vault. Recovery authenticates the payload before write. */
+    fun importNew(data:ByteArray,recovery:String,kind:VaultCredential,secret:CharArray): ByteArray = synchronized(monitor) {
+        check(!exists());require(data.size in 1..MAX && kind.valid(secret))
+        val portable=JSONObject(String(data,Charsets.UTF_8))
+        require(portable.getInt("v")==1)
+        val recoveryBytes=VaultCrypto.decodeRecovery(recovery)
+        try {
+            val key=VaultCrypto.open(recoveryBytes,bytes(portable,"recovery"),"exmore-vault-recovery-v1")
+            try {
+                verify(portable,key)
+                val j=JSONObject().put("v",1).put("recovery",portable.getString("recovery")).put("payload",portable.getString("payload"))
+                localWrap(j,key,kind,secret,true);write(j);success();key
+            } catch(e:Exception){key.fill(0);throw e}
+        } finally {recoveryBytes.fill(0)}
+    }
+}

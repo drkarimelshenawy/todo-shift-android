@@ -1,0 +1,72 @@
+name: Stage ExMore 4.4.10 Vault QA for AppCore discovery
+on:
+  push:
+    branches: [feat/exmore-privacy-4410-20261202]
+    paths: ['.appcore/exmore-4.4.10-vault-qa-acceptance.json']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: exmore-4410-vault-qa-release
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-privacy-4410-20261202'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: 98ef325c7d431f48f6857ee99bbab70473d9dc62
+      RUN_ID: '46964341425'
+      ARTIFACT_ID: '15653888314'
+      DIGEST: 'e91325b031ac319b2de81b91cdf4b020b6479fdf6fc083a8db1dfa1490fa121b'
+      TAG: v4.4.10-vc89-vault-qa
+      SIGNER: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Verify exact successful run and signed QA bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e --arg source "$SOURCE" --arg digest "$DIGEST" --argjson run "$RUN_ID" --argjson artifact "$ARTIFACT_ID" '.ownerApprovedDiscovery==true and .distributionApproved==false and .physicalAcceptance=="PENDING" and .qaPreview==true and .source==$source and .versionName=="4.4.10" and .versionCode==89 and .run_id==$run and .artifact_id==$artifact and .artifact_sha256==$digest' .appcore/exmore-4.4.10-vault-qa-acceptance.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg source "$SOURCE" '.conclusion=="success" and .head_sha==$source and .head_branch=="feat/exmore-privacy-4410-20261202" and .path==".github/workflows/exmore-4410-privacy-qa.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e --arg digest "sha256:$DIGEST" --argjson run "$RUN_ID" '.expired==false and .name=="ExMore-4.4.10-vc89-original-key-VAULT-QA-CANDIDATE" and .digest==$digest and .workflow_run.id==$run' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$RUNNER_TEMP/exmore.zip"
+          printf '%s  %s\n' "$DIGEST" "$RUNNER_TEMP/exmore.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/exmore-release"
+          unzip -q "$RUNNER_TEMP/exmore.zip" -d "$RUNNER_TEMP/exmore-release"
+          cd "$RUNNER_TEMP/exmore-release"
+          grep -Fx "$SOURCE" SOURCE-COMMIT.txt
+          sha256sum -c SHA256SUMS
+          apk=ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > STAGE-SIGNATURE.txt
+          grep -qi "$SIGNER" STAGE-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > STAGE-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='89' versionName='4.4.10'" STAGE-BADGING.txt
+          grep -q "application-label:'ExMore - Life Planner'" STAGE-BADGING.txt
+          sha256sum "$apk" > APK-SHA256SUMS
+      - name: Publish discoverable QA file without selecting latest or distributing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/exmore-release"
+          # Never replace an existing release or asset. Stage a draft first.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Tag already has a release; refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --draft --latest=false --title "ExMore 4.4.10 (89) — VAULT QA ONLY" --notes "Signed QA candidate from verified run $RUN_ID / commit $SOURCE. Vault preview enabled. Physical acceptance pending. Public download for AppCore discovery only; production distribution is NOT approved. Back up your data before testing."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk APK-SHA256SUMS SOURCE-COMMIT.txt STAGE-SIGNATURE.txt STAGE-BADGING.txt
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          hash=$(cut -d' ' -f1 APK-SHA256SUMS)
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg digest "sha256:$hash" '.draft==false and .prerelease==false and any(.assets[]; .name=="ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk" and .state=="uploaded" and .digest==$digest)' >/dev/null

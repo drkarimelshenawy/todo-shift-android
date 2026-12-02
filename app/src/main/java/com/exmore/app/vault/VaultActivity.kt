@@ -1,6 +1,13 @@
 package com.exmore.app.vault
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
 import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
@@ -32,7 +39,76 @@ class VaultActivity : FragmentActivity() {
     private var active=false
     private var authSignal:android.os.CancellationSignal?=null
     private val store by lazy { VaultStore(applicationContext) }
+    private val uiPrefs by lazy { getSharedPreferences("exmore_vault_ui",0) }
+    private val handler=Handler(Looper.getMainLooper())
+    private val idle=Runnable { lock() }
+    private var clipboardToken:String?=null
+    private val clearClip=Runnable { clearOwnedClipboard() }
+    private var exportRequested=false
+    private var transferMessage by mutableStateOf("")
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){ uri->
+        val requested=exportRequested;exportRequested=false
+        if(uri!=null&&requested) lifecycleScope.launch {
+            transferMessage=try {
+                withContext(Dispatchers.IO){
+                    val data=store.portableCiphertext()
+                    VaultBackupBridge.validatePortable(data)
+                    requireNotNull(contentResolver.openOutputStream(uri,"wt")).use{it.write(data)}
+                    requireNotNull(contentResolver.openInputStream(uri)).use{input->
+                        val digest=java.security.MessageDigest.getInstance("SHA-256")
+                        val buffer=ByteArray(65536);var total=0
+                        while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=data.size);digest.update(buffer,0,n)}
+                        require(total==data.size && digest.digest().contentEquals(java.security.MessageDigest.getInstance("SHA-256").digest(data)))
+                    }
+                }
+                l("تم تصدير الخزنة المشفرة والتحقق من الملف","Encrypted vault exported and verified")
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){l("تعذر تأكيد تصدير الخزنة","Vault export not confirmed")}
+        }
+    }
+    private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null&&!store.exists())lifecycleScope.launch{
+            transferMessage=try{
+                withContext(Dispatchers.IO){
+                    val data=requireNotNull(contentResolver.openInputStream(uri)).use{input->
+                        val out=java.io.ByteArrayOutputStream();val b=ByteArray(65536)
+                        while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=12*1024*1024);out.write(b,0,n)}
+                        out.toByteArray()
+                    }
+                    VaultBackupBridge.stage(applicationContext,data)
+                }
+                generation++;l("أدخل مفتاح الاستعادة لإكمال الاستيراد","Enter recovery key to complete import")
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){l("تعذر تجهيز الملف","Unable to stage vault file")}
+        }
+    }
+    private fun armIdle(){
+        handler.removeCallbacks(idle)
+        val seconds=uiPrefs.getInt("idle",60)
+        if(active&&session!=null&&seconds>0)handler.postDelayed(idle,seconds*1000L)
+    }
+    override fun onUserInteraction(){super.onUserInteraction();armIdle()}
+    private fun copySecret(value:String){
+        val token=java.util.UUID.randomUUID().toString()
+        val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip=ClipData.newPlainText("ExMore Vault",value)
+        clip.description.extras=android.os.PersistableBundle().apply{
+            putBoolean("android.content.extra.IS_SENSITIVE",true);putString("exmore_clip_token",token)
+        }
+        clipboard.setPrimaryClip(clip);clipboardToken=token
+        handler.removeCallbacks(clearClip);handler.postDelayed(clearClip,30_000)
+    }
+    private fun clearOwnedClipboard(){
+        val token=clipboardToken?:return
+        runCatching {
+            val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            if(clipboard.primaryClipDescription?.extras?.getString("exmore_clip_token")==token){
+                if(android.os.Build.VERSION.SDK_INT>=28)clipboard.clearPrimaryClip()
+                else clipboard.setPrimaryClip(ClipData.newPlainText("",""))
+                clipboardToken=null
+            }
+        }
+    }
     private fun lock(){
+        handler.removeCallbacks(idle);clearOwnedClipboard()
         generation++;authSignal?.cancel();authSignal=null;session?.fill(0);session=null
     }
     override fun onCreate(savedInstanceState:Bundle?){
@@ -40,9 +116,11 @@ class VaultActivity : FragmentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){finish();return}
         setContent {
-            val prefs=remember {getSharedPreferences("exmore_vault_ui",0)}
+            val prefs=uiPrefs
             var theme by remember{mutableStateOf(prefs.getString("theme","dark") ?: "dark")}
-            val dark=theme=="dark" || (theme=="system" && androidx.compose.foundation.isSystemInDarkTheme())
+            val systemDark=androidx.compose.foundation.isSystemInDarkTheme()
+            val appAppearance=remember{com.exmore.app.v11.V11UiSettingsStore(applicationContext).load()}
+            val dark=theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
             val navy=Color(0xFF071F45);val gold=Color(0xFFD4AF65)
             MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF142F52)) else lightColorScheme(primary=navy,secondary=Color(0xFF987039))){
                 Surface(Modifier.fillMaxSize()){
@@ -53,9 +131,9 @@ class VaultActivity : FragmentActivity() {
             }
         }
     }
-    override fun onResume(){super.onResume();active=true}
+    override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;lock();super.onPause()}
-    override fun onDestroy(){lock();super.onDestroy()}
+    override fun onDestroy(){lock();handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(resources.configuration.locales[0].language=="ar")ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean){
         if(kind==VaultCredential.PATTERN){
@@ -83,6 +161,8 @@ class VaultActivity : FragmentActivity() {
             Text("ExMore Vault",style=MaterialTheme.typography.headlineSmall)
             Text(if(setup)l("إعداد الحماية","Set protection") else l("الخزنة مقفلة","Vault locked"))
             if(setup)VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(when(k){VaultCredential.PATTERN->l("نمط مخفي","Hidden pattern");VaultCredential.PIN->"PIN";VaultCredential.PASSWORD->l("كلمة مرور","Password")})}}
+            if(transferMessage.isNotBlank())Text(transferMessage,style=MaterialTheme.typography.bodySmall)
+            if(!existing)OutlinedButton(onClick={importPicker.launch(arrayOf("application/octet-stream","application/json","*/*"))},enabled=!busy){Text(l("استيراد خزنة مشفرة","Import encrypted vault"))}
             if(!existing && pendingRestore) {
                 Row(verticalAlignment=Alignment.CenterVertically){Checkbox(restorePending,{restorePending=it},enabled=!busy);Text(l("استعادة الخزنة من النسخة المجهزة","Restore staged vault"))}
             }
@@ -104,7 +184,7 @@ class VaultActivity : FragmentActivity() {
                         // NonCancellable ensures a key produced on IO can always be wiped if the surface closes.
                         withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){unlocked=if(create&&importing)VaultBackupBridge.importPending(applicationContext,rk,mode,input) else if(create)store.create(mode,input,rk) else if(recover)store.recover(rk,mode,input) else store.unlock(input)}
                         val value=requireNotNull(unlocked)
-                        if(active&&generation==request&&!isFinishing){session=value;unlocked=null;generated=""}
+                        if(active&&generation==request&&!isFinishing){session=value;armIdle();unlocked=null;generated=""}
                     }catch(e:kotlinx.coroutines.CancellationException){throw e}
                     catch(_:Exception){existing=store.exists();error=l("تعذر الفتح؛ تحقق من الرمز أو مهلة المحاولات","Unlock failed; check credential or retry delay")}
                     finally{unlocked?.fill(0);input.fill('\u0000');busy=false}
@@ -117,7 +197,7 @@ class VaultActivity : FragmentActivity() {
                         val signal=android.os.CancellationSignal();authSignal=signal
                         VaultPlatformAuth.unlock(this@VaultActivity,method,"ExMore Vault",l("إلغاء","Cancel"),signal){key->
                             authSignal=null;busy=false
-                            if(key!=null && active && generation==request && !isFinishing){session=key}
+                            if(key!=null && active && generation==request && !isFinishing){session=key;armIdle()}
                             else {key?.fill(0);error=l("لم يكتمل التحقق؛ استخدم رمز الخزنة","Authentication incomplete; use the vault credential")}
                         }
                     },modifier=Modifier.fillMaxWidth()){Text(if(method==VaultPlatformAuth.Method.BIOMETRIC)l("فتح بالتحقق البيومتري","Unlock with biometrics")else l("فتح برمز الهاتف","Unlock with device credential"))}
@@ -134,6 +214,10 @@ class VaultActivity : FragmentActivity() {
         var loading by remember{mutableStateOf(true)};var failed by remember{mutableStateOf(false)}
         var message by remember{mutableStateOf("")};var query by remember{mutableStateOf("")}
         var type by remember{mutableStateOf(VaultTemplate.NOTE)}
+        var typeFilter by remember{mutableStateOf<VaultTemplate?>(null)}
+        var sortByDate by remember{mutableStateOf(false)}
+        var idleSeconds by remember{mutableIntStateOf(uiPrefs.getInt("idle",60))}
+        var hidden by remember{mutableStateOf(uiPrefs.getBoolean("hidden",false))}
         var edit by remember{mutableStateOf<JSONObject?>(null)}
         var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
         var authRevision by remember{mutableIntStateOf(0)}
@@ -142,14 +226,19 @@ class VaultActivity : FragmentActivity() {
         suspend fun persist(next:List<JSONObject>){
             withContext(Dispatchers.IO){store.saveRecords(keyBytes,JSONArray().apply{next.forEach{put(it)}}.toString())};items=next
         }
-        LaunchedEffect(Unit){try{items=withContext(Dispatchers.IO){val a=JSONArray(store.readRecords(keyBytes));List(a.length()){a.getJSONObject(it)}}}
+        LaunchedEffect(Unit){try{
+                val loaded=withContext(Dispatchers.IO){val a=JSONArray(store.readRecords(keyBytes));List(a.length()){a.getJSONObject(it)}}
+                val cutoff=System.currentTimeMillis()-30L*24*60*60*1000
+                val retained=loaded.filterNot{it.optLong("deleted",0) in 1..cutoff}
+                if(retained.size!=loaded.size)persist(retained)else items=loaded
+            }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
         BackHandler{lock();finish()}
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={lock();finish()}){Text(l("رجوع","Back"))};Text("ExMore Vault",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={lock()}){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}}
             Row{TextButton(onClick={settings=!settings}){Text(l("الإعدادات","Settings"))};TextButton(onClick={trash=!trash}){Text(if(trash)l("السجلات","Records") else l("المهملات","Trash"))}}
             if(settings){
-                listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"system" to l("النظام","System")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
+                listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"app" to l("اتباع مظهر ExMore","Follow ExMore")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
                 key(authRevision) {
                     VaultPlatformAuth.Method.entries.forEach{method->
                         val enabled=VaultPlatformAuth.enabled(this@VaultActivity,method)
@@ -171,17 +260,40 @@ class VaultActivity : FragmentActivity() {
                 }
                 Text(l("رمز الهاتف يسمح لأي شخص يعرفه بفتح الخزنة. التحقق البيومتري يقبل وسائل Android القوية المسجلة.","Anyone who knows the device credential can open the vault if enabled. Biometrics use enrolled strong Android methods."),style=MaterialTheme.typography.bodySmall)
                 TextButton(enabled=!busy,onClick={changeCredential=true}){Text(l("تغيير رمز الخزنة","Change vault credential"))}
+                var idleMenu by remember{mutableStateOf(false)}
+                Box{OutlinedButton(onClick={idleMenu=true}){Text(l("القفل عند عدم الاستخدام: ","Inactivity lock: ")+if(idleSeconds==0)l("عند المغادرة","On exit")else "${idleSeconds}s")}
+                    DropdownMenu(idleMenu,{idleMenu=false}){listOf(0,30,60,180,300).forEach{seconds->DropdownMenuItem(text={Text(if(seconds==0)l("عند المغادرة","On exit")else "${seconds}s")},onClick={idleSeconds=seconds;uiPrefs.edit().putInt("idle",seconds).apply();idleMenu=false;armIdle()})}}}
+                Row(verticalAlignment=Alignment.CenterVertically){Text(l("إخفاء أيقونة الملاحظات","Hide Notes entry"),Modifier.weight(1f));Switch(hidden,{v->hidden=v;uiPrefs.edit().putBoolean("hidden",v).apply()})}
+                Text(l("يمكن فتح الخزنة من إعدادات الاختصارات عند إخفاء الأيقونة.","Open the vault from shortcut settings if the Notes entry is hidden."),style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(enabled=!busy,onClick={exportRequested=true;exportPicker.launch("ExMore-Vault-${System.currentTimeMillis()}.vault")}){Text(l("تصدير خزنة مشفرة","Export encrypted vault"))}
             }
             OutlinedTextField(query,{query=it},label={Text(l("بحث داخلي","Search vault"))},singleLine=true,modifier=Modifier.fillMaxWidth())
+            Row{
+                TextButton(onClick={sortByDate=!sortByDate}){Text(if(sortByDate)l("الأحدث","Newest")else l("الاسم","Name"))}
+                var filterMenu by remember{mutableStateOf(false)}
+                Box{TextButton(onClick={filterMenu=true}){Text(typeFilter?.let(::template)?:l("كل الأنواع","All types"))}
+                    DropdownMenu(filterMenu,{filterMenu=false}){
+                        DropdownMenuItem(text={Text(l("كل الأنواع","All types"))},onClick={typeFilter=null;filterMenu=false})
+                        VaultTemplate.entries.forEach{k->DropdownMenuItem(text={Text(template(k))},onClick={typeFilter=k;filterMenu=false})}
+                    }}
+            }
             if(!trash){
                 var menu by remember{mutableStateOf(false)}
                 Box{OutlinedButton(onClick={menu=true}){Text(template(type))};DropdownMenu(menu,{menu=false}){VaultTemplate.entries.forEach{k->DropdownMenuItem(text={Text(template(k))},onClick={type=k;menu=false})}}}
                 Button(enabled=!busy&&!loading&&!failed,onClick={edit=JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("type",type.name)},modifier=Modifier.fillMaxWidth()){Text(l("إضافة سجل","Add record"))}
             }
             if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-            items.filter{(it.optLong("deleted",0)>0)==trash&&it.optString("title").contains(query,true)}.sortedBy{it.optString("title")}.forEach{record->
+            items.filter{(it.optLong("deleted",0)>0)==trash&&(typeFilter==null||it.optString("type")==typeFilter?.name)&&
+                (it.optString("title").contains(query,true)||it.optString("category").contains(query,true))}
+                .let{if(sortByDate)it.sortedByDescending{r->r.optLong("updated",0)}else it.sortedBy{r->r.optString("title").lowercase()}}.forEach{record->
                 Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
-                    Text(record.optString("title"),style=MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text(record.optString("icon","🔒"))
+                        Text(record.optString("title"),Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                        val tint=runCatching{Color(android.graphics.Color.parseColor(record.optString("color","#D4AF65")))}.getOrDefault(Color(0xFFD4AF65))
+                        Surface(Modifier.size(14.dp),shape=androidx.compose.foundation.shape.CircleShape,color=tint){}
+                    }
+                    record.optString("category").takeIf{it.isNotBlank()}?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
                     Row{
                         if(!trash)TextButton(enabled=!busy,onClick={edit=JSONObject(record.toString())}){Text(l("فتح","Open"))}
                         TextButton(enabled=!busy&&!failed,onClick={busy=true;scope.launch{try{persist(items.map{if(it.optString("id")==record.optString("id"))JSONObject(it.toString()).put("deleted",if(trash)0L else System.currentTimeMillis())else it})}
@@ -190,6 +302,7 @@ class VaultActivity : FragmentActivity() {
                 }}
             }
             if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error)
+            if(transferMessage.isNotBlank())Text(transferMessage,style=MaterialTheme.typography.bodySmall)
         }
         if(changeCredential){
             var kind by remember{mutableStateOf(VaultCredential.PIN)}
@@ -209,12 +322,38 @@ class VaultActivity : FragmentActivity() {
         }
         edit?.let{record->
             var title by remember(record){mutableStateOf(record.optString("title"))}
-            var value by remember(record){mutableStateOf(record.optString("value"))}
-            var reveal by remember(record){mutableStateOf(false)}
+            var category by remember(record){mutableStateOf(record.optString("category"))}
+            var color by remember(record){mutableStateOf(record.optString("color","#D4AF65"))}
+            var symbol by remember(record){mutableStateOf(record.optString("icon","🔒"))}
+            val fields=remember(record){mutableStateListOf<VaultField>().apply{addAll(VaultField.initial(record))}}
             AlertDialog(onDismissRequest={if(!busy)edit=null},title={Text(l("سجل سري","Secret record"))},
-                text={Column(Modifier.verticalScroll(rememberScrollState())){OutlinedTextField(title,{title=it.take(200)},label={Text(l("العنوان","Title"))});OutlinedTextField(value,{value=it.take(20000)},label={Text(l("المحتوى","Content"))},visualTransformation=if(reveal)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation());TextButton(onClick={reveal=!reveal}){Text(if(reveal)l("إخفاء","Hide")else l("إظهار","Reveal"))}}},
-                confirmButton={TextButton(enabled=!busy&&!failed&&title.isNotBlank(),onClick={busy=true;scope.launch{try{val updated=JSONObject(record.toString()).put("title",title).put("value",value).put("updated",System.currentTimeMillis());persist(items.filterNot{it.optString("id")==updated.optString("id")}+updated);edit=null}
-                    catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=l("تعذر حفظ السجل","Record save failed")}finally{busy=false}}}){Text(l("حفظ","Save"))}},
+                text={Column(Modifier.heightIn(max=480.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(title,{title=it.take(200)},label={Text(l("العنوان","Title"))},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(category,{category=it.take(100)},label={Text(l("التصنيف","Category"))},modifier=Modifier.fillMaxWidth())
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("#D4AF65","#6A9BCB","#65AB8E","#B67EAD","#C87764").forEach{hex->
+                            Surface(onClick={color=hex},modifier=Modifier.size(30.dp),shape=androidx.compose.foundation.shape.CircleShape,color=Color(android.graphics.Color.parseColor(hex)),
+                                border=if(color==hex)androidx.compose.foundation.BorderStroke(2.dp,MaterialTheme.colorScheme.onSurface)else null){}
+                        }
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        listOf("🔒","🔑","💳","📄","📝").forEach{icon->FilterChip(symbol==icon,{symbol=icon},{Text(icon)})}
+                    }
+                    fields.forEachIndexed{index,field->key(field.id){
+                        VaultFieldEditor(field,busy,{fields[index]=it},{fields.removeAt(index)},
+                            {copySecret(it)}, {l("نسخ","Copy")},{l("إظهار / إخفاء","Reveal / hide")},{l("توليد كلمة مرور","Generate password")})
+                    }}
+                    var addMenu by remember{mutableStateOf(false)}
+                    Box{TextButton(enabled=!busy&&fields.size<40,onClick={addMenu=true}){Text(l("إضافة حقل","Add field"))}
+                        DropdownMenu(addMenu,{addMenu=false}){
+                            VaultFieldType.entries.filter{it!=VaultFieldType.ATTACHMENT}.forEach{k->DropdownMenuItem(text={Text(k.name)},onClick={fields.add(VaultField.new(k));addMenu=false})}
+                        }}
+                }},
+                confirmButton={TextButton(enabled=!busy&&!failed&&title.isNotBlank()&&fields.all{it.name.isNotBlank()},onClick={busy=true;scope.launch{try{
+                    val updated=JSONObject(record.toString()).removeLegacyValue().put("title",title).put("category",category).put("color",color).put("icon",symbol)
+                        .put("fields",JSONArray().apply{fields.forEach{put(it.json())}}).put("updated",System.currentTimeMillis())
+                    persist(items.filterNot{it.optString("id")==updated.optString("id")}+updated);edit=null
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=l("تعذر حفظ السجل","Record save failed")}finally{busy=false}}}){Text(l("حفظ","Save"))}},
                 dismissButton={TextButton(enabled=!busy,onClick={edit=null}){Text(l("إلغاء","Cancel"))}})
         }
     }

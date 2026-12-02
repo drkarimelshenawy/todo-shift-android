@@ -51,11 +51,18 @@ internal class VaultStore(context: Context) {
         finally { derived.fill(0) }
     }
     fun credential(): VaultCredential = synchronized(monitor) { VaultCredential.valueOf(read().getString("kind")) }
-    fun retrySeconds(): Long = ((prefs.getLong("until",0)-System.currentTimeMillis()).coerceAtLeast(0)+999)/1000
+    fun retrySeconds(): Long {
+        val now=android.os.SystemClock.elapsedRealtime()
+        val stamp=prefs.getLong("attemptElapsed",-1)
+        val monotonic=if(stamp>=0 && now>=stamp) prefs.getLong("elapsedUntil",0)-now else 0
+        return (maxOf(monotonic,prefs.getLong("until",0)-System.currentTimeMillis(),0).coerceAtMost(300_000)+999)/1000
+    }
     private fun failure() {
         val count=(prefs.getInt("count",0)+1).coerceAtMost(30)
         val delay=if(count<3) 0L else (1000L shl (count-3).coerceAtMost(8)).coerceAtMost(300_000)
-        check(prefs.edit().putInt("count",count).putLong("until",System.currentTimeMillis()+delay).commit())
+        val now=android.os.SystemClock.elapsedRealtime()
+        check(prefs.edit().putInt("count",count).putLong("until",System.currentTimeMillis()+delay)
+            .putLong("attemptElapsed",now).putLong("elapsedUntil",now+delay).commit())
     }
     private fun success() { check(prefs.edit().clear().commit()) }
     private fun localWrap(j:JSONObject,key:ByteArray,kind:VaultCredential,secret:CharArray,create:Boolean) {
@@ -107,17 +114,19 @@ internal class VaultStore(context: Context) {
     }
     fun verifyKey(key:ByteArray)=synchronized(monitor){verify(read(),key)}
     fun changeCredential(key:ByteArray,kind:VaultCredential,secret:CharArray)=synchronized(monitor){
-        val j=read();verify(j,key);localWrap(j,key,kind,secret,true);write(j);success()
+        val stable=key.copyOf()
+        try {val j=read();verify(j,stable);localWrap(j,stable,kind,secret,true);write(j);success()}
+        finally{stable.fill(0)}
     }
     fun readRecords(key: ByteArray): String = synchronized(monitor) {
         val plain=VaultCrypto.open(key,bytes(read(),"payload"),"exmore-vault-records-v1")
         try { String(plain,Charsets.UTF_8) } finally {plain.fill(0)}
     }
     fun saveRecords(key: ByteArray, records: String) = synchronized(monitor) {
-        val j=read();verify(j,key)
+        val stable=key.copyOf()
         val plain=records.toByteArray(Charsets.UTF_8)
-        try { require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(key,plain,"exmore-vault-records-v1")));write(j) }
-        finally {plain.fill(0)}
+        try {val j=read();verify(j,stable);require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")));write(j)}
+        finally {plain.fill(0);stable.fill(0)}
     }
     fun portableCiphertext(): ByteArray = synchronized(monitor) {
         val j=read()

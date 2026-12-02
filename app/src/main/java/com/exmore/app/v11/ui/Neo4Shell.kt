@@ -120,7 +120,14 @@ fun Neo4CompactHeader(
                 }
             if (destination == "Notes" && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
                 val context=androidx.compose.ui.platform.LocalContext.current
-                IconButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))}) {
+                val prefs=remember{context.getSharedPreferences("exmore_vault_ui",0)}
+                var hidden by remember{mutableStateOf(prefs.getBoolean("hidden",false))}
+                DisposableEffect(prefs){
+                    val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,name->if(name=="hidden")hidden=prefs.getBoolean("hidden",false)}
+                    prefs.registerOnSharedPreferenceChangeListener(listener)
+                    onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+                }
+                if(!hidden) IconButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))}) {
                     Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),
                         neoLabel("الخزنة السرية","ExMore Vault"),Modifier.size(24.dp))
                 }

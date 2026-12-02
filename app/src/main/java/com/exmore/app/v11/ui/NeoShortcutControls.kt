@@ -17,6 +17,10 @@ fun NeoShortcutControls() {
     val manager=remember {context.getSystemService(ShortcutManager::class.java)}
     var result by remember {mutableStateOf<String?>(null)}
     Text(neoLabel("اختصارات المشغّل","Launcher shortcuts"),style=MaterialTheme.typography.titleSmall)
+    if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){
+        TextButton(onClick={context.startActivity(Intent(context,com.exmore.app.vault.VaultActivity::class.java))}){Text(neoLabel("فتح الخزنة السرية","Open ExMore Vault"))}
+        TextButton(onClick={context.getSharedPreferences("exmore_vault_ui",0).edit().putBoolean("hidden",false).apply()}){Text(neoLabel("إظهار أيقونة الخزنة في الملاحظات","Show Vault in Notes"))}
+    }
     val destinations=listOf(
         Triple("calendar",neoLabel("التقويم والعمل","Calendar & Work"),0),
         Triple("tasks",neoLabel("المهام","Tasks"),4),

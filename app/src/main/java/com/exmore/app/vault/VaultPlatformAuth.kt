@@ -60,10 +60,11 @@ internal object VaultPlatformAuth {
         activeKey:()->ByteArray?,done:(Boolean)->Unit){
         try{
             require(supported(c,m));require(!enabled(c,m))
-            val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,newKey(m));updateAAD(alias(m).toByteArray())}
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{init(Cipher.ENCRYPT_MODE,newKey(m))}
             prompt(c,m,cipher,title,cancel,signal,{ authorized->
                 val key=activeKey()
                 val ok=key!=null && runCatching{
+                    authorized.updateAAD(alias(m).toByteArray())
                     val sealed=authorized.iv+authorized.doFinal(key)
                     check(prefs(c).edit().putString(m.name,Base64.encodeToString(sealed,Base64.NO_WRAP)).commit())
                 }.isSuccess
@@ -80,10 +81,9 @@ internal object VaultPlatformAuth {
             val secret=keys().getKey(alias(m),null) as SecretKey
             val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply{
                 init(Cipher.DECRYPT_MODE,secret,GCMParameterSpec(128,sealed.copyOfRange(0,12)))
-                updateAAD(alias(m).toByteArray())
             }
             prompt(c,m,cipher,title,cancel,signal,{ authorized->
-                val key=runCatching{authorized.doFinal(sealed,12,sealed.size-12)}.getOrNull()
+                val key=runCatching{authorized.updateAAD(alias(m).toByteArray());authorized.doFinal(sealed,12,sealed.size-12)}.getOrNull()
                 if(key==null){done(null);return@prompt}
                 if(runCatching{VaultStore(c).verifyKey(key)}.isSuccess)done(key)
                 else{key.fill(0);done(null)}

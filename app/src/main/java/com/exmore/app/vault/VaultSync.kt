@@ -28,8 +28,25 @@ internal class VaultSync(private val context:Context) {
             accountId(c)?.let{it==prefs(c).getString("account",null)}==true
         fun setEnabled(c:Context,enabled:Boolean){
             val edit=prefs(c).edit()
-            if(enabled){check(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED);edit.putString("account",requireNotNull(accountId(c)))}
-            else edit.remove("account")
+            if(enabled){
+                check(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)
+                val id=requireNotNull(accountId(c))
+                if(!enabled(c))clearLineage(edit,id)
+                edit.putString("account",id)
+            }else{
+                prefs(c).getString("account",null)?.let{clearLineage(edit,it)}
+                accountId(c)?.let{clearLineage(edit,it)}
+                edit.remove("account")
+            }
+            check(edit.commit())
+        }
+        private fun clearLineage(edit:android.content.SharedPreferences.Editor,id:String){
+            listOf("base_","digest_","resolved_","resolved_digest_").forEach{edit.remove(it+id)}
+        }
+        fun invalidateLineage(c:Context){
+            val edit=prefs(c).edit()
+            accountId(c)?.let{clearLineage(edit,it)}
+            prefs(c).getString("account",null)?.let{clearLineage(edit,it)}
             check(edit.commit())
         }
         fun lastSuccess(c:Context,vaultId:String?):Long {
@@ -44,7 +61,7 @@ internal class VaultSync(private val context:Context) {
         val digest get()=hash(bytes)
         override fun toString()="VaultRevision(redacted)"
     }
-    data class Review(val expected:String,val heads:List<Revision>,val account:String){
+    data class Review(val expected:String,val heads:List<Revision>,val account:String,val base:Revision?=null){
         override fun toString()="VaultReview(redacted)"
     }
     private val store=VaultStore(context)
@@ -77,11 +94,12 @@ internal class VaultSync(private val context:Context) {
         require(raw.size<=64*1024*1024)
         val j=JSONObject(String(raw,Charsets.UTF_8));require(j.getString("account")==account)
         val a=j.getJSONArray("heads");require(a.length() in 1..MAX_HEADS)
-        return Review(j.getString("expected"),List(a.length()){parse(a.getJSONObject(it))},account)
+        return Review(j.getString("expected"),List(a.length()){parse(a.getJSONObject(it))},account,j.optJSONObject("base")?.let(::parse))
     }
     fun review():Review?=synchronized(monitor){if(!enabled(context))null else loadReview(accountKey())}
-    private fun stageReview(account:String,digest:String,heads:List<Revision>){
+    private fun stageReview(account:String,digest:String,heads:List<Revision>,base:Revision?=null){
         val j=JSONObject().put("account",account).put("expected",digest).put("heads",JSONArray().apply{heads.forEach{put(json(it))}})
+        base?.let{j.put("base",json(it))}
         val raw=j.toString().toByteArray(Charsets.UTF_8);require(raw.size<=64*1024*1024)
         val f=path(account);val out=f.startWrite()
         try{out.write(raw);f.finishWrite(out)}catch(e:Exception){f.failWrite(out);throw e}
@@ -132,7 +150,11 @@ internal class VaultSync(private val context:Context) {
         val action=VaultSyncPolicy.decide(digest,heads.associate{it.id to it.digest},baseline(account),baselineDigest(account),
             resolvedHeads(account),p().getString("resolved_digest_"+account,null))
         if(action!=VaultSyncPolicy.Action.PUBLISH){
-            checkCurrent();stageReview(account,digest,heads)
+            val remote=heads.singleOrNull()
+            val common=all.firstOrNull{it.id==baseline(account)&&it.digest==baselineDigest(account)}?.takeIf{ancestor->
+                remote!=null&&VaultSyncPolicy.isAncestor(all.map{VaultSyncPolicy.Node(it.id,it.parents)},ancestor.id,remote.id)
+            }
+            checkCurrent();stageReview(account,digest,heads,common)
             return@synchronized Outcome.REVIEW
         }
         require(entries.size<MAX_HISTORY){"Vault history limit; no revision deleted"}
@@ -149,15 +171,49 @@ internal class VaultSync(private val context:Context) {
             Outcome.UPLOADED
         }finally{file.delete();envelope.fill(0)}
     }
+    private fun sameReview(a:Review,b:Review):Boolean =
+        a.account==b.account&&a.expected==b.expected&&
+        a.heads.map{it.id to it.digest}.toSet()==b.heads.map{it.id to it.digest}.toSet()&&
+        a.base?.let{it.id to it.digest}==b.base?.let{it.id to it.digest}
+    private fun currentReview(review:Review):Review{
+        check(enabled(context)&&accountKey()==review.account&&store.exists())
+        val current=requireNotNull(loadReview(review.account))
+        require(sameReview(current,review)){"Review changed"}
+        require(hash(store.portableCiphertext())==current.expected){"Vault changed; sync again"}
+        return current
+    }
+    private fun mergePlan(current:Review,key:ByteArray):VaultRecordMerge.Plan{
+        val common=requireNotNull(current.base){"No verified common ancestor"}
+        val remote=current.heads.single()
+        require(common.id==baseline(current.account)&&common.digest==baselineDigest(current.account)){"Baseline changed"}
+        val local=store.portableCiphertext()
+        require(hash(local)==current.expected)
+        return VaultRecordMerge.plan(
+            store.authenticatedRecords(common.bytes,key),
+            store.authenticatedRecords(local,key),
+            store.authenticatedRecords(remote.bytes,key))
+    }
+    fun planRecords(review:Review,key:ByteArray):VaultRecordMerge.Plan=synchronized(monitor){
+        mergePlan(currentReview(review),key)
+    }
+    fun resolveRecords(review:Review,choices:Map<String,VaultRecordMerge.Choice>,key:ByteArray)=synchronized(monitor){
+        val current=currentReview(review)
+        val session=requireNotNull(GoogleAccountStore(context).session())
+        val merged=mergePlan(current,key).finish(choices)
+        check(this.current(current.account,session){true})
+        // All record bodies were authenticated; preserve the previous ciphertext before replacing it.
+        val digest=store.replaceMergedRecords(merged,key,current.expected)
+        check(this.current(current.account,session){true})
+        check(p().edit().putString("resolved_"+review.account,JSONArray(current.heads.map{it.id}.sorted()).toString())
+            .putString("resolved_digest_"+review.account,digest).commit())
+        path(review.account).delete()
+    }
     /** An authenticated user chooses a whole snapshot; the previous local ciphertext is retained.
      *  Next sync publishes a successor only if the reviewed remote heads remain unchanged.
      */
     fun resolve(review:Review,selectedId:String?,key:ByteArray)=synchronized(monitor){
         check(enabled(context)&&accountKey()==review.account&&store.exists())
-        val current=requireNotNull(loadReview(review.account))
-        require(current.expected==review.expected&&current.heads.map{it.id to it.digest}.toSet()==review.heads.map{it.id to it.digest}.toSet())
-        val local=store.portableCiphertext()
-        require(hash(local)==current.expected){"Vault changed; sync again"}
+        val current=currentReview(review)
         store.verifyKey(key)
         if(selectedId!=null){
             val selected=current.heads.single{it.id==selectedId}

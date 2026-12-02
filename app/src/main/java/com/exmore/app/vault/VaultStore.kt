@@ -74,6 +74,7 @@ internal class VaultStore(context: Context) {
     }
     fun create(kind: VaultCredential, secret: CharArray, recovery: String, confirmedRecovery:String): ByteArray = synchronized(monitor) {
         check(!exists())
+        VaultSync.invalidateLineage(app)
         require(VaultCrypto.recoveryMatches(recovery,confirmedRecovery)){"Recovery confirmation does not match"}
         val key=VaultCrypto.randomBytes(32)
         val recoveryBytes=VaultCrypto.decodeRecovery(recovery)
@@ -203,6 +204,54 @@ internal class VaultStore(context: Context) {
         val f=File(app.noBackupFilesDir,name);require(f.isFile&&f.length() in 1..12L*1024*1024)
         f.readBytes().also(VaultBackupBridge::validatePortable)
     }
+    private fun canonicalRecord(value:Any?):String=when(value){
+        null,JSONObject.NULL->"null"
+        is JSONObject->value.keys().asSequence().toList().sorted().joinToString(",","{","}"){JSONObject.quote(it)+":"+canonicalRecord(value.get(it))}
+        is org.json.JSONArray->(0 until value.length()).joinToString(",","[","]"){canonicalRecord(value.get(it))}
+        is String->JSONObject.quote(value)
+        is Number,is Boolean->value.toString()
+        else->error("Unsupported record value")
+    }
+    /** A same-vault authenticated snapshot, never persisted as plaintext. */
+    fun authenticatedRecords(data:ByteArray,key:ByteArray):Map<String,String> = synchronized(monitor){
+        VaultBackupBridge.validatePortable(data)
+        val local=read()
+        verify(local,key)
+        val remote=JSONObject(String(data,Charsets.UTF_8))
+        require(java.security.MessageDigest.isEqual(bytes(local,"recovery"),bytes(remote,"recovery")))
+        val plain=VaultCrypto.open(key,bytes(remote,"payload"),"exmore-vault-records-v1")
+        try{
+            val array=org.json.JSONArray(String(plain,Charsets.UTF_8))
+            require(array.length()<=10000)
+            val result=linkedMapOf<String,String>()
+            repeat(array.length()){i->
+                val record=array.getJSONObject(i);val id=record.getString("id")
+                require(id.isNotBlank()&&id.length<=200&&id !in result)
+                result[id]=canonicalRecord(record)
+            }
+            result
+        }finally{plain.fill(0)}
+    }
+    fun replaceMergedRecords(records:Map<String,String>,key:ByteArray,expectedDigest:String):String=synchronized(monitor){
+        val old=read()
+        val local=portableCiphertext()
+        require(com.exmore.app.backup.Neo4BackupFormat.sha256(local)==expectedDigest)
+        verify(old,key)
+        val array=org.json.JSONArray()
+        require(records.size<=10000)
+        records.toSortedMap().forEach{(id,value)->
+            val record=JSONObject(value);require(record.getString("id")==id)
+            array.put(record)
+        }
+        val plain=array.toString().toByteArray(Charsets.UTF_8)
+        try{
+            require(plain.size<=MAX/2)
+            val merged=JSONObject(String(local,Charsets.UTF_8)).put("payload",b64(VaultCrypto.seal(key,plain,"exmore-vault-records-v1")))
+                .toString().toByteArray(Charsets.UTF_8)
+            replacePortable(merged,key,expectedDigest)
+            com.exmore.app.backup.Neo4BackupFormat.sha256(portableCiphertext())
+        }finally{plain.fill(0)}
+    }
     /** Replace only an authenticated revision from the same vault; keep exact previous portable ciphertext. */
     fun replacePortable(data:ByteArray,key:ByteArray,expectedDigest:String)=synchronized(monitor){
         VaultBackupBridge.validatePortable(data)
@@ -224,6 +273,7 @@ internal class VaultStore(context: Context) {
     /** Initial restore only; never overwrite an existing vault. Recovery authenticates the payload before write. */
     fun importNew(data:ByteArray,recovery:String,kind:VaultCredential,secret:CharArray): ByteArray = synchronized(monitor) {
         check(!exists());require(data.size in 1..MAX && kind.valid(secret))
+        VaultSync.invalidateLineage(app)
         val portable=JSONObject(String(data,Charsets.UTF_8))
         require(portable.getInt("v")==1)
         val recoveryBytes=VaultCrypto.decodeRecovery(recovery)

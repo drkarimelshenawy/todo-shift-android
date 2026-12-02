@@ -46,7 +46,11 @@ jobs:
           unzip -q "$RUNNER_TEMP/exmore.zip" -d "$RUNNER_TEMP/exmore-release"
           cd "$RUNNER_TEMP/exmore-release"
           grep -Fx "$SOURCE" SOURCE-COMMIT.txt
-          sha256sum -c SHA256SUMS
+          # upload-artifact strips the delivery directory, while the original
+          # checksums retain that prefix. Reconstruct it without altering any bytes.
+          mkdir -p "$RUNNER_TEMP/exmore-check/delivery"
+          cp ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk ExMore-visual-androidTest.apk "$RUNNER_TEMP/exmore-check/delivery/"
+          (cd "$RUNNER_TEMP/exmore-check" && sha256sum -c "$RUNNER_TEMP/exmore-release/SHA256SUMS")
           apk=ExMore-4.4.10-vc89-VAULT-QA-CANDIDATE.apk
           test -f "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > STAGE-SIGNATURE.txt

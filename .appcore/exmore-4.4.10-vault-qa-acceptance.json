@@ -8,5 +8,6 @@
   "run_id": 46964341425,
   "artifact_id": 15653888314,
   "artifact_sha256": "e91325b031ac319b2de81b91cdf4b020b6479fdf6fc083a8db1dfa1490fa121b",
-  "qaPreview": true
+  "qaPreview": true,
+  "stagingRevision": 2
 }

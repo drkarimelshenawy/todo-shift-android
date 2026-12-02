@@ -78,7 +78,7 @@ fun NeoPainterBar(
         )
     }
     var erase by rememberSaveable { mutableStateOf(false) }
-    var typesOpen by rememberSaveable { mutableStateOf(true) }
+    var typesOpen by rememberSaveable { mutableStateOf(initialWorkplaceId != null) }
     var review by remember { mutableStateOf<NeoPaintReview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val write = LocalNeoEditorWriteState.current
@@ -222,27 +222,25 @@ fun NeoPainterBar(
             if (typesOpen)
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shadowElevation = 12.dp,
+                        shadowElevation = 4.dp,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
                     ) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick={typesOpen=false}) {Icon(androidx.compose.material.icons.Icons.Rounded.Close,neoLabel("إغلاق أنواع الشيفتات","Close shift types"))}
-                            }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                     ShiftKind.entries.filter {it.name in (workplaces.firstOrNull {p->p.id==workplace}?.enabledShiftKinds ?: ShiftKind.entries.map {k->k.name}.toSet())}.forEach { type ->
                         val place = workplaces.firstOrNull { it.id == workplace }
                         val selectedFill = place?.let { neoHexColor(it.shiftColors[type.name] ?: it.colorHex) }
                             ?: MaterialTheme.colorScheme.secondaryContainer
                         FilterChip(
-                            modifier = Modifier.shadow(3.dp, RoundedCornerShape(14.dp)),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, if (kind == type && !erase) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline),
                             selected = kind == type && !erase,
@@ -282,6 +280,9 @@ fun NeoPainterBar(
                             ),
                         )
                     }
+                            }
+                            IconButton(onClick={typesOpen=false}) {
+                                Icon(Icons.Rounded.Close, neoLabel("إغلاق أنواع الشيفتات","Close shift types"), Modifier.size(20.dp))
                             }
                         }
                     }

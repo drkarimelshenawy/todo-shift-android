@@ -5,6 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -42,6 +45,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
     var reviewedPlan by remember { mutableStateOf<PortableSync.Plan?>(null) }
     var syncAutomaticPassword by remember { mutableStateOf(false) }
     var syncAutomatic by remember { mutableStateOf(AutomaticUserSync.enabled(context)) }
+    var syncHours by remember { mutableIntStateOf(AutomaticUserSync.hours(context)) }
+    var syncWifi by remember { mutableStateOf(AutomaticUserSync.wifiOnly(context)) }
     var lastSyncSuccess by remember { mutableLongStateOf(PortableSync(context).lastSuccess()) }
     DisposableEffect(Unit) { onDispose { syncSecret?.fill('\u0000') } }
     var automaticPassword by remember { mutableStateOf(false) }
@@ -112,6 +117,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             password=false; syncPassword=false; automaticPassword=false; syncAutomaticPassword=false
             syncAutomatic=AutomaticUserSync.enabled(context); lastSyncSuccess=PortableSync(context).lastSuccess()
             schedule=CloudReadinessStore(context).schedule(); retention=AutomaticDriveBackup.retention(context)
+            syncHours=AutomaticUserSync.hours(context);syncWifi=AutomaticUserSync.wifiOnly(context)
         }
     }
     Text(label("التخزين السحابي — Google Drive", "Cloud storage — Google Drive"), style = MaterialTheme.typography.titleMedium)
@@ -142,10 +148,19 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         Text(label("استخدم كلمة استعادة واحدة على أجهزتك. تُدمج السجلات مع تتبع الحذف، ويُطلب قرارك عند التعارض. لا يتم اختيار أحدث ملف بدل قاعدة بياناتك.",
             "Use the same recovery passphrase on your devices. Records and deletions are merged; conflicts require your choice. A latest-file snapshot never blindly replaces your database."))
         Button(enabled=!busy,onClick={syncPassword=true}) { Text(label("مزامنة الآن", "Sync now")) }
-        Text(label("المزامنة التلقائية في الخلفية كل 8 ساعات تقريبًا، عند إغلاق التطبيق ودون حل التعارضات تلقائيًا.", "Automatic background sync roughly every 8 hours, while the app is closed, without automatically resolving conflicts."))
-        Switch(checked=syncAutomatic,enabled=!busy,onCheckedChange={ value ->
-            if(value) syncAutomaticPassword=true else { AutomaticUserSync.disable(context);syncAutomatic=false }
-        })
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text(label("المزامنة التلقائية","Automatic sync"), Modifier.weight(1f))
+            Switch(checked=syncAutomatic,enabled=!busy,onCheckedChange={ value ->
+                if(value) syncAutomaticPassword=true else { AutomaticUserSync.disable(context);syncAutomatic=false }
+            })
+        }
+        CloudChoice(label("تكرار المزامنة","Sync interval"),syncHours,AutomaticUserSync.intervals,
+            { h -> if(h==1) label("كل ساعة","Every hour") else label("كل $h ساعات","Every $h hours") },
+            { h -> AutomaticUserSync.updateSchedule(context,h,syncWifi);syncHours=h }, !busy)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+            Text(label("Wi-Fi فقط","Wi-Fi only"),Modifier.weight(1f))
+            Switch(checked=syncWifi,enabled=!busy,onCheckedChange={v->AutomaticUserSync.updateSchedule(context,syncHours,v);syncWifi=v})
+        }
         if(lastSyncSuccess>0) Text(label("آخر مزامنة ناجحة: ", "Last successful sync: ")+cloudUiTime(lastSyncSuccess,arabic))
         if(syncAutomatic) Text(when(AutomaticUserSync.status(context)) {
             "conflicts" -> label("تحتاج التعارضات مراجعة: اضغط مزامنة الآن", "Conflicts need review: tap Sync now")
@@ -166,22 +181,18 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             TextButton(enabled = !busy, onClick = { delete = entry }) { Text(label("حذف النسخة", "Delete backup")) }
         }
         Text(label("النسخ الاحتياطي التلقائي", "Automatic backup"))
-        BackupFrequency.entries.forEach { frequency ->
-            FilterChip(selected = schedule.frequency == frequency, onClick = {
-                schedule = schedule.copy(frequency = frequency)
-                if (frequency == BackupFrequency.DISABLED) AutomaticDriveBackup.disable(context)
-            }, label = { Text(when (frequency) {
-                BackupFrequency.DISABLED -> label("إيقاف", "Off")
-                BackupFrequency.DAILY -> label("يومي", "Daily")
-                BackupFrequency.WEEKLY -> label("أسبوعي", "Weekly")
-                BackupFrequency.MONTHLY -> label("شهري", "Monthly")
-            }) })
-        }
+        CloudChoice(label("تكرار النسخ","Backup frequency"),schedule.frequency,BackupFrequency.entries.toList(),
+            { f -> when(f) {
+                BackupFrequency.DISABLED -> label("إيقاف","Off")
+                BackupFrequency.DAILY -> label("يومي","Daily")
+                BackupFrequency.WEEKLY -> label("أسبوعي","Weekly")
+                BackupFrequency.MONTHLY -> label("شهري","Monthly")
+            } }, { f -> schedule=schedule.copy(frequency=f);if(f==BackupFrequency.DISABLED) AutomaticDriveBackup.disable(context) }, !busy)
         Text(label("Wi-Fi فقط", "Wi-Fi only"))
         Switch(checked = schedule.wifiOnly, onCheckedChange = { schedule = schedule.copy(wifiOnly = it) })
         Text(label("عدد النسخ التلقائية المحتفظ بها (يُحذف الأقدم). النسخ اليدوية محفوظة. التنفيذ تقديري حسب Android.",
             "Number of automatic copies to retain (older copies are deleted). Manual copies are retained. Android execution times are approximate."))
-        listOf(1, 5, 10, 20).forEach { count -> FilterChip(selected = retention == count, onClick = { retention = count }, label = { Text(count.toString()) }) }
+        CloudChoice(label("عدد النسخ","Copies to retain"),retention,listOf(1,5,10,20),{it.toString()},{retention=it},!busy)
         Button(enabled = !busy && schedule.frequency != BackupFrequency.DISABLED, onClick = { automaticPassword = true }) {
             Text(label("حفظ وتفعيل النسخ التلقائي", "Save and enable automatic backup"))
         }
@@ -201,7 +212,7 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                     val session=requireNotNull(accountSession)
                     val plan=PortableSync(context).prepare(client(),secret)
                     require(plan.conflicts.isEmpty() && store.session()==session)
-                    AutomaticUserSync.enable(context,secret)
+                    AutomaticUserSync.enable(context,secret,syncHours,syncWifi)
                 }
                 syncAutomatic=true;message=label("تمت جدولة المزامنة التلقائية", "Automatic sync scheduled")
             } catch(_: Exception) { message=label("تعذر تفعيل المزامنة؛ نفّذ مزامنة يدوية وراجع الصلاحيات أولًا", "Unable to enable sync; run manual sync and review authorization first") }

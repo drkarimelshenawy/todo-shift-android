@@ -22,12 +22,25 @@ object AutomaticUserSync {
     private const val WORK="exmore-user-owned-sync"
     private fun prefs(c: Context)=c.getSharedPreferences("exmore_private_sync_schedule",0)
     fun enabled(c: Context)=prefs(c).getBoolean("enabled",false) && prefs(c).getString("account",null)==GoogleAccountStore(c).account()?.email
-    fun enable(c: Context,password: CharArray) {
-        val email=requireNotNull(GoogleAccountStore(c).account()?.email)
-        check(prefs(c).edit().putString("account",email).putString("secret",AutomaticDriveBackup.protectSecret(password)).putBoolean("enabled",true).putString("status","pending").commit())
-        val request=PeriodicWorkRequestBuilder<UserOwnedSyncWorker>(8,TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+    val intervals = listOf(1, 3, 6, 8, 12, 24)
+    fun hours(c: Context): Int = prefs(c).getInt("hours", 8).takeIf { it in intervals } ?: 8
+    fun wifiOnly(c: Context): Boolean = prefs(c).getBoolean("wifiOnly", false)
+    private fun schedule(c: Context, hours: Int, wifiOnly: Boolean) {
+        require(hours in intervals)
+        val request=PeriodicWorkRequestBuilder<UserOwnedSyncWorker>(hours.toLong(),TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(if(wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(c).enqueueUniquePeriodicWork(WORK,ExistingPeriodicWorkPolicy.UPDATE,request)
+    }
+    fun updateSchedule(c: Context, hours: Int, wifiOnly: Boolean) {
+        require(hours in intervals)
+        check(prefs(c).edit().putInt("hours",hours).putBoolean("wifiOnly",wifiOnly).commit())
+        if(enabled(c)) schedule(c,hours,wifiOnly)
+    }
+    fun enable(c: Context,password: CharArray, hours: Int = hours(c), wifiOnly: Boolean = wifiOnly(c)) {
+        require(hours in intervals)
+        val email=requireNotNull(GoogleAccountStore(c).account()?.email)
+        check(prefs(c).edit().putString("account",email).putString("secret",AutomaticDriveBackup.protectSecret(password)).putBoolean("enabled",true).putString("status","pending").putInt("hours",hours).putBoolean("wifiOnly",wifiOnly).commit())
+        schedule(c,hours,wifiOnly)
     }
     fun disable(c: Context) {
         check(prefs(c).edit().putBoolean("enabled",false).remove("secret").commit())
@@ -45,6 +58,11 @@ class UserOwnedSyncWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p) 
         val c=applicationContext
         if(!AutomaticUserSync.enabled(c)) return@withContext Result.success()
         if(SyncVisibility.foreground) return@withContext Result.retry()
+        if (AutomaticUserSync.wifiOnly(c)) {
+            val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            if (cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) != true)
+                return@withContext Result.retry()
+        }
         val email=GoogleAccountStore(c).account()?.email ?: return@withContext Result.success()
         val binding=AutomaticUserSync.binding(c) ?: return@withContext Result.success()
         fun current() = !isStopped && AutomaticUserSync.isCurrent(c,email,binding)

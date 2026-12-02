@@ -415,7 +415,7 @@ fun V11CalendarScreen(
                 Box(Modifier.fillMaxWidth().height(56.dp)) {
                     FloatingActionButton(onClick={
                         if(paintMode) {finishPainterRequest++}
-                        else {paintMode=true;selectorVisible=true;paintDates=emptySet();bulkPaint=false}
+                        else {painterRequestedWorkplace=null;paintMode=true;selectorVisible=true;paintDates=emptySet();bulkPaint=false}
                     },modifier=Modifier.align(Alignment.CenterEnd).size(48.dp).testTag("calendar-paint-fab")) {
                         Icon(
                             if(paintMode) Icons.Default.Check else Icons.Default.Add,

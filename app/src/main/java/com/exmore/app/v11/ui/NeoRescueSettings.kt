@@ -298,6 +298,7 @@ private fun NeoRescueSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if(groupId=="ADVANCED")NeoSettingsRow(neoLabel("فحص سلامة البيانات","Data integrity check")) {nav.open("HEALTH")}
                 NeoSettingsHierarchy.children(groupId).forEach { id ->
                     val row = NeoFeatureCatalog.get(id)
                     if (row != null) NeoSettingsRow(neoLabel(row.ar, row.en)) {

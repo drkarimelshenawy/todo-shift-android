@@ -837,19 +837,8 @@ fun NeoModernHub(
                     }
                 }
             "HEALTH" -> {
-                var healthRevision by remember { mutableIntStateOf(0) }
                 var maintenanceTools by rememberSaveable { mutableStateOf(false) }
-                val issues = remember(db, healthRevision) { ModernOperations.health(db) }
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text(neoLabel("سلامة البيانات","Data health"),style=MaterialTheme.typography.titleMedium)
-                        Text(if(issues.isEmpty()) neoLabel("لم تُكتشف مشكلات في الفحوص الحالية","No issues found by current checks") else issues.joinToString("\n"),
-                            color=if(issues.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-                        OutlinedButton(enabled=!busy,onClick={healthRevision++;storageRevision++},modifier=Modifier.fillMaxWidth()) {
-                            Text(neoLabel("فحص البيانات الآن","Check data now"))
-                        }
-                    }
-                }
+                NeoReadOnlyIntegrityCard()
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         val inventory=storageInventory

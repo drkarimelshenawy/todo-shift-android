@@ -34,6 +34,17 @@ class PainterQueueUiTest {
             }
         }
         compose.onNodeWithContentDescription("Eraser").assertExists()
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.runOnIdle { request++ }
+        compose.waitForIdle()
+        assertTrue("No write before choosing a workplace",calls.isEmpty())
+        compose.onNodeWithText("Clinic").performClick()
+        compose.runOnIdle { request++ }
+        compose.waitForIdle()
+        assertTrue("No write before choosing a shift",calls.isEmpty())
+        compose.onNodeWithText("24h").performClick()
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.onNodeWithText("Clinic").assertExists()
         compose.runOnIdle { request++ }
         compose.waitForIdle()
         assertEquals(compose.onRoot(useUnmergedTree=true).printToString(),1,calls.size)
@@ -62,6 +73,8 @@ class PainterQueueUiTest {
                 }
             }
         }
+        compose.onNodeWithText("Clinic").performClick()
+        compose.onNodeWithText("24h").performClick()
         compose.runOnIdle { request++ };compose.waitForIdle()
         assertEquals(compose.onRoot(useUnmergedTree=true).printToString(),1,calls.size)
         compose.runOnIdle { calls[0].second(false) }

@@ -97,6 +97,12 @@ class NeoRescueUiTest {
         }
         compose.onNodeWithContentDescription("Paint shifts").performClick()
         compose.onNodeWithContentDescription("Eraser").assertExists()
+        // The approved painter flow requires a workplace and shift before mutating a day.
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.onNodeWithText("Clinic").performClick()
+        compose.onNodeWithText("24h").performClick()
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.onNodeWithText("Clinic").assertExists()
         // The complete month stays visible; do not attempt an obsolete scroll action.
         compose.onNodeWithContentDescription("2026-11-10", substring = true)
             .assertIsDisplayed().performClick()

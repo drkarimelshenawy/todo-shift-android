@@ -92,6 +92,12 @@ class PremiumPaintingActivityTest {
     @Test
     fun paintCommitReopensWithOwnershipAndNormalDayTapReturnsAfterDone() {
         ui.click("Paint shifts")
+        ui.await("Clinic")
+        assertFalse(ui.has("24h"))
+        ui.click("Clinic")
+        ui.click("24h")
+        ui.until { !ui.has("24h") }
+        assertTrue(ui.has("Clinic"))
         ui.clickDay(LocalDate.now().toString())
         val runtime = V11Runtime(RuntimeEnvironment.getApplication())
         ui.until { runtime.start().days.any { it.segments.isNotEmpty() } }

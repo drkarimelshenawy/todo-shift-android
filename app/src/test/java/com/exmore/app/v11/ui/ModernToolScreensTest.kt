@@ -103,7 +103,11 @@ class ModernToolScreensTest {
 
     @Test
     fun dataHealthScreen() {
-        open("Data health", "Repair reminder registrations")
+        open("Data health", "Check data now")
+        compose.onNodeWithText("Repair reminder registrations from records").assertDoesNotExist()
+        compose.onNodeWithText("Advanced maintenance tools").performScrollTo().performClick()
+        compose.onNodeWithText("Repair reminder registrations from records").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Check data now").assertExists()
     }
 
     @Test

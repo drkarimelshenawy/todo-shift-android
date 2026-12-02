@@ -1,6 +1,17 @@
 package com.exmore.app.vault
 
 import android.content.ContentResolver
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
+import android.os.ProxyFileDescriptorCallback
+import android.os.storage.StorageManager
+import android.graphics.pdf.PdfRenderer
+import android.graphics.Bitmap
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalContext
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -15,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -45,6 +57,10 @@ internal object VaultAttachment {
     }
 }
 @Composable internal fun VaultAttachmentPreview(record:JSONObject,unavailable:String) {
+    if(record.optString("mime")=="application/pdf"||record.optString("name").endsWith(".pdf",true)){
+        VaultPdfPreview(record,unavailable)
+        return
+    }
     var bitmap by remember(record){mutableStateOf<android.graphics.Bitmap?>(null)}
     var text by remember(record){mutableStateOf<String?>(null)}
     var loaded by remember(record){mutableStateOf(false)}
@@ -70,5 +86,70 @@ internal object VaultAttachment {
         bitmap?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxWidth())}
         text?.let{Text(it)}
         if(loaded&&bitmap==null&&text==null)Text(unavailable)
+    }
+}
+
+
+// Android's public seekable proxy descriptor serves bytes directly from memory.
+private fun renderVaultPdf(context:Context,record:JSONObject,index:Int):Pair<Bitmap,Int>{
+    val bytes=VaultAttachment.decode(record)
+    val thread=HandlerThread("vault-pdf").apply{start()}
+    var fd:ParcelFileDescriptor?=null
+    try{
+        val callback=object:ProxyFileDescriptorCallback(){
+            override fun onGetSize()=bytes.size.toLong()
+            override fun onRead(offset:Long,size:Int,data:ByteArray):Int{
+                if(offset<0||offset>=bytes.size)return 0
+                val count=minOf(size,bytes.size-offset.toInt(),data.size)
+                bytes.copyInto(data,0,offset.toInt(),offset.toInt()+count)
+                return count
+            }
+            override fun onRelease()=Unit
+        }
+        fd=requireNotNull(context.getSystemService(StorageManager::class.java))
+            .openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY,callback,Handler(thread.looper))
+        val renderer=PdfRenderer(requireNotNull(fd));fd=null
+        renderer.use{pdf->
+            require(pdf.pageCount in 1..10000&&index in 0 until pdf.pageCount)
+            pdf.openPage(index).use{page->
+                val scale=minOf(1.5f,1600f/maxOf(page.width,page.height).coerceAtLeast(1))
+                val bitmap=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),(page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                try{bitmap.eraseColor(android.graphics.Color.WHITE);page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)}
+                catch(e:Exception){bitmap.recycle();throw e}
+                return bitmap to pdf.pageCount
+            }
+        }
+    }finally{runCatching{fd?.close()};thread.quitSafely();bytes.fill(0)}
+}
+@Composable private fun VaultPdfPreview(record:JSONObject,unavailable:String){
+    val context=LocalContext.current.applicationContext
+    var page by remember(record){mutableIntStateOf(0)}
+    var count by remember(record){mutableIntStateOf(0)}
+    var bitmap by remember(record){mutableStateOf<Bitmap?>(null)}
+    var failed by remember(record){mutableStateOf(false)}
+    var loading by remember(record){mutableStateOf(true)}
+    LaunchedEffect(record,page){
+        loading=true;failed=false;bitmap=null
+        var produced:Bitmap?=null
+        try{
+            var pages=0
+            withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){
+                val result=renderVaultPdf(context,record,page);produced=result.first;pages=result.second
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            bitmap=produced;produced=null;count=pages
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){failed=true}
+        finally{produced?.recycle();loading=false}
+    }
+    Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
+        Row{
+            TextButton(enabled=!loading&&page>0,onClick={page--}){Text("‹")}
+            Text(if(count>0)"${page+1} / $count" else "PDF")
+            TextButton(enabled=!loading&&page+1<count,onClick={page++}){Text("›")}
+        }
+        if(loading)CircularProgressIndicator()
+        bitmap?.let{Image(it.asImageBitmap(),null,Modifier.fillMaxWidth())}
+        if(failed)Text(unavailable)
     }
 }

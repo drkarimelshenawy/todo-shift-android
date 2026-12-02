@@ -36,7 +36,8 @@ import org.json.JSONObject
 class VaultActivity : FragmentActivity() {
     private var session by mutableStateOf<ByteArray?>(null)
     private var generation by mutableIntStateOf(0)
-    private var active=false
+    @Volatile private var active=false
+    @Volatile private var operationEpoch=0
     private var authSignal:android.os.CancellationSignal?=null
     private val store by lazy { VaultStore(applicationContext) }
     private val uiPrefs by lazy { getSharedPreferences("exmore_vault_ui",0) }
@@ -45,6 +46,24 @@ class VaultActivity : FragmentActivity() {
     private var clipboardToken:String?=null
     private val clearClip=Runnable { clearOwnedClipboard() }
     private var exportRequested=false
+    private var resetDigest:String?=null
+    private val resetConfirmation=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+        val expected=resetDigest;resetDigest=null
+        if(result.resultCode==android.app.Activity.RESULT_OK&&expected!=null)lifecycleScope.launch{
+            transferMessage=try{
+                withContext(Dispatchers.IO){store.resetAfterDeviceConfirmation(expected)}
+                moveToken=null;generation++
+                l("تمت إعادة التأسيس. النسخة القديمة محفوظة مشفرة ولا يمكن فتحها دون مفتاحها.","Vault reset. The old encrypted copy is retained and needs its recovery key.")
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){l("تعذر إعادة التأسيس؛ لم يتم تأكيد حذف الخزنة","Reset not confirmed")}
+        }
+    }
+    private fun requestReset(expected:String){
+        val manager=getSystemService(android.app.KeyguardManager::class.java)
+        @Suppress("DEPRECATION") val request=manager?.createConfirmDeviceCredentialIntent("ExMore Vault",l("تأكيد إعادة التأسيس","Confirm vault reset"))
+        if(request==null){transferMessage=l("يجب إعداد قفل الهاتف لتأكيد إعادة التأسيس","Set a device screen lock before resetting");return}
+        resetDigest=expected;resetConfirmation.launch(request)
+    }
     private var moveToken by mutableStateOf<String?>(null)
     private var attachmentTarget:String?=null
     private var pendingAttachment by mutableStateOf<android.net.Uri?>(null)
@@ -117,7 +136,7 @@ class VaultActivity : FragmentActivity() {
     }
     private fun lock(){
         handler.removeCallbacks(idle);clearOwnedClipboard()
-        generation++;authSignal?.cancel();authSignal=null;session?.fill(0);session=null
+        operationEpoch++;generation++;authSignal?.cancel();authSignal=null;session?.fill(0);session=null
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
@@ -157,6 +176,13 @@ class VaultActivity : FragmentActivity() {
         val scope=rememberCoroutineScope();val request=generation
         var existing by remember{mutableStateOf(store.exists())}
         var recoveryMode by remember{mutableStateOf(false)}
+        var resetDialog by remember{mutableStateOf(false)}
+        var resetPhrase by remember{mutableStateOf("")}
+        var safetyCopies by remember{mutableStateOf(false)}
+        if(safetyCopies){
+            VaultSafetyCopiesScreen(null,{safetyCopies=false},{generation++},::l)
+            return
+        }
         var emptyReview by remember{mutableStateOf(false)}
         if(emptyReview){
             VaultSyncReviewScreen(null,{emptyReview=false},{generation++},::l)
@@ -226,6 +252,21 @@ class VaultActivity : FragmentActivity() {
                 }
             }
             if(existing)TextButton(enabled=!busy,onClick={recoveryMode=!recoveryMode;secret="";confirm="";kind=runCatching{store.credential()}.getOrDefault(VaultCredential.PIN)}){Text(if(recoveryMode)l("عودة","Back") else l("نسيت الرمز؟","Forgot credential?"))}
+            if(existing&&recoveryMode)TextButton(enabled=!busy,onClick={resetPhrase="";resetDialog=true}){Text(l("فقدت كل وسائل الاستعادة","I lost all recovery methods"),color=MaterialTheme.colorScheme.error)}
+            if(!existing)TextButton(enabled=!busy,onClick={safetyCopies=true}){Text(l("نسخ الأمان السابقة","Previous safety copies"))}
+            if(resetDialog)AlertDialog(onDismissRequest={if(!busy){resetDialog=false;resetPhrase=""}},
+                title={Text(l("إعادة تأسيس خزنة فارغة؟","Reset to an empty vault?"))},
+                text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(l("لن تستعيد هذه العملية البيانات. سيُعزل المحتوى القديم مشفرًا، ويتوقف نسخه ومزامنته تلقائيًا. يلزم رمز قفل الهاتف للتأكيد. اكتب RESET للمتابعة.","This does not recover your data. The old vault stays encrypted and isolated; backup and sync opt-ins are turned off. Device credential confirmation is required. Type RESET to continue."))
+                    OutlinedTextField(resetPhrase,{resetPhrase=it.take(10)},label={Text("RESET")},singleLine=true,enabled=!busy)
+                }},
+                confirmButton={TextButton(enabled=!busy&&resetPhrase=="RESET",onClick={
+                    busy=true;resetDialog=false;resetPhrase=""
+                    scope.launch{
+                        try{val expected=withContext(Dispatchers.IO){com.exmore.app.backup.Neo4BackupFormat.sha256(store.portableCiphertext())};requestReset(expected)}
+                        catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){error=l("تعذر تجهيز إعادة التأسيس","Could not prepare reset")}finally{busy=false}
+                    }
+                }){Text(l("تأكيد إعادة التأسيس","Confirm reset"),color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={resetDialog=false;resetPhrase=""}){Text(l("إلغاء","Cancel"))}})
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         }
@@ -245,6 +286,7 @@ class VaultActivity : FragmentActivity() {
         var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
         var securityCenter by remember{mutableStateOf(false)}
         var syncReview by remember{mutableStateOf(false)}
+        var safetyCopies by remember{mutableStateOf(false)}
         var authRevision by remember{mutableIntStateOf(0)}
         var changeCredential by remember{mutableStateOf(false)}
         var busy by remember{mutableStateOf(false)}
@@ -262,7 +304,11 @@ class VaultActivity : FragmentActivity() {
                 if(retained.size!=loaded.size)persist(retained)else items=loaded
             }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
-        BackHandler{if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else {lock();finish()}}
+        BackHandler{if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else {lock();finish()}}
+        if(safetyCopies){
+            VaultSafetyCopiesScreen(keyBytes,{safetyCopies=false},{lock()},::l)
+            return
+        }
         if(syncReview){
             VaultSyncReviewScreen(keyBytes,{syncReview=false},{lock()},::l)
             return
@@ -279,9 +325,10 @@ class VaultActivity : FragmentActivity() {
                 confirmButton={TextButton(enabled=!busy,onClick={
                     busy=true
                     val stable=keyBytes.copyOf()
+                    val epoch=operationEpoch
                     scope.launch{
                         try{
-                            val outcome=withContext(Dispatchers.IO){VaultNoteMove.execute(applicationContext,moving,stable)}
+                            val outcome=withContext(Dispatchers.IO){VaultNoteMove.execute(applicationContext,moving,stable){active&&operationEpoch==epoch}}
                             moveToken=null
                             transferMessage=when(outcome){
                                 VaultNoteMove.Result.MOVED->l("تم النقل والتحقق؛ حُذف الأصل","Move verified; original removed")
@@ -330,6 +377,7 @@ class VaultActivity : FragmentActivity() {
                 OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={syncReview=true},modifier=Modifier.fillMaxWidth()){
                     Text(l("مراجعة مزامنة الخزنة","Review vault sync"))
                 }
+                OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={safetyCopies=true},modifier=Modifier.fillMaxWidth()){Text(l("نسخ الأمان السابقة","Previous safety copies"))}
                 listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"app" to l("اتباع مظهر ExMore","Follow ExMore")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
                 key(authRevision) {
                     VaultPlatformAuth.Method.entries.forEach{method->
@@ -467,7 +515,7 @@ class VaultActivity : FragmentActivity() {
                 val archive=record.getJSONObject("sourceArchive")
                 AlertDialog(onDismissRequest={showSourceArchive=false},title={Text(l("الأصل وسجل التعديلات","Original and revisions"))},
                     text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                        Text(archive.optString("date"));Text(archive.optString("details"))
+                        Text(archive.optString("date"));Text(archive.optString("title"));Text(archive.optString("details"))
                         val versions=archive.optJSONArray("history")?:JSONArray()
                         repeat(versions.length()){i->val version=versions.getJSONObject(i);HorizontalDivider();Text(java.util.Date(version.optLong("savedAt")).toString());Text(version.optString("title"));Text(version.optString("details"))}
                     }},confirmButton={TextButton(onClick={showSourceArchive=false}){Text(l("إغلاق","Close"))}})

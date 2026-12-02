@@ -156,6 +156,35 @@ internal class VaultStore(context: Context) {
         val j=read()
         JSONObject().put("v",1).put("recovery",j.getString("recovery")).put("payload",j.getString("payload")).toString().toByteArray(Charsets.UTF_8)
     }
+    private fun retainCiphertext(data:ByteArray,prefix:String):File {
+        val target=File(app.noBackupFilesDir,"$prefix-${java.util.UUID.randomUUID()}.vault")
+        val safe=AtomicFile(target);val out=safe.startWrite()
+        try{out.write(data);safe.finishWrite(out)}catch(e:Exception){safe.failWrite(out);throw e}
+        require(safe.openRead().use{it.readBytes()}.contentEquals(data))
+        return target
+    }
+    /** Called only after explicit reset confirmation and OS device-credential confirmation. */
+    fun resetAfterDeviceConfirmation(expectedDigest:String)=synchronized(monitor){
+        val data=portableCiphertext()
+        require(com.exmore.app.backup.Neo4BackupFormat.sha256(data)==expectedDigest)
+        retainCiphertext(data,"vault-before-reset")
+        // Turn off outgoing sync and backup before removing the local vault.
+        VaultSync.setEnabled(app,false)
+        VaultBackupBridge.include(app,false)
+        VaultPlatformAuth.disableAll(app)
+        file.delete();check(!exists())
+        success()
+    }
+    data class SafetyCopy(val name:String,val time:Long,val size:Long)
+    fun safetyCopies():List<SafetyCopy> = synchronized(monitor){
+        app.noBackupFilesDir.listFiles().orEmpty().filter{it.isFile&&it.name.matches(Regex("vault-before-(sync|reset)-[a-f0-9-]{36}[.]vault"))}
+            .map{SafetyCopy(it.name,it.lastModified(),it.length())}.sortedByDescending{it.time}
+    }
+    fun safetyCiphertext(name:String):ByteArray=synchronized(monitor){
+        require(name.matches(Regex("vault-before-(sync|reset)-[a-f0-9-]{36}[.]vault")))
+        val f=File(app.noBackupFilesDir,name);require(f.isFile&&f.length() in 1..12L*1024*1024)
+        f.readBytes().also(VaultBackupBridge::validatePortable)
+    }
     /** Replace only an authenticated revision from the same vault; keep exact previous portable ciphertext. */
     fun replacePortable(data:ByteArray,key:ByteArray,expectedDigest:String)=synchronized(monitor){
         VaultBackupBridge.validatePortable(data)
@@ -168,12 +197,10 @@ internal class VaultStore(context: Context) {
             val incoming=JSONObject(String(data,Charsets.UTF_8))
             require(java.security.MessageDigest.isEqual(bytes(old,"recovery"),bytes(incoming,"recovery"))){"Different vault; cannot overwrite"}
             verify(incoming,stable)
-            val safe=AtomicFile(File(app.noBackupFilesDir,"vault-before-sync-${java.util.UUID.randomUUID()}.vault"))
-            val out=safe.startWrite()
-            try{out.write(local);safe.finishWrite(out)}catch(e:Exception){safe.failWrite(out);throw e}
-            require(safe.openRead().use{it.readBytes()}.contentEquals(local))
-            old.put("payload",incoming.getString("payload"));write(old)
-            verify(read(),stable)
+            retainCiphertext(local,"vault-before-sync")
+            val next=JSONObject(old.toString()).put("payload",incoming.getString("payload"))
+            try{write(next);verify(read(),stable)}
+            catch(e:Exception){runCatching{write(old)}.onFailure{e.addSuppressed(it)};throw e}
         }finally{stable.fill(0)}
     }
     /** Initial restore only; never overwrite an existing vault. Recovery authenticates the payload before write. */

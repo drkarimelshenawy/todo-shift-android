@@ -25,7 +25,7 @@ internal object VaultNoteMove {
     @Synchronized fun valid(token:String?):Boolean=ticket?.let{it.token==token&&SystemClock.elapsedRealtime()<it.expires}==true
     @Synchronized fun cancel(token:String?){if(ticket?.token==token)ticket=null}
     enum class Result { MOVED, COPIED_SOURCE_RETAINED, MOVED_CLEANUP_REVIEW }
-    fun execute(context:Context,token:String,key:ByteArray):Result=synchronized(Neo4DataGate.monitor){
+    fun execute(context:Context,token:String,key:ByteArray,mayCommit:()->Boolean):Result=synchronized(Neo4DataGate.monitor){
         val authorization=synchronized(this){require(valid(token));requireNotNull(ticket)}
         val app=context.applicationContext
         val db=V11Storage(app).load()
@@ -55,7 +55,7 @@ internal object VaultNoteMove {
         listOf("noteColors","noteBorders","notePageBorders","notePresentations","noteFolderAssignments").forEach{name->
             meta.optJSONObject(name)?.opt(source.id)?.let{decorations.put(name,it)}
         }
-        val archive=JSONObject().put("originalId",source.id).put("date",source.date)
+        val archive=JSONObject().put("originalId",source.id).put("title",source.title).put("date",source.date)
             .put("calendarId",source.calendarId?:JSONObject.NULL).put("createdAt",source.createdAt)
             .put("updatedAt",source.updatedAt).put("documentA4",source.noteDocumentA4)
             .put("tags",source.noteTags).put("details",source.details)
@@ -84,6 +84,7 @@ internal object VaultNoteMove {
         require(saved.getJSONObject("sourceArchive").toString()==archive.toString()&&saved.getJSONArray("attachments").toString()==attachments.toString())
         // Do not remove source if the app crashed, data changed, or the destination could not be read back.
         val next=db.copy(dayItems=db.dayItems.filterNot{it.id==source.id})
+        if(!mayCommit()||!valid(token)){cancel(token);return@synchronized Result.COPIED_SOURCE_RETAINED}
         try{Neo4LocalBackup(app).commitDatabase(db,next)}
         catch(_:Exception){cancel(token);return@synchronized Result.COPIED_SOURCE_RETAINED}
         cancel(token)

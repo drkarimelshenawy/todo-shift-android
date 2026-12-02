@@ -26,7 +26,7 @@ internal class VaultSync(private val context:Context) {
         private fun accountId(c:Context)=account(c)?.let{Neo4BackupFormat.sha256(it.toByteArray())}
         fun enabled(c:Context)=com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED&&
             accountId(c)?.let{it==prefs(c).getString("account",null)}==true
-        fun setEnabled(c:Context,enabled:Boolean)=synchronized(monitor){
+        fun setEnabled(c:Context,enabled:Boolean){
             val edit=prefs(c).edit()
             if(enabled){check(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED);edit.putString("account",requireNotNull(accountId(c)))}
             else edit.remove("account")
@@ -119,7 +119,7 @@ internal class VaultSync(private val context:Context) {
         var downloaded=0L
         for(entry in entries){
             checkCurrent();require(entry.size in 1..24L*1024*1024)
-            downloaded+=entry.size;require(downloaded<=192L*1024*1024){"Vault history exceeds review limit"}
+            downloaded+=entry.size;require(downloaded<=64L*1024*1024){"Vault history exceeds review limit"}
             val file=File(context.cacheDir,"vault-sync-in-${UUID.randomUUID()}.bin")
             try{
                 drive.download(entry,file)
@@ -139,11 +139,11 @@ internal class VaultSync(private val context:Context) {
         val local=store.portableCiphertext();VaultBackupBridge.validatePortable(local)
         val digest=hash(local)
         val matching=heads.singleOrNull()?.takeIf{it.digest==digest}
-        if(matching!=null){mark(account,matching.id,digest);return@synchronized Outcome.CURRENT}
+        if(matching!=null){checkCurrent();mark(account,matching.id,digest);return@synchronized Outcome.CURRENT}
         val resolved=resolvedHeads(account)==headIds&&p().getString("resolved_digest_"+account,null)==digest
         val safeUpload=heads.isEmpty()||resolved||(heads.size==1&&baseline(account)==heads.single().id&&baselineDigest(account)!=null)
         if(!safeUpload){
-            stageReview(account,digest,heads)
+            checkCurrent();stageReview(account,digest,heads)
             return@synchronized Outcome.REVIEW
         }
         require(entries.size<MAX_HISTORY){"Vault history limit; no revision deleted"}

@@ -113,6 +113,22 @@ internal class VaultStore(context: Context) {
         VaultCrypto.open(key,bytes(j,"payload"),"exmore-vault-records-v1").fill(0)
     }
     fun verifyKey(key:ByteArray)=synchronized(monitor){verify(read(),key)}
+    data class SecurityStatus(val credential:VaultCredential,val vaultId:String)
+    fun securityStatus(key:ByteArray):SecurityStatus=synchronized(monitor){
+        val j=read()
+        verify(j,key)
+        SecurityStatus(VaultCredential.valueOf(j.getString("kind")),
+            com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"recovery")))
+    }
+    /** Does not change credentials, ciphertext, or the normal unlock attempt counter. */
+    fun testRecovery(recovery:String,key:ByteArray):Long=synchronized(monitor){
+        val j=read()
+        val stable=key.copyOf()
+        try {
+            VaultCrypto.verifyRecovery(recovery,bytes(j,"recovery"),bytes(j,"payload"),stable)
+            VaultSecurityHistory.recordRecovery(app,com.exmore.app.backup.Neo4BackupFormat.sha256(bytes(j,"recovery")))
+        } finally {stable.fill(0)}
+    }
     fun changeCredential(key:ByteArray,kind:VaultCredential,secret:CharArray)=synchronized(monitor){
         val stable=key.copyOf()
         try {val j=read();verify(j,stable);localWrap(j,stable,kind,secret,true);write(j);success()}

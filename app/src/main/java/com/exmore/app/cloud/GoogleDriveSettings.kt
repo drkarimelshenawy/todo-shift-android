@@ -303,8 +303,12 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
             val file = File(context.cacheDir, "ExMore-${java.time.Instant.now().toEpochMilli()}.tdsb")
             try {
                 withContext(Dispatchers.IO) {
-                    file.outputStream().use { Neo4LocalBackup(context).exportEncrypted(db, it, BackupSection.entries.toSet(), secret) }
+                    var vaultReceipt:String?=null
+                    val session=requireNotNull(accountSession)
+                    file.outputStream().use { Neo4LocalBackup(context).exportEncrypted(db, it, BackupSection.entries.toSet(), secret,onVaultExported={id->vaultReceipt=id}) }
                     client().upload(file)
+                    check(store.session()==session)
+                    com.exmore.app.vault.VaultSecurityHistory.recordBackup(context,vaultReceipt,com.exmore.app.vault.VaultSecurityHistory.Destination.DRIVE)
                 }
                 message = label("اكتمل النسخ والتحقق بنجاح", "Backup completed and verified")
                 com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"backup_completed")

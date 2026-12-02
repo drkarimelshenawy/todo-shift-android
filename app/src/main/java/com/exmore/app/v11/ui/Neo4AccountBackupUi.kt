@@ -120,6 +120,7 @@ fun Neo4AccountBackupPage(
                     withContext(Dispatchers.IO) {
                         if (destination != null) {
                             var count = 0L
+                            var vaultReceipt:String?=null
                             val digest = java.security.MessageDigest.getInstance("SHA-256")
                             context.contentResolver.openOutputStream(destination, "wt")?.use { raw
                                 ->
@@ -146,7 +147,7 @@ fun Neo4AccountBackupPage(
                                         override fun close() = raw.close()
                                     }
                                 val secret = exportPassword ?: error("Backup password required")
-                                try { backup.exportEncrypted(db, counted, exportScope, secret) }
+                                try { backup.exportEncrypted(db, counted, exportScope, secret,onVaultExported={id->vaultReceipt=id}) }
                                 finally { secret.fill('\u0000'); exportPassword = null }
                             } ?: error("Cannot open backup destination")
                             val expected=digest.digest()
@@ -159,6 +160,7 @@ fun Neo4AccountBackupPage(
                             require(count>0 && read==count && expected.contentEquals(actual.digest())) { "Backup verification failed" }
                             LocalBackupFolder.record(app,destination)
                             cloud.localSuccess(count)
+                            com.exmore.app.vault.VaultSecurityHistory.recordBackup(app,vaultReceipt,com.exmore.app.vault.VaultSecurityHistory.Destination.LOCAL)
                             null
                         } else
                             context.contentResolver.openInputStream(source!!)?.use {

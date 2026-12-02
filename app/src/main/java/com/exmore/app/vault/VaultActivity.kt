@@ -66,6 +66,7 @@ class VaultActivity : FragmentActivity() {
                         while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=data.size);digest.update(buffer,0,n)}
                         require(total==data.size && digest.digest().contentEquals(java.security.MessageDigest.getInstance("SHA-256").digest(data)))
                     }
+                    VaultSecurityHistory.recordBackup(applicationContext,VaultSecurityHistory.receipt(data),VaultSecurityHistory.Destination.STANDALONE)
                 }
                 l("تم تصدير الخزنة المشفرة والتحقق من الملف","Encrypted vault exported and verified")
             }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){l("تعذر تأكيد تصدير الخزنة","Vault export not confirmed")}
@@ -234,6 +235,7 @@ class VaultActivity : FragmentActivity() {
         var hidden by remember{mutableStateOf(uiPrefs.getBoolean("hidden",false))}
         var edit by remember{mutableStateOf<JSONObject?>(null)}
         var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
+        var securityCenter by remember{mutableStateOf(false)}
         var authRevision by remember{mutableIntStateOf(0)}
         var changeCredential by remember{mutableStateOf(false)}
         var busy by remember{mutableStateOf(false)}
@@ -251,7 +253,11 @@ class VaultActivity : FragmentActivity() {
                 if(retained.size!=loaded.size)persist(retained)else items=loaded
             }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
-        BackHandler{lock();finish()}
+        BackHandler{if(securityCenter)securityCenter=false else {lock();finish()}}
+        if(securityCenter){
+            VaultSecurityCenter(store,keyBytes,idleSeconds,{securityCenter=false},{lock()},::l)
+            return
+        }
         val attachmentUri=pendingAttachment
         if(attachmentUri!=null && !loading && !failed) {
             AlertDialog(onDismissRequest={if(!busy){pendingAttachment=null;attachmentTarget=null}},
@@ -280,6 +286,9 @@ class VaultActivity : FragmentActivity() {
             Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={lock();finish()}){Text(l("رجوع","Back"))};Text("ExMore Vault",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={lock()}){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}}
             Row{TextButton(onClick={settings=!settings}){Text(l("الإعدادات","Settings"))};TextButton(onClick={trash=!trash}){Text(if(trash)l("السجلات","Records") else l("المهملات","Trash"))}}
             if(settings){
+                OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={securityCenter=true},modifier=Modifier.fillMaxWidth()){
+                    Text(l("مركز أمان الخزنة","Vault security center"))
+                }
                 listOf("dark" to l("داكن","Dark"),"light" to l("فاتح","Light"),"app" to l("اتباع مظهر ExMore","Follow ExMore")).forEach{(id,name)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(theme==id,{onTheme(id)});Text(name)}}
                 key(authRevision) {
                     VaultPlatformAuth.Method.entries.forEach{method->

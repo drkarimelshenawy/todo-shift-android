@@ -70,7 +70,8 @@ class Neo4LocalBackup(context: Context) :
 
     private fun exportWithHistory(
         database:V11Database,output:OutputStream,
-        requestedScope:Set<BackupSection>,includeHistory:Boolean,includeVault:Boolean=false
+        requestedScope:Set<BackupSection>,includeHistory:Boolean,includeVault:Boolean=false,
+        onVaultExported:(String)->Unit={}
     ) = dataGate {
             val scope = if (BackupSection.CASHBOOK in requestedScope) requestedScope + BackupSection.SALARY else requestedScope
             recoverIfNeeded()
@@ -130,6 +131,7 @@ class Neo4LocalBackup(context: Context) :
                 }
             if(includeVault) com.exmore.app.vault.VaultBackupBridge.export(app)?.let {
                 sections[com.exmore.app.vault.VaultBackupBridge.SECTION]=it
+                onVaultExported(com.exmore.app.vault.VaultSecurityHistory.receipt(it))
             }
             require(sections.values.sumOf { it.size.toLong() } <= Neo4BackupFormat.MAX_BYTES) {
                 "Backup exceeds 32 MiB"
@@ -185,12 +187,13 @@ class Neo4LocalBackup(context: Context) :
             }
         }
 
-    fun exportEncrypted(database: V11Database, output: OutputStream, scope: Set<BackupSection>, password: CharArray, includeVault: Boolean = com.exmore.app.vault.VaultBackupBridge.included(app)) {
+    fun exportEncrypted(database: V11Database, output: OutputStream, scope: Set<BackupSection>, password: CharArray, includeVault: Boolean = com.exmore.app.vault.VaultBackupBridge.included(app), onVaultExported:(String)->Unit={}) {
         require(EncryptedBackup.validPassword(password)) { "Use a backup passphrase of at least 12 characters with at least four distinct characters" }
         val archive = ByteArrayOutputStream()
-        exportWithHistory(database,archive,scope,true,includeVault)
+        var vaultReceipt:String?=null
+        exportWithHistory(database,archive,scope,true,includeVault){vaultReceipt=it}
         val plain = archive.toByteArray()
-        try { output.write(EncryptedBackup.encrypt(plain, password)); output.flush() }
+        try { output.write(EncryptedBackup.encrypt(plain, password)); output.flush();vaultReceipt?.let(onVaultExported) }
         finally { plain.fill(0) }
     }
 

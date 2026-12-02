@@ -20,6 +20,17 @@ internal object VaultCrypto {
         require(canonical.matches(Regex("[0-9a-fA-F]{64}")))
         return ByteArray(32) { canonical.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     }
+    /** Read-only recovery proof: authenticate the wrapped key and current payload. */
+    fun verifyRecovery(recovery: String, wrapped: ByteArray, payload: ByteArray, expectedKey: ByteArray) {
+        val recoveryBytes=decodeRecovery(recovery)
+        try {
+            val key=open(recoveryBytes,wrapped,"exmore-vault-recovery-v1")
+            try {
+                require(java.security.MessageDigest.isEqual(key,expectedKey)) { "Recovery key mismatch" }
+                open(key,payload,"exmore-vault-records-v1").fill(0)
+            } finally {key.fill(0)}
+        } finally {recoveryBytes.fill(0)}
+    }
     fun derive(secret: CharArray, salt: ByteArray): ByteArray {
         require(salt.size == 16 && secret.size in 1..256)
         val spec = PBEKeySpec(secret, salt, 600_000, 256)

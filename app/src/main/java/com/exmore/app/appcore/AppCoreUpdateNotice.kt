@@ -34,7 +34,7 @@ object AppCoreUpdateNotice {
         else -> java.util.Locale.getDefault().language == "ar"
     }
     private fun allowed(c: Context): Boolean {
-        val manager = c.getSystemService(NotificationManager::class.java)
+        val manager = c.getSystemService(NotificationManager::class.java) ?: return false
         return AppCoreNotifications.enabled(c) &&
             manager.getNotificationChannel(AppCoreNotifications.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
@@ -93,6 +93,9 @@ object AppCoreUpdateNotice {
                     .setContentTitle(if (ar) "تحديث ExMore متاح" else "ExMore update available")
                     .setContentText(if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update")
                     .setContentIntent(pending).setAutoCancel(true).build()
+                if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) return@post
                 try {
                     NotificationManagerCompat.from(c).notify(TAG, ID, notification)
                     p.edit().putInt("seen", version).putInt("posted", version).apply()

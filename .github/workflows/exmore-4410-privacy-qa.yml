@@ -39,7 +39,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/exmore.jks"
           keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD | tee "$RUNNER_TEMP/original-certificate.txt"
           grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
-      - name: Compile, whole-app unit regression and lint (Vault QA preview)
+      - name: Compile, whole-app unit regression and lint (Vault QA preview, Auth 21.4.0)
         env:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
           EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}

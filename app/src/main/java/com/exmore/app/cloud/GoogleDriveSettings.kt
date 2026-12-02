@@ -284,6 +284,8 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
                 schedule=CloudReadinessStore(context).schedule()
                 com.exmore.app.vault.VaultSync.setEnabled(context,false);vaultSyncEnabled=false
                 withContext(Dispatchers.IO) {
+                    com.exmore.app.vault.VaultSync.awaitStopped(context)
+                    check(store.session()==session)
                     val entries=(drive.list()+drive.listSync()+drive.listVaultSync()).distinctBy{it.id}
                     entries.forEach { check(store.session()==session);drive.delete(it) }
                     check(store.session()==session && drive.list().isEmpty() && drive.listSync().isEmpty() && drive.listVaultSync().isEmpty())

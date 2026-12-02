@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 88,
-  "versionName": "4.4.9",
-  "branch": "feat/exmore-persistent-config-449-20261202",
-  "baseline": "d499078615a589d6d2109f10cdfcd7ba34329e7f",
-  "classification": "Persistent AppCore config and original-key registered accounts QA; no production distribution"
+  "versionCode": 89,
+  "versionName": "4.4.10",
+  "branch": "feat/exmore-privacy-4410-20261202",
+  "baseline": "64d676121a04af85ba1d35834e0d6a48fe45df8d",
+  "classification": "Original-key signed QA candidate; Vault opt-in in QA artifact only; no production distribution"
 }

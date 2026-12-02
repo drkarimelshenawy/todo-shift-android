@@ -83,6 +83,10 @@ object AppCoreUpdateNotice {
                 clear(c)
                 AppCoreUpdateDialog.show(activity, release)
                 p.edit().putInt("seen", version).apply()
+            } else if (com.exmore.app.cloud.SyncVisibility.foreground) {
+                // Another ExMore screen (including the secure vault) is visible.
+                // Defer to MainActivity without putting a notification or dialog over that screen.
+                p.edit().putInt("seen",version).putInt("posted",version).apply()
             } else {
                 val intent = Intent(c, MainActivity::class.java).setAction(ACTION)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

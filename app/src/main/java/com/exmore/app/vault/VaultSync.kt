@@ -42,6 +42,8 @@ internal class VaultSync(private val context:Context) {
         private fun clearLineage(edit:android.content.SharedPreferences.Editor,id:String){
             listOf("base_","digest_","resolved_","resolved_digest_").forEach{edit.remove(it+id)}
         }
+        /** Call off the UI thread after disabling sync, before deleting cloud files. */
+        fun awaitStopped(c:Context)=synchronized(monitor){check(!enabled(c))}
         fun invalidateLineage(c:Context){
             val edit=prefs(c).edit()
             accountId(c)?.let{clearLineage(edit,it)}

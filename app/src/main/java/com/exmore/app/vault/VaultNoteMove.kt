@@ -34,8 +34,13 @@ internal object VaultNoteMove {
         require(db.tasks.none{it.linkedNoteId==source.id}){"Unlink tasks first"}
         require(NeoNoteDraftStore(app).read(source.id)==null){"Save or discard the pending draft first"}
         // Preserve raw rich-note format and history. Refuse oversized media instead of silently dropping it.
-        val media=NeoAttachmentStore(app).list().filter{it.owner==source.id}
+        val allMedia=NeoAttachmentStore(app).list()
+        val media=allMedia.filter{it.owner==source.id}
         require(media.size<=4)
+        // Existing cleanup deletes physical files. Never allow a shared or duplicated path
+        // to be removed while another record still references it.
+        val references=allMedia.groupingBy{it.name}.eachCount()
+        require(media.all{references[it.name]==1}){"Shared attachment requires manual review"}
         val attachments=JSONArray()
         for(a in media){
             val file=File(app.filesDir,"attachments/${a.name}")

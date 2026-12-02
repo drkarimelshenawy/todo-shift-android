@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -26,12 +25,7 @@ internal fun VaultPatternInput(
         )
     }
 
-    var pointer by remember {
-        mutableStateOf<Offset?>(null)
-    }
-
-    val primary =
-        MaterialTheme.colorScheme.primary
+    val completedCallback by rememberUpdatedState(onPatternComplete)
 
     val idle =
         MaterialTheme.colorScheme
@@ -194,9 +188,8 @@ internal fun VaultPatternInput(
                         path =
                             emptyList()
 
-                        pointer =
-                            position
-
+                        // Clear any previously accepted pattern immediately when a new gesture begins.
+                        completedCallback(emptyList())
                         nodeAt(position)
                             ?.let {
                                 addNode(it)
@@ -206,9 +199,6 @@ internal fun VaultPatternInput(
                     onDrag = {
                             change,
                             _ ->
-
-                        pointer =
-                            change.position
 
                         nodeAt(
                             change.position
@@ -221,19 +211,13 @@ internal fun VaultPatternInput(
                         val completed =
                             path
 
-                        pointer = null
-
-                        if (
-                            completed.size >= 4
-                        ) {
-                            onPatternComplete(
-                                completed
-                            )
-                        }
+                        path = emptyList()
+                        completedCallback(completed.takeIf{it.size>=6} ?: emptyList())
                     },
 
                     onDragCancel = {
-                        pointer = null
+                        path = emptyList()
+                        completedCallback(emptyList())
                     }
                 )
             }
@@ -260,76 +244,7 @@ internal fun VaultPatternInput(
             )
         }
 
-        if (false && path.size >= 2) {
-            for (
-                index in
-                0 until
-                    path.lastIndex
-            ) {
-                drawLine(
-                    color = primary,
-                    start =
-                        center(
-                            path[index]
-                        ),
-                    end =
-                        center(
-                            path[index + 1]
-                        ),
-                    strokeWidth = 8f
-                )
-            }
-        }
-
-        val last =
-            path.lastOrNull()
-
-        val currentPointer =
-            pointer
-
-        if (false && last != null &&
-            currentPointer != null
-        ) {
-            drawLine(
-                color =
-                    primary.copy(
-                        alpha = 0.55f
-                    ),
-                start =
-                    center(last),
-                end =
-                    currentPointer,
-                strokeWidth = 6f
-            )
-        }
-
-        for (index in 0..8) {
-            val selected =
-                false && index in path
-
-            drawCircle(
-                color =
-                    if (selected)
-                        primary
-                    else
-                        idle,
-                radius =
-                    if (selected)
-                        18f
-                    else
-                        14f,
-                center =
-                    center(index)
-            )
-
-            if (selected) {
-                drawCircle(
-                    color = Color.White,
-                    radius = 6f,
-                    center =
-                        center(index)
-                )
-            }
-        }
+        // Identical unselected nodes only: no trace, progress, or selected-state rendering.
+        for (index in 0..8) drawCircle(color=idle,radius=14f,center=center(index))
     }
 }

@@ -26,7 +26,17 @@ internal class VaultStore(context: Context) {
     private fun b64(b: ByteArray) = Base64.encodeToString(b,Base64.NO_WRAP)
     private fun bytes(j: JSONObject,k: String) = Base64.decode(j.getString(k),Base64.NO_WRAP)
     private fun read(): JSONObject {
-        val data=file.openRead().use { it.readBytes() }
+        val data=file.openRead().use { input ->
+            val out=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(65536)
+            while(true){
+                val n=input.read(buffer)
+                if(n<0)break
+                require(out.size()+n<=MAX){"Vault exceeds supported size"}
+                out.write(buffer,0,n)
+            }
+            out.toByteArray()
+        }
         require(data.size in 1..MAX)
         return JSONObject(String(data,Charsets.UTF_8)).also { require(it.getInt("v")==1) }
     }
@@ -36,6 +46,19 @@ internal class VaultStore(context: Context) {
         val out=file.startWrite()
         try { out.write(data);file.finishWrite(out) }
         catch(e: Exception) {file.failWrite(out);throw e}
+    }
+    /** Authenticate and verify the exact committed envelope; restore the old ciphertext on failure. */
+    private fun writeChecked(old:JSONObject,next:JSONObject,key:ByteArray){
+        verify(next,key)
+        try{
+            write(next)
+            val actual=read()
+            require(actual.toString()==next.toString()){"Vault write verification failed"}
+            verify(actual,key)
+        }catch(e:Exception){
+            runCatching{write(old);verify(read(),key)}.onFailure{e.addSuppressed(it)}
+            throw e
+        }
     }
     private fun pepper(create: Boolean): SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -112,7 +135,12 @@ internal class VaultStore(context: Context) {
         try {
             val key=try { VaultCrypto.open(recoveryBytes,bytes(j,"recovery"),"exmore-vault-recovery-v1") }
                 catch(e:Exception){failure();throw e}
-            try { verify(j,key);localWrap(j,key,kind,secret,true);write(j);success();key }
+            try {
+                verify(j,key)
+                val next=JSONObject(j.toString())
+                localWrap(next,key,kind,secret,true)
+                writeChecked(j,next,key);success();key
+            }
             catch(e:Exception){key.fill(0);throw e}
         } finally {recoveryBytes.fill(0)}
     }
@@ -150,7 +178,11 @@ internal class VaultStore(context: Context) {
     }
     fun changeCredential(key:ByteArray,kind:VaultCredential,secret:CharArray)=synchronized(monitor){
         val stable=key.copyOf()
-        try {val j=read();verify(j,stable);localWrap(j,stable,kind,secret,true);write(j);success()}
+        try {
+            val j=read();verify(j,stable)
+            val next=JSONObject(j.toString());localWrap(next,stable,kind,secret,true)
+            writeChecked(j,next,stable);success()
+        }
         finally{stable.fill(0)}
     }
     data class Snapshot(val records:String,val revision:String){
@@ -168,7 +200,13 @@ internal class VaultStore(context: Context) {
     fun saveRecords(key: ByteArray, records: String, expectedRevision:String):String = synchronized(monitor) {
         val stable=key.copyOf()
         val plain=records.toByteArray(Charsets.UTF_8)
-        try {val j=read();verify(j,stable);check(revision(j)==expectedRevision){"Vault changed; reopen before saving"};require(plain.size<=MAX/2);j.put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")));write(j);revision(j)}
+        try {
+            val j=read();verify(j,stable)
+            check(revision(j)==expectedRevision){"Vault changed; reopen before saving"}
+            require(plain.size<=MAX/2)
+            val next=JSONObject(j.toString()).put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")))
+            writeChecked(j,next,stable);revision(next)
+        }
         finally {plain.fill(0);stable.fill(0)}
     }
     fun portableCiphertext(): ByteArray = synchronized(monitor) {
@@ -266,8 +304,7 @@ internal class VaultStore(context: Context) {
             verify(incoming,stable)
             retainCiphertext(local,"vault-before-sync")
             val next=JSONObject(old.toString()).put("payload",incoming.getString("payload"))
-            try{write(next);verify(read(),stable)}
-            catch(e:Exception){runCatching{write(old)}.onFailure{e.addSuppressed(it)};throw e}
+            writeChecked(old,next,stable)
         }finally{stable.fill(0)}
     }
     /** Initial restore only; never overwrite an existing vault. Recovery authenticates the payload before write. */

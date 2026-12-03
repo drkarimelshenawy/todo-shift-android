@@ -49,6 +49,8 @@ jobs:
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
             -PEXMORE_VAULT_PREVIEW=true :app:testDebugUnitTest \
             :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+          # The cold-start navigation checks now target live Android windows only.
+          # Keep the full suite as the signing gate; no flaky-test exclusions.
       - name: Build original-key APK only after certificate acceptance
         if: steps.signing.outcome == 'success'
         env:

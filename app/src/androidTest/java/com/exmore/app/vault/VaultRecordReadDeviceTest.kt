@@ -8,7 +8,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
 import com.exmore.app.BuildConfig
 import com.exmore.app.v11.NeoAppearanceStore
 import com.exmore.app.v11.NeoDirection
@@ -140,8 +139,9 @@ class VaultRecordReadDeviceTest {
                 await("vault_attachment_zoom_in")
                 tap("vault_attachment_zoom_in")
                 tap("vault_read_attachment_next")
-                compose.onNodeWithText("second.png",useUnmergedTree=true).assertExists()
-                UiDevice.getInstance(instrument).pressBack()
+                compose.onNode(hasText("second.png") and hasAnyAncestor(hasTestTag("vault_read_attachment_dialog")),
+                    useUnmergedTree=true).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Close preview",useUnmergedTree=true).performClick()
                 await("vault_document_read_body")
                 tap("vault_read_menu")
                 tap("vault_read_delete")

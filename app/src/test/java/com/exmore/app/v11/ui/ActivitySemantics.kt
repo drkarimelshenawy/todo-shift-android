@@ -48,12 +48,22 @@ class ActivitySemantics(
                 Class.forName("android.view.WindowManagerGlobal"),
                 "getInstance",
             )
-        val modal =
-            org.robolectric.shadows.ShadowDialog.getShownDialogs().lastOrNull {
-                it.isShowing && (expectedHost == null || activity(it.context) == expectedHost) && (resumed.isEmpty() || activity(it.context) in resumed)
-            }
-        if (actions && modal != null) view(modal.window!!.decorView)
-        else ReflectionHelpers.getField<List<View>>(global, "mViews").forEach(::view)
+        val roots = ReflectionHelpers.getField<List<View>>(global, "mViews").toList()
+        // A Robolectric dialog can remain in ShadowDialog's shown history after
+        // its window has already been detached. Only a live WindowManager root
+        // can intercept the Activity's semantic actions.
+        val modalRoot =
+            org.robolectric.shadows.ShadowDialog.getShownDialogs().asReversed()
+                .firstNotNullOfOrNull { dialog ->
+                    val root = dialog.window?.peekDecorView()
+                    root.takeIf {
+                        dialog.isShowing && it != null && roots.any { candidate -> candidate === it } &&
+                            (expectedHost == null || activity(dialog.context) == expectedHost) &&
+                            (resumed.isEmpty() || activity(dialog.context) in resumed)
+                    }
+                }
+        if (actions && modalRoot != null) view(modalRoot)
+        else roots.forEach(::view)
         return all
     }
 
@@ -96,7 +106,17 @@ class ActivitySemantics(
                             } + ":selected=" + it.config.getOrNull(SemanticsProperties.Selected)
                         }
                 }
-                error("Activity condition timed out: $dump")
+                var actionable = ""
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    actionable = nodes(actions = true).filter {
+                        it.config.getOrNull(SemanticsActions.OnClick)?.action != null &&
+                            !it.config.contains(SemanticsProperties.Disabled)
+                    }.joinToString(" | ") {
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { label -> label.text } +
+                            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+                    }
+                }
+                error("Activity condition timed out: $dump; actionable: $actionable")
             }
             frame()
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
@@ -105,25 +125,22 @@ class ActivitySemantics(
     }
 
     fun click(text: String) {
+        // Resolve and invoke against the same main-thread semantic snapshot:
+        // startup and modal transitions can update the tree between callbacks.
         until {
-            var available = false
+            var clicked = false
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                available =
-                    nodes(actions = true).any {
-                        matches(it, text) &&
-                            it.config.getOrNull(SemanticsActions.OnClick)?.action != null &&
-                            !it.config.contains(SemanticsProperties.Disabled)
-                    }
-            }
-            available
-        }
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val n =
-                nodes(actions = true).last {
+                val node = nodes(actions = true).lastOrNull {
                     matches(it, text) &&
-                        it.config.getOrNull(SemanticsActions.OnClick)?.action != null
+                        it.config.getOrNull(SemanticsActions.OnClick)?.action != null &&
+                        !it.config.contains(SemanticsProperties.Disabled)
                 }
-            check(n.config[SemanticsActions.OnClick].action!!.invoke())
+                if (node != null) {
+                    check(node.config[SemanticsActions.OnClick].action!!.invoke())
+                    clicked = true
+                }
+            }
+            clicked
         }
         frame()
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))

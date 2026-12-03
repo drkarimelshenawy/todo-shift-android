@@ -155,8 +155,8 @@ object NeoFeatureCatalog {
             ),
             NeoFeature(
                 "SECURITY",
-                "قفل الحسابات والخصوصية",
-                "Finance lock and privacy",
+                "الأمان والخصوصية",
+                "Security and privacy",
                 "Settings",
                 "SECURITY",
             ),

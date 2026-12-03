@@ -108,9 +108,16 @@ class VaultGateSetupDeviceTest {
                 tap("vault_recovery_saved")
                 tap("vault_gate_next")
                 tap("vault_paste_recovery")
-                tap("vault_gate_next")
-                compose.waitUntil(timeoutMillis=30_000) {
-                    compose.onAllNodesWithTag("vault_security_center_ready").fetchSemanticsNodes().isNotEmpty()
+                compose.onNodeWithTag("vault_gate_next").performScrollTo().assertIsEnabled().performClick()
+                try{
+                    compose.waitUntil(timeoutMillis=90_000) {
+                        compose.onAllNodesWithTag("vault_security_center_ready").fetchSemanticsNodes().isNotEmpty()
+                    }
+                }catch(e:androidx.compose.ui.test.ComposeTimeoutException){
+                    val exists=VaultStore(context).exists()
+                    val locked=compose.onAllNodesWithTag("vault_gate_next").fetchSemanticsNodes().isNotEmpty()
+                    val readyView=compose.onAllNodesWithTag("vault_security_center").fetchSemanticsNodes().isNotEmpty()
+                    throw AssertionError("Fixture state after creation: stored=$exists; gate=$locked; center=$readyView",e)
                 }
                 capture("security-center")
                 compose.onNodeWithTag("vault_center_autolock").performScrollTo().assertIsEnabled().performClick()

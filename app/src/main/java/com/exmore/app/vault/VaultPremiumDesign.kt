@@ -64,7 +64,7 @@ internal val VaultDeep=Color(0xFF051422)
     val edge=if(highlight)premiumAccent()else if(dark)Color(0xFF385871)else Color.White
     Column(modifier.shadow(if(dark)2.dp else 5.dp,shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp,edge,shape).padding(padding),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
 }
-@Composable internal fun PremiumHero(title:String,subtitle:String,vault:Boolean=true,compact:Boolean=false,modifier:Modifier=Modifier){
+@Composable internal fun PremiumHero(title:String,subtitle:String,vault:Boolean=true,compact:Boolean=false,modifier:Modifier=Modifier,artHeight:Dp=118.dp){
     if(compact){
         Row(modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Column(Modifier.weight(1f)){
@@ -74,7 +74,7 @@ internal val VaultDeep=Color(0xFF051422)
             Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(if(vault)88.dp else 82.dp))
         }
     }else Column(modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(118.dp))
+        Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(artHeight))
         Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=premiumInk(),textAlign=TextAlign.Center)
         Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=premiumMuted(),textAlign=TextAlign.Center)
     }

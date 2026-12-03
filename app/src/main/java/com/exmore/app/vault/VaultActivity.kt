@@ -175,6 +175,14 @@ class VaultActivity : FragmentActivity() {
             val appAppearance=remember{com.exmore.app.v11.V11UiSettingsStore(applicationContext).load()}
             val dark=theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
             val navy=VaultDeep;val gold=VaultGold
+            SideEffect {
+                window.statusBarColor=if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
+                window.navigationBarColor=window.statusBarColor
+                androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
+                    isAppearanceLightStatusBars=!dark
+                    isAppearanceLightNavigationBars=!dark
+                }
+            }
             MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF10283E),surfaceVariant=Color(0xFF1B3448),onSurface=Color(0xFFF4F6FA),onSurfaceVariant=Color(0xFFBCC9D6),outline=Color(0xFF54738A),outlineVariant=Color(0xFF38566E)) else lightColorScheme(primary=VaultNavy,secondary=Color(0xFF987039),background=Color(0xFFF2F6FC),surface=Color.White)){
                 val rtl=when(appearance.uiDirection){
                     com.exmore.app.v11.NeoDirection.RTL->true
@@ -228,7 +236,7 @@ class VaultActivity : FragmentActivity() {
     }
     @Composable private fun VaultGateBrand(setup:Boolean){
         PremiumHero(if(setup)l("إعداد خزنة ExMore","Set up ExMore Vault")else "ExMore Vault",
-            l("مكان آمن ومشفر لحفظ بياناتك الحساسة","A private, encrypted space for your sensitive data"))
+            l("مكان آمن ومشفر لحفظ بياناتك الحساسة","A private, encrypted space for your sensitive data"),artHeight=88.dp)
     }
     @Composable private fun VaultMethodTiles(kind:VaultCredential,enabled:Boolean,change:(VaultCredential)->Unit){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -236,8 +244,8 @@ class VaultActivity : FragmentActivity() {
                 val selected=kind==k
                 val icon=when(k){VaultCredential.PIN->Icons.Rounded.Dialpad;VaultCredential.PATTERN->Icons.Rounded.Gesture;VaultCredential.PASSWORD->Icons.Rounded.Lock}
                 val shape=RoundedCornerShape(14.dp)
-                Column(Modifier.weight(1f).heightIn(min=120.dp).clip(shape).background(Brush.verticalGradient(if(selected)listOf(Color(0xFF8F7041),Color(0xFF213040))else if(premiumDark())listOf(Color(0xFF234963),Color(0xFF10283C))else listOf(Color.White,Color(0xFFE8EEF6)))).border(if(selected)2.dp else 1.dp,if(selected)VaultGold else MaterialTheme.colorScheme.outlineVariant,shape).clickable(enabled=enabled){change(k)}.testTag("vault_kind_${k.name}").padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterVertically)){
-                    Icon(icon,null,Modifier.size(29.dp),tint=if(selected)VaultGold else premiumAccent())
+                Column(Modifier.weight(1f).heightIn(min=97.dp).clip(shape).background(Brush.verticalGradient(if(selected)listOf(Color(0xFF8F7041),Color(0xFF213040))else if(premiumDark())listOf(Color(0xFF234963),Color(0xFF10283C))else listOf(Color.White,Color(0xFFE8EEF6)))).border(if(selected)2.dp else 1.dp,if(selected)VaultGold else MaterialTheme.colorScheme.outlineVariant,shape).clickable(enabled=enabled){change(k)}.testTag("vault_kind_${k.name}").padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp,Alignment.CenterVertically)){
+                    Icon(icon,null,Modifier.size(24.dp),tint=if(selected)VaultGold else premiumAccent())
                     Text(when(k){VaultCredential.PIN->"PIN";VaultCredential.PATTERN->l("النمط","Pattern");VaultCredential.PASSWORD->l("كلمة مرور","Password")},style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,color=if(selected)Color.White else premiumInk())
                     Text(when(k){VaultCredential.PIN->l("رقم سري","Numeric");VaultCredential.PATTERN->l("4 نقاط فأكثر","4+ dots");VaultCredential.PASSWORD->l("12 حرفًا فأكثر","12+ chars")},style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,color=if(selected)Color(0xFFF8E5BA)else premiumMuted())
                     RadioButton(selected,onClick=null,colors=RadioButtonDefaults.colors(selectedColor=VaultGold,unselectedColor=premiumMuted()))
@@ -288,7 +296,7 @@ class VaultActivity : FragmentActivity() {
         BackHandler(enabled=setup&&step>0||busy){previous()}
         val scroll=rememberScrollState()
         LaunchedEffect(step){scroll.scrollTo(0)}
-        Column(Modifier.fillMaxSize().premiumSurface().systemBarsPadding().imePadding().verticalScroll(scroll).padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Column(Modifier.fillMaxSize().premiumSurface().systemBarsPadding().imePadding().verticalScroll(scroll).padding(horizontal=14.dp,vertical=5.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                 Image(painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),null,Modifier.size(28.dp))
                 Column(Modifier.weight(1f)){
@@ -321,8 +329,8 @@ class VaultActivity : FragmentActivity() {
                 OutlinedTextField(recovery,{recovery=it.take(100)},label={Text(l("مفتاح الاستعادة","Recovery key"))},visualTransformation=PasswordVisualTransformation(),enabled=!busy,modifier=Modifier.fillMaxWidth())
                 TextButton(enabled=!busy,onClick={pasteRecovery()?.let{recovery=it}}){Text(l("لصق مفتاح الاستعادة","Paste recovery key"))}
             }
-            if(!setup||step==0||step==1) PremiumPanel(Modifier.fillMaxWidth()){
-                Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+            if(!setup||step==0||step==1) PremiumPanel(Modifier.fillMaxWidth(),padding=9.dp){
+                Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
                     key(kind,step){
                         CredentialInput(kind,if(step==1)confirm else secret,{if(step==1)confirm=it else secret=it},if(step==1)l("أعد إدخال الرمز","Re-enter credential")else l("رمز الخزنة","Vault credential"),!busy,setup,if(setup)pinLength else 32)
                     }

@@ -14,6 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,26 +38,43 @@ internal val VaultDeep=Color(0xFF051422)
 @Composable internal fun premiumInk()=if(premiumDark())Color(0xFFF4F6FA) else VaultNavy
 @Composable internal fun premiumMuted()=if(premiumDark())Color(0xFFBCC9D6) else Color(0xFF596575)
 @Composable internal fun premiumBackdrop()=Brush.verticalGradient(if(premiumDark())listOf(Color(0xFF10283F),VaultDeep,Color(0xFF081D30))else listOf(Color(0xFFF8FAFD),Color(0xFFE6EDF7),Color(0xFFF6F8FC)))
-@Composable internal fun PremiumPanel(modifier:Modifier=Modifier,highlight:Boolean=false,content:@Composable ColumnScope.()->Unit){
+@Composable internal fun Modifier.premiumSurface():Modifier {
+    val dark=premiumDark()
+    val backdrop=premiumBackdrop()
+    return background(backdrop).drawBehind {
+        val w=size.width
+        val h=size.height
+        repeat(3){ index->
+            val y=h*(.22f+index*.07f)
+            val curve=Path().apply {
+                moveTo(-w*.18f,y)
+                cubicTo(w*.17f,y-h*.21f,w*.61f,y+h*.13f,w*1.18f,y-h*.22f)
+            }
+            drawPath(curve,Brush.horizontalGradient(listOf(Color.Transparent,VaultGold.copy(alpha=if(index==0) .46f else .10f),Color.Transparent)),
+                style=Stroke((if(index==0) 1.3.dp else if(dark) 9.dp else 14.dp).toPx()))
+        }
+    }
+}
+@Composable internal fun PremiumPanel(modifier:Modifier=Modifier,highlight:Boolean=false,padding:Dp=12.dp,content:@Composable ColumnScope.()->Unit){
     val dark=premiumDark()
     val shape=RoundedCornerShape(18.dp)
     val colors=if(dark){
         if(highlight)listOf(Color(0xFF3C3829),Color(0xFF102639))else listOf(Color(0xFF19354C),Color(0xFF0B1E30))
     }else if(highlight)listOf(Color(0xFFFFF8E9),Color(0xFFF2E6CC))else listOf(Color.White,Color(0xFFF5F7FC))
     val edge=if(highlight)premiumAccent()else if(dark)Color(0xFF385871)else Color.White
-    Column(modifier.shadow(if(dark)2.dp else 5.dp,shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp,edge,shape).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+    Column(modifier.shadow(if(dark)2.dp else 5.dp,shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp,edge,shape).padding(padding),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
 }
-@Composable internal fun PremiumHero(title:String,subtitle:String,vault:Boolean=true,compact:Boolean=false){
+@Composable internal fun PremiumHero(title:String,subtitle:String,vault:Boolean=true,compact:Boolean=false,modifier:Modifier=Modifier){
     if(compact){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        Row(modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Column(Modifier.weight(1f)){
                 Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,color=premiumInk())
                 Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=premiumMuted())
             }
-            Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(104.dp))
+            Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(if(vault)88.dp else 82.dp))
         }
-    }else Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(126.dp))
+    }else Column(modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){
+        Image(painterResource(if(vault)R.drawable.exmore_vault_hero else R.drawable.exmore_security_shield),null,Modifier.size(118.dp))
         Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=premiumInk(),textAlign=TextAlign.Center)
         Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=premiumMuted(),textAlign=TextAlign.Center)
     }
@@ -74,14 +95,14 @@ internal val VaultDeep=Color(0xFF051422)
     }
 }
 @Composable internal fun PremiumActionRow(title:String,subtitle:String,icon:ImageVector,modifier:Modifier=Modifier,highlight:Boolean=false,enabled:Boolean=true,onClick:(()->Unit)?=null,checked:Boolean?=null,onCheckedChange:((Boolean)->Unit)?=null){
-    PremiumPanel(modifier.fillMaxWidth(),highlight){
+    PremiumPanel(modifier.fillMaxWidth(),highlight,padding=8.dp){
         val action=if(onClick!=null)Modifier.clickable(enabled=enabled,onClick=onClick)else Modifier
-        Row(Modifier.fillMaxWidth().then(action).heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(if(premiumDark())Color(0xFF23394D)else Color(0xFFF5EBD8)),contentAlignment=Alignment.Center){
-                Icon(icon,null,Modifier.size(25.dp),tint=premiumAccent())
+        Row(Modifier.fillMaxWidth().then(action).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if(premiumDark())Color(0xFF23394D)else Color(0xFFF5EBD8)),contentAlignment=Alignment.Center){
+                Icon(icon,null,Modifier.size(21.dp),tint=premiumAccent())
             }
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleMedium,color=premiumInk())
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text(title,fontWeight=FontWeight.SemiBold,style=MaterialTheme.typography.titleSmall,color=premiumInk())
                 if(subtitle.isNotEmpty())Text(subtitle,style=MaterialTheme.typography.bodySmall,color=premiumMuted())
             }
             if(checked!=null&&onCheckedChange!=null)Switch(checked,onCheckedChange,enabled=enabled,colors=SwitchDefaults.colors(checkedTrackColor=premiumAccent(),checkedThumbColor=Color.White))

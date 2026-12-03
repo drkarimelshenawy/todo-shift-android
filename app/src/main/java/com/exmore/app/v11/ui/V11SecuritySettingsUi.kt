@@ -7,7 +7,7 @@ import androidx.compose.material.icons.rounded.*
 import com.exmore.app.vault.PremiumPanel
 import com.exmore.app.vault.PremiumHero
 import com.exmore.app.vault.PremiumActionRow
-import com.exmore.app.vault.premiumBackdrop
+import com.exmore.app.vault.premiumSurface
 import com.exmore.app.vault.premiumInk
 import com.exmore.app.vault.premiumMuted
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +23,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -1359,7 +1360,7 @@ private fun SecuritySettingsContainer(
 ){
     if(!fullPage){
         AlertDialog(onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
-    }else Column(Modifier.fillMaxSize().background(premiumBackdrop()).padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    }else Column(Modifier.fillMaxSize().premiumSurface().testTag("security_privacy_overview").padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             if(!LocalNeoShellPageHeader.current)TextButton(onClick=onDismissRequest){Text(neoLiteral("رجوع","Back"))}
             Column(Modifier.weight(1f)){title()}

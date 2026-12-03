@@ -40,13 +40,21 @@ fun Neo4AccountBackupPage(
     val cloud = remember { CloudReadinessStore(app) }
     val scope = rememberCoroutineScope()
     var schedule by remember { mutableStateOf(cloud.schedule()) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var advancedLocal by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Uri?>(null) }
+    var createdInFolder by remember { mutableStateOf(false) }
+    var folder by remember { mutableStateOf(LocalBackupFolder.current(app)) }
+    var saveAs by remember { mutableStateOf(false) }
+    var lastLocation by remember { mutableStateOf(LocalBackupFolder.lastLocation(app)) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     var prepared by remember { mutableStateOf<Neo4PreparedRestore?>(null) }
     var encryptedInput by remember { mutableStateOf<ByteArray?>(null) }
     var exportPassword by remember { mutableStateOf<CharArray?>(null) }
     var requestExportPassword by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var includeVault by remember { mutableStateOf(com.exmore.app.vault.VaultBackupBridge.included(app)) }
+    var vaultMessage by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     var exportScope by remember { mutableStateOf(BackupSection.entries.toSet()) }
@@ -78,9 +86,16 @@ fun Neo4AccountBackupPage(
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/octet-stream")
         ) {
+            createdInFolder = false
             pendingExport = it
             if (it == null) { exportPassword?.fill('\u0000'); exportPassword = null }
         }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { selected ->
+        if(selected!=null) {
+            try { LocalBackupFolder.select(app,selected);folder=LocalBackupFolder.current(app);message=null }
+            catch(_:Exception) { failed=true;message=neoLiteral("اختر مجلدًا محليًا في التخزين الداخلي أو المستندات","Choose a local folder in internal storage or Documents") }
+        }
+    }
     val importPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             pendingImport = it
@@ -92,6 +107,8 @@ fun Neo4AccountBackupPage(
     LaunchedEffect(backupAuthorized, pendingExport, pendingImport) {
         if (backupAuthorized && !busy && (pendingExport != null || pendingImport != null)) {
             val destination = pendingExport
+            val removeIncomplete = createdInFolder
+            createdInFolder = false
             val source = pendingImport
             pendingExport = null
             pendingImport = null
@@ -103,12 +120,15 @@ fun Neo4AccountBackupPage(
                     withContext(Dispatchers.IO) {
                         if (destination != null) {
                             var count = 0L
+                            var vaultReceipt:String?=null
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
                             context.contentResolver.openOutputStream(destination, "wt")?.use { raw
                                 ->
                                 val counted =
                                     object : java.io.OutputStream() {
                                         override fun write(value: Int) {
                                             raw.write(value)
+                                            digest.update(value.toByte())
                                             count++
                                         }
 
@@ -118,6 +138,7 @@ fun Neo4AccountBackupPage(
                                             length: Int,
                                         ) {
                                             raw.write(buffer, offset, length)
+                                            digest.update(buffer,offset,length)
                                             count += length
                                         }
 
@@ -126,10 +147,20 @@ fun Neo4AccountBackupPage(
                                         override fun close() = raw.close()
                                     }
                                 val secret = exportPassword ?: error("Backup password required")
-                                try { backup.exportEncrypted(db, counted, exportScope, secret) }
+                                try { backup.exportEncrypted(db, counted, exportScope, secret,onVaultExported={id->vaultReceipt=id}) }
                                 finally { secret.fill('\u0000'); exportPassword = null }
                             } ?: error("Cannot open backup destination")
+                            val expected=digest.digest()
+                            val actual=java.security.MessageDigest.getInstance("SHA-256")
+                            var read=0L
+                            requireNotNull(context.contentResolver.openInputStream(destination)).use { input ->
+                                val buffer=ByteArray(65536)
+                                while(true) { val n=input.read(buffer);if(n<0)break;read+=n;require(read<=count);actual.update(buffer,0,n) }
+                            }
+                            require(count>0 && read==count && expected.contentEquals(actual.digest())) { "Backup verification failed" }
+                            LocalBackupFolder.record(app,destination)
                             cloud.localSuccess(count)
+                            com.exmore.app.vault.VaultSecurityHistory.recordBackup(app,vaultReceipt,com.exmore.app.vault.VaultSecurityHistory.Destination.LOCAL)
                             null
                         } else
                             context.contentResolver.openInputStream(source!!)?.use {
@@ -142,11 +173,16 @@ fun Neo4AccountBackupPage(
                         if (value == null) {
                             lastLocal = cloud.lastLocalSuccess()
                             lastBytes = cloud.lastLocalBytes()
+                            lastLocation = LocalBackupFolder.lastLocation(app)
                             message = neoLiteral("تم إنشاء النسخة المحلية", "Local backup created")
                             com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"backup_completed")
                         } else { restoreScope = value.preview.availableSections; prepared = value }
                     }
                     .onFailure {
+                        if(destination!=null && removeIncomplete) withContext(Dispatchers.IO) {
+                            runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver,destination) }
+                        }
+                        exportPassword?.fill('\u0000');exportPassword=null
                         if (it is BackupPasswordRequired) encryptedInput = it.envelope
                         failed = it !is BackupPasswordRequired
                         message =
@@ -184,15 +220,36 @@ fun Neo4AccountBackupPage(
         }
         return
     }
-    if (requestExportPassword) BackupExportPasswordDialog(onDismiss = { requestExportPassword = false }) { secret ->
+    if (requestExportPassword) RememberedRecoveryDialog(onDismiss = { requestExportPassword = false }) { secret ->
         exportPassword?.fill('\u0000'); exportPassword = secret; requestExportPassword = false
-        exportPicker.launch("ExMore-${java.time.LocalDate.now()}.tdsb")
+        if(saveAs) {
+            saveAs=false
+            exportPicker.launch("ExMore-${java.time.LocalDate.now()}.tdsb")
+        } else {
+            val chosen=LocalBackupFolder.current(app)
+            if(chosen==null) {
+                exportPassword?.fill('\u0000');exportPassword=null
+                folderPicker.launch(LocalBackupFolder.initial())
+            } else {
+                busy=true
+                scope.launch {
+                    try {
+                        val destination=withContext(Dispatchers.IO) { LocalBackupFolder.create(app,chosen) }
+                        createdInFolder=true;pendingExport=destination
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception) { exportPassword?.fill('\u0000');exportPassword=null;failed=true;message=neoLiteral("تعذر إنشاء الملف في المجلد","Unable to create file in the folder") }
+                    finally { busy=false }
+                }
+            }
+        }
     }
     encryptedInput?.let { envelope -> BackupImportPasswordDialog(envelope, backup, onDismiss = { encryptedInput = null }) { value ->
         restoreScope = value.preview.availableSections; prepared = value; encryptedInput = null; message = null; failed = false
     } }
+    BackHandler(enabled=page!=0 && !busy && prepared==null) { page=0 }
+    val scroll = remember(page) { androidx.compose.foundation.ScrollState(0) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!LocalNeoShellPageHeader.current)
@@ -202,32 +259,46 @@ fun Neo4AccountBackupPage(
                 neoLabel("الحساب والنسخ الاحتياطي", "Account & Backup"),
                 style = MaterialTheme.typography.titleLarge,
             )
-        Text(
-            neoLabel("نسخ محلي يعمل فعليًا", "Local backup is available"),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            neoLabel(
-                "تُشفر النسخة بكلمة مرور مستقلة. تشمل البيانات والإعدادات والتخطيطات، دون PIN أو البصمة أو مفاتيح الجهاز. تُقبل النسخ القديمة أيضًا.",
-                "Backups are encrypted with a separate password. Includes data, settings and profiles; excludes PINs, biometrics and device keys. Older ZIP and JSON backups can still be imported.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Text(
-            neoLabel(
-                "لنقل بيانات التطبيق القديم: صدّر منه نسخة كاملة مشفرة، ثم افحصها هنا واختر استبدال على تثبيت ExMore الجديد. أبقِ التطبيق القديم والنسخة حتى تراجع كل البيانات والمرفقات.",
-                "To migrate from the former app: export a full encrypted backup there, inspect it here, then choose Replace on the new ExMore installation. Keep the former app and backup until all data and attachments are verified.",
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        BackupScopeControls(exportScope) { exportScope = it }
+        if(page==0) {
+            listOf(1 to neoLabel("حسابي","My account"),2 to neoLabel("النسخ الاحتياطي المحلي","Local backup"),3 to neoLabel("Google Drive والمزامنة","Google Drive & sync")).forEach { (id,title) ->
+                OutlinedButton(onClick={page=id},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+                    Text(title,Modifier.weight(1f));Text("›")
+                }
+            }
+            if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("ExMore Vault")
+                        Text(neoLabel("تضمين الخزنة المشفرة في النسخ المحلية وDrive","Include encrypted vault in local and Drive backups"),style=MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(includeVault,{v->com.exmore.app.vault.VaultBackupBridge.include(app,v);includeVault=v},enabled=com.exmore.app.vault.VaultBackupBridge.exists(app))
+                }
+            }
+            TextButton(onClick=onPolicy){Text(neoLabel("سياسة النسخ والمزامنة","Backup & sync policy"))}
+        }
+        if(page!=0) TextButton(onClick={page=0},enabled=!busy){Text(neoLabel("‹ الحساب والبيانات","‹ Account & data"))}
+        if(page==1) GoogleAccountSettings(arabic=!LocalNeoEnglish.current)
+        if(page==3) GoogleDriveSettings(db,onImport={pendingImport=it},arabic=!LocalNeoEnglish.current,onRestored=onRestored)
+        if(page==2) {
+        Text(neoLabel("النسخ الاحتياطي المحلي","Local backup"),style=MaterialTheme.typography.titleMedium)
+        Text(neoLabel("نسخ مشفرة؛ النسخ القديمة مدعومة أيضًا.","Encrypted backups; older backups are also supported."),style=MaterialTheme.typography.bodySmall)
+        TextButton(onClick={advancedLocal=!advancedLocal}) {Text(neoLabel("خيارات النسخ المتقدمة","Advanced backup options"))}
+        if(advancedLocal) {
+            BackupScopeControls(exportScope) { exportScope=it }
+            TextButton(onClick={RecoveryKeyStore.clear(app);AutomaticDocumentBackup.disable(app);message=neoLiteral("تم إيقاف النسخ التلقائي. احتفظ بالمفتاح القديم للنسخ السابقة.","Automatic backup stopped. Keep your old key for previous backups.")}) { Text(neoLabel("نسيان مفتاح الاستعادة المحفوظ","Forget saved recovery key")) }
+            TextButton(onClick={saveAs=true;requestExportPassword=true},enabled=!busy && exportScope.isNotEmpty()){Text(neoLabel("تصدير إلى ملف آخر","Export to another file"))}
+        }
+        Text(neoLabel("مكان الحفظ","Save location"),style=MaterialTheme.typography.titleSmall)
+        Text(folder?.let(LocalBackupFolder::label) ?: neoLabel("اختر مجلد ExMore في التخزين الداخلي أو المستندات","Choose an ExMore folder in internal storage or Documents"),style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick={folderPicker.launch(folder ?: LocalBackupFolder.initial())},enabled=!busy,modifier=Modifier.fillMaxWidth()){
+            Text(neoLabel("اختيار / تغيير المجلد","Choose / change folder"))
+        }
         Button(
-            enabled = !busy && exportScope.isNotEmpty(),
-            onClick = { requestExportPassword = true },
+            enabled = !busy && exportScope.isNotEmpty() && folder!=null,
+            onClick = { saveAs=false;requestExportPassword = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(neoLabel("تصدير نسخة محلية مشفرة", "Export encrypted local backup"))
+            Text(neoLabel("نسخ الآن", "Back up now"))
         }
         OutlinedButton(
             enabled = !busy,
@@ -248,6 +319,7 @@ fun Neo4AccountBackupPage(
             else neoLabel("لا توجد نسخة محلية ناجحة مسجلة", "No successful local backup recorded"),
             style = MaterialTheme.typography.bodySmall,
         )
+        lastLocation?.let { Text(neoLabel("آخر ملف: ","Last file: ")+it,style=MaterialTheme.typography.bodySmall) }
         message?.let {
             Text(
                 it,
@@ -296,36 +368,10 @@ fun Neo4AccountBackupPage(
                 }
             }
         }
-        TextButton(onClick = onPolicy) {
-            Text(neoLabel("سياسة النسخ والمزامنة", "Backup & Sync Policy"))
-        }
         HorizontalDivider()
-        AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current)
-        HorizontalDivider()
-        GoogleAccountSettings(arabic = !LocalNeoEnglish.current)
-        GoogleDriveSettings(db, onImport = { pendingImport = it }, arabic = !LocalNeoEnglish.current, onRestored=onRestored)
-        HorizontalDivider()
-        var cloudExpanded by remember { mutableStateOf(false) }
-        TextButton(onClick = { cloudExpanded = !cloudExpanded }) {
-            Text(
-                neoLabel(
-                    "حالة النسخ التلقائي والمزامنة",
-                    "Automatic backup and sync status",
-                )
-            )
+        key(folder) { AutomaticDocumentBackupSettings(arabic = !LocalNeoEnglish.current,selectedFolder=folder,sharedFolder=true) }
         }
-        if (cloudExpanded) {
-            Text(
-                neoLabel(
-                    "المزامنة والنسخ التلقائي يُفعلان بصورة مستقلة في إعدادات Drive. الأوقات تقديرية، ويؤكد آخر نجاح اكتمال العملية فعليًا.",
-                    "Sync and automatic backup are enabled separately in Drive settings. Timing is approximate; last success confirms actual completion.",
-                )
-            )
-            Text(
-                neoLabel("راجع آخر نجاح في إعدادات Drive؛ حفظ الجدول وحده لا يؤكد اكتمال النسخ أو المزامنة.", "Review last success in Drive settings; saving a schedule alone does not confirm a completed backup or sync."),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        if(page==3) message?.let { Text(it,color=if(failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface) }
     }
     prepared?.let { pending ->
         AlertDialog(
@@ -338,6 +384,23 @@ fun Neo4AccountBackupPage(
                         RestoreMode.entries.forEach { mode -> FilterChip(selected = restoreMode == mode, onClick = { restoreMode = mode }, label = { Text(if (mode == RestoreMode.MERGE) neoLabel("دمج", "Merge") else neoLabel("استبدال", "Replace")) }) }
                     }
                     Text("${pending.preview.createdAt} • ${pending.preview.appVersion}")
+                    if(pending.preview.vaultIncluded && !com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)
+                        Text(neoLabel("النسخة تحتوي خزنة؛ إصدار التطبيق الحالي لا يتيح استعادتها. احتفظ بملف النسخة الأصلي.","This backup includes a vault. This build cannot restore it; keep the original file."),style=MaterialTheme.typography.bodySmall)
+                    if(pending.preview.vaultIncluded && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                        Text(neoLabel("تحتوي النسخة على خزنة مشفرة. استعادتها مستقلة عن البيانات العادية.","This backup includes an encrypted vault. Its restore is separate from normal data."),style=MaterialTheme.typography.bodySmall)
+                        OutlinedButton(enabled=!busy && !com.exmore.app.vault.VaultBackupBridge.exists(app),onClick={
+                            busy=true
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO){backup.stageVaultRestore(pending,pending.token)}
+                                    vaultMessage=neoLiteral("تم تجهيز الخزنة. افتح ExMore Vault وأدخل مفتاح الاستعادة.","Vault staged. Open ExMore Vault and enter the recovery key.")
+                                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                                catch(_:Exception){vaultMessage=neoLiteral("لم يتم تجهيز الخزنة؛ لم تتغير بياناتها.","Vault not staged; its data is unchanged.")}
+                                finally{busy=false}
+                            }
+                        }){Text(neoLabel("تجهيز استعادة الخزنة","Prepare vault restore"))}
+                        vaultMessage?.let{Text(it,style=MaterialTheme.typography.bodySmall)}
+                    }
                     Text(neoLabel("ملاحظات: ${pending.preview.notes} • ورديات: ${pending.preview.shifts} • أحداث: ${pending.preview.events}","Notes: ${pending.preview.notes} • shifts: ${pending.preview.shifts} • events: ${pending.preview.events}"))
                     Text(
                         neoLabel(

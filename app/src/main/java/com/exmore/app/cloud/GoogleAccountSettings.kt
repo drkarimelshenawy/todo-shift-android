@@ -8,6 +8,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,8 +30,8 @@ fun GoogleAccountSettings(arabic: Boolean) {
     val scope = rememberCoroutineScope()
     fun label(ar: String, en: String) = if (arabic) ar else en
     Text(label("حسابي", "My account"), style = MaterialTheme.typography.titleMedium)
-    Text(account?.displayName ?: label("استخدام بدون حساب", "Use without an account"))
-    account?.email?.let { Text(it) }
+    var advanced by remember { mutableStateOf(false) }
+    var confirmUnlink by remember { mutableStateOf(false) }
     val photoUrl=store.photo()
     var photo by remember(photoUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
     LaunchedEffect(photoUrl) {
@@ -47,9 +51,20 @@ fun GoogleAccountSettings(arabic: Boolean) {
             } finally {c.disconnect()}
         }.getOrNull() }
     }
-    photo?.let { Image(it.asImageBitmap(),null,Modifier.size(56.dp)) }
-    Text(label("بياناتك محفوظة على جهازك. تسجيل الدخول اختياري ولا يمنح إذن Drive تلقائيًا.",
-        "Your data stays on your device. Sign-in is optional and does not automatically grant Drive access."))
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            val image=photo
+            if(image!=null) Image(image.asImageBitmap(),null,Modifier.size(56.dp).clip(CircleShape))
+            else Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center) {
+                Text(account?.displayName?.take(1) ?: "G",style=MaterialTheme.typography.titleLarge)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(account?.displayName ?: label("استخدام بدون حساب","Use without an account"),style=MaterialTheme.typography.titleMedium)
+                account?.email?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+                Text(if(account==null)label("غير مسجل","Signed out") else label("تم تسجيل الدخول","Signed in"),style=MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
     Button(enabled = !busy && store.configured() && context is android.app.Activity, onClick = {
         busy = true; message = ""
         scope.launch {
@@ -68,7 +83,19 @@ fun GoogleAccountSettings(arabic: Boolean) {
             finally { busy = false }
         }
     }) { Text(label("تسجيل الخروج", "Sign out")) }
-    if (com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED && account != null) {
+    if(account!=null) {
+        TextButton(onClick={advanced=!advanced}) {Text(label("إعدادات الحساب المتقدمة","Advanced account settings"))}
+        if(advanced) TextButton(enabled=!busy,onClick={confirmUnlink=true}) {Text(label("إلغاء ارتباط ExMore بحساب Google","Unlink ExMore from Google"),color=MaterialTheme.colorScheme.error)}
+    }
+    if(confirmUnlink) AlertDialog(onDismissRequest={confirmUnlink=false},title={Text(label("إلغاء ارتباط الحساب؟","Unlink account?"))},
+        text={Text(label("تُسحب صلاحية Drive ويُسجل الخروج. لا نطلب حذف بيانات الهاتف أو النسخ أو سجل AppCore.","Drive access is revoked and you are signed out. No deletion of local data, backups or the AppCore record is requested."))},
+        confirmButton={TextButton(onClick={confirmUnlink=false;busy=true;scope.launch {
+            try { store.revokeDrive();store.signOut();account=null;message=label("تم إلغاء الارتباط","Account unlinked") }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){message=label("لم يتأكد إلغاء صلاحية Google؛ حاول مرة أخرى","Google revocation not confirmed; retry")}
+            finally{busy=false}
+        }}){Text(label("تأكيد","Confirm"))}},dismissButton={TextButton(onClick={confirmUnlink=false}){Text(label("إلغاء","Cancel"))}})
+    if (advanced && com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED && account != null) {
         var confirmShare by remember { mutableStateOf(false) }
         Text(label("تسجيل الحساب في AppCore اختياري", "Optional AppCore account registration"), style = MaterialTheme.typography.titleSmall)
         Text(label(

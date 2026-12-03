@@ -67,9 +67,14 @@ class V67BehaviorTest {
                 }
             }
         }
+        compose.onNodeWithText("Long").assertDoesNotExist()
+        compose.onNodeWithText("Clinic A").performClick()
         compose.onNodeWithText("Long").performClick()
+        compose.onNodeWithText("Long").assertDoesNotExist()
+        compose.onNodeWithText("Clinic A").assertExists()
         compose.onNodeWithText("Clinic B").performClick()
         compose.onNodeWithText("Long").assertExists()
+        compose.onNodeWithText("Clinic B").assertExists()
         compose.onNodeWithContentDescription("Painting tools").performClick()
         compose.onNodeWithTag("painter_tools_menu").assertExists()
         compose.onNodeWithText("Multiple dates").assertExists()

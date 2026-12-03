@@ -17,8 +17,10 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 88
-        versionName = "4.4.9"
+        versionCode = 91
+        versionName = "4.4.12"
+        // Preview remains opt-in until independent security and restore acceptance.
+        buildConfigField("boolean", "VAULT_PREVIEW_ENABLED", providers.gradleProperty("EXMORE_VAULT_PREVIEW").orElse("false").map { (it == "true").toString() }.get())
         val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()
         require(googleClient.isEmpty() || googleClient.matches(Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com")))
         buildConfigField("boolean", "REGISTERED_ACCOUNTS_ENABLED", providers.gradleProperty("EXMORE_REGISTERED_ACCOUNTS_ENABLED").orElse("false").map { (it == "true").toString() }.get())
@@ -70,7 +72,8 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    // AuthorizationClient.revokeAccess was introduced in 21.4.0 (Google release notes, 2025-07-23).
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-messaging")

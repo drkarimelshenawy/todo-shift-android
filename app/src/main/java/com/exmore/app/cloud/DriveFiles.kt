@@ -31,6 +31,8 @@ class DriveFiles(private val token: String): SyncTransport {
     }
     fun list(): List<Entry> = listFormat("exmore-encrypted-v1")
     override fun listSync(): List<Entry> = listFormat("exmore-sync-v1")
+    internal fun listVaultSync():List<Entry> = listFormat("exmore-vault-sync-v1")
+    internal fun uploadVaultSync(file:File):String = uploadFormat(file,"exmore-vault-sync-v1")
     private fun listFormat(format: String): List<Entry> {
         val result = mutableListOf<Entry>(); var page = ""
         val seenPages=mutableSetOf<String>(); var pages=0

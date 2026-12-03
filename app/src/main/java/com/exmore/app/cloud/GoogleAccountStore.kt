@@ -15,6 +15,8 @@ class GoogleAccountStore(private val context: Context) {
         CloudAccount(it, it, prefs.getString("name", null))
     }
     fun photo(): String? = prefs.getString("photo", null)
+    fun driveLinked(): Boolean = account()!=null && prefs.getBoolean("driveLinked",false)
+    fun markDriveLinked(value: Boolean) { check(prefs.edit().putBoolean("driveLinked",value).commit()) }
     // A new local session invalidates in-memory Drive tokens, even if the same email returns.
     fun session(): String? = account()?.let { prefs.getString("session", null) ?: "legacy:" + it.email }
     fun observeSession(listener: () -> Unit): AutoCloseable {
@@ -40,7 +42,12 @@ class GoogleAccountStore(private val context: Context) {
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         // id is the Google-selected account email. Never inspect a JWT as server authorization.
         require(google.id.isNotBlank())
-        if (account()?.email != google.id) { AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context) }
+        if (account()?.email != google.id) {
+            account()?.email?.let { RecoveryKeyStore.clear(context,it) }
+            AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context)
+            com.exmore.app.vault.VaultSync.setEnabled(context,false)
+            markDriveLinked(false)
+        }
         check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
             .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
@@ -62,9 +69,31 @@ class GoogleAccountStore(private val context: Context) {
             com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked)
         }
     }
-    suspend fun signOut() {
+    /** Revoke only the app's Drive scope, not the Google account on the phone or AppCore registry. */
+    suspend fun revokeDrive() {
+        val email = requireNotNull(account()?.email)
+        val originalSession = requireNotNull(session())
+        markDriveLinked(false)
+        RecoveryKeyStore.clear(context,email)
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)
+        com.exmore.app.vault.VaultSync.setEnabled(context,false)
+        check(prefs.edit().putString("session",java.util.UUID.randomUUID().toString()).commit())
+        val invalidatedSession = session()
+        check(invalidatedSession != originalSession)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val request=com.google.android.gms.auth.api.identity.RevokeAccessRequest.builder()
+                .setAccount(android.accounts.Account(email,"com.google"))
+                .setScopes(listOf(com.google.android.gms.common.api.Scope(CloudScope.DRIVE_APPDATA))).build()
+            com.google.android.gms.tasks.Tasks.await(com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(context).revokeAccess(request),30,java.util.concurrent.TimeUnit.SECONDS)
+        }
+        check(session()==invalidatedSession && account()?.email==email)
+    }
+    suspend fun signOut() {
+        account()?.email?.let { RecoveryKeyStore.clear(context,it) }
+        AutomaticDriveBackup.disable(context)
+        AutomaticUserSync.disable(context)
+        com.exmore.app.vault.VaultSync.setEnabled(context,false)
         // Complete local logout even if the credential provider is offline.
         check(prefs.edit().clear().commit())
         try { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }

@@ -140,7 +140,7 @@ fun NeoModernHub(
     var attachmentList by remember { mutableStateOf(emptyList<NeoAttachmentStore.Attachment>()) }
     var storageInventory by remember { mutableStateOf<Pair<Set<String>, Long>?>(null) }
     LaunchedEffect(section, storageRevision) {
-        if (section == "ATTACHMENTS" || section == "STORAGE") {
+        if (section == "ATTACHMENTS" || section == "STORAGE" || section == "HEALTH") {
             busy = true
             try {
                 val inventory = withContext(Dispatchers.IO) {
@@ -837,6 +837,10 @@ fun NeoModernHub(
                     }
                 }
             "HEALTH" -> {
+                var maintenanceTools by rememberSaveable { mutableStateOf(false) }
+                NeoReadOnlyIntegrityCard()
+                TextButton(onClick={maintenanceTools=!maintenanceTools}) {Text(neoLabel("أدوات الصيانة المتقدمة","Advanced maintenance tools"))}
+                if(maintenanceTools) {
                 val withSources = NeoWorkplaceSources.ensure(db, workplaces)
                 if (withSources != db)
                     OutlinedButton(
@@ -919,21 +923,13 @@ fun NeoModernHub(
                     ) {
                         Text(neoLabel("مراجعة إصلاح حالات السداد", "Review paid-status repair"))
                     }
-                val issues = ModernOperations.health(db)
-                Text(
-                    if (issues.isEmpty())
-                        neoLabel(
-                            "لم تُكتشف مشكلة بالقواعد المفحوصة",
-                            "No issues found by these checks",
-                        )
-                    else issues.joinToString("\n")
-                )
                 Text(
                     neoLabel(
                         "لا إعادة تعيين أو حذف تلقائي؛ راجع السجلات المتأثرة",
                         "No automatic reassignment or deletion; review affected records",
-                    )
+                    ),style=MaterialTheme.typography.bodySmall
                 )
+                }
             }
             "NOTIFICATIONS" -> NeoNotificationControls(db)
             "ATTACHMENTS" -> {
@@ -984,10 +980,10 @@ fun NeoModernHub(
             "STORAGE" -> {
                 val unused = storageInventory?.first.orEmpty()
                 Text(
-                    neoLabel("مساحة الملفات الخاصة: ", "Private attachment bytes: ") +
-                        (storageInventory?.second ?: 0L)
+                    neoLabel("مساحة الملفات الخاصة: ", "Private attachment storage: ") +
+                        (storageInventory?.second?.let{android.text.format.Formatter.formatFileSize(context,it)} ?: neoLabel("جارٍ الفحص","Checking"))
                 )
-                Text(neoLabel("ملفات غير مرتبطة: ", "Detached files: ") + unused.size)
+                Text(neoLabel("ملفات غير مرتبطة: ", "Detached files: ") + (storageInventory?.first?.size?.toString() ?: "—"))
                 Text(
                     neoLabel(
                         "لا تُحذف المرفقات المرتبطة أو الأرشيفات",

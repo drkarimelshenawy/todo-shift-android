@@ -35,6 +35,7 @@ object AppCoreNotifications {
         if(runCatching { FirebaseApp.getInstance().options.projectId }.getOrNull()!="appcore-2026") return
         channel(c)
         AppCoreRegistry.refreshPush(c,false)
+        AppCoreUpdateNotice.refreshSubscription(c)
         val old=prefs(c).getInt("subscribedVersion",0)
         if(!prefs(c).getBoolean("enabled",false) && old==0) return
         val messaging=FirebaseMessaging.getInstance()
@@ -68,6 +69,10 @@ object AppCoreNotifications {
         if(first(c,"opened",id)) AppCoreEventCounters.event(c,"notificationsOpened")
     }
     fun receive(c: Context,message: RemoteMessage) {
+        if(message.data["type"] == UpdateNoticeRules.TYPE) {
+            AppCoreUpdateNotice.receive(c,message.data)
+            return
+        }
         if(!enabled(c) || message.data["projectId"]!="exmore") return
         val targetVersion=message.data["targetVersion"]
         if(targetVersion!=null && targetVersion.toIntOrNull()!=BuildConfig.VERSION_CODE) return

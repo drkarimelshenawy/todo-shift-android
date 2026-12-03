@@ -1,0 +1,11 @@
+# ExMore 4.4.11 / Build 90 — Vault UX and settings closure
+Owner-authorized implementation batch, based on 7fbdeed5df3e47c4443e6f565fd4712747f02818 (latest 4.4.10 source plus staging fix).
+
+- Full-page security settings in Premium and Classic, original verification and save behavior retained. Privacy and policies owned by Security. Data integrity has one canonical entry under Data & Backup, attachment storage cleanup remains under its dedicated route.
+- Vault settings entry in the main settings list for the QA-enabled build. Authenticated direct entry to the same existing settings, plus access to the vault when the Notes entry is hidden.
+- Distinct navy/gold safe-dial icon in the Notes toolbar, shared with Vault gate branding; touch target remains 48dp.
+- New gated sequential setup: credential choice and input, confirmation using only one pattern grid, recovery-key display/copy, independent recovery-key paste or entry and cryptographic verification. PIN accepts 4–32 ASCII digits after numeric input normalization (4, 6, 8 and custom lengths), visible PIN during setup and masked on unlock. Four-digit PIN has an explicit security warning. Existing vault wraps, data, key derivation, attempt limits and recovery-key verification remain compatible.
+- The pattern gesture traces only during setup/change; normal unlock uses identical unmarked nodes. Initial down and interpolated drag positions are included. Setup state remains memory-only. FLAG_SECURE is retained, clipboard remains sensitive and time-limited; copying alone does not create a durable recovery backup.
+- Credential change is also sequential. No cloud storage architecture, app identity, signing key or distribution policy changes.
+- Added gate progression unit tests, canonical routing checks and an actual non-destructive device setup test. Device test compiled but must be executed on a physical test installation; no successful device test claimed here.
+- One workflow runs full regression and lint, builds and verifies both APKs, then stages the verified app APK for AppCore discovery only. No automatic AppCore distribution, notification or latest production release. No Main merge. The physical acceptance of vault creation, unlock, biometrics, two-device sync, and all protected functions is pending. No history compaction change.

@@ -63,12 +63,14 @@ class DocumentBackupWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p)
             check(current())
             val uri=requireNotNull(DocumentsContract.createDocument(resolver,parent,"application/octet-stream","ExMore-auto-doc-${System.currentTimeMillis()}.tdsb"))
             created=uri;val md=MessageDigest.getInstance("SHA-256")
+            var vaultReceipt:String?=null
             requireNotNull(resolver.openOutputStream(uri,"wt")).use { raw ->
-                DigestOutputStream(raw,md).use { output -> Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(),output,BackupSection.entries.toSet(),requireNotNull(secret)) }
+                DigestOutputStream(raw,md).use { output -> Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(),output,BackupSection.entries.toSet(),requireNotNull(secret),onVaultExported={id->vaultReceipt=id}) }
             }
             val expected=md.digest();val actual=MessageDigest.getInstance("SHA-256");var size=0L
             requireNotNull(resolver.openInputStream(uri)).use { input -> val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;size+=n;require(size<=32L*1024*1024+128);actual.update(b,0,n)} }
             require(size>0 && expected.contentEquals(actual.digest()));check(current());verified=true
+            com.exmore.app.vault.VaultSecurityHistory.recordBackup(c,vaultReceipt,com.exmore.app.vault.VaultSecurityHistory.Destination.LOCAL)
             p.edit().putLong("lastSuccess",System.currentTimeMillis()).putString("status","success").apply()
             runCatching {
                 val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))

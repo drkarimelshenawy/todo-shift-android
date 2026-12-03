@@ -92,6 +92,7 @@ class MainActivity : FragmentActivity() {
     private var maintenanceNoticeShown = false
     override fun onResume() {
         super.onResume()
+        val noticeTap = com.exmore.app.appcore.AppCoreUpdateNotice.resume(this, intent)
         com.exmore.app.appcore.AppCoreUpdateDialog.confirmInstalled(this)
         com.exmore.app.appcore.AppCorePilot.heartbeat(applicationContext)
         com.exmore.app.appcore.AppCoreRegistry.heartbeat(applicationContext, com.exmore.app.BuildConfig.VERSION_CODE)
@@ -106,11 +107,16 @@ class MainActivity : FragmentActivity() {
                         val ar = java.util.Locale.getDefault().language == "ar"
                         android.widget.Toast.makeText(this, if (ar) "بعض الخدمات المتصلة قيد الصيانة؛ بياناتك ووظائف التطبيق متاحة." else "Some online services are undergoing maintenance. Your data and app functions remain available.", android.widget.Toast.LENGTH_LONG).show()
                     } else if (!maintenance) maintenanceNoticeShown = false
-                    com.exmore.app.appcore.AppCoreUpdatePrompt.check(this)
+                    if (!noticeTap) com.exmore.app.appcore.AppCoreUpdatePrompt.check(this)
                     com.exmore.app.appcore.AppCoreBulletin.check(this)
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        com.exmore.app.appcore.AppCoreUpdateNotice.pause(this)
+        super.onPause()
     }
 
     private var incoming by mutableStateOf<com.exmore.app.v11.ui.NeoEntry?>(null)
@@ -129,6 +135,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.exmore.app.appcore.AppCoreUpdateNotice.openIfResumed(this, intent)
         com.exmore.app.appcore.AppCoreNotifications.opened(applicationContext,intent)
         incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
     }

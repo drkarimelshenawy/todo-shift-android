@@ -96,6 +96,14 @@ fun V11MoreScreen(
         page = V11SettingsPage.HOME
     }
 
+    if(securityOpen){
+        BackHandler { securityOpen=false }
+        V11SecuritySettingsDialog(
+            store=securityStore,current=securitySettings,onDismiss={securityOpen=false},
+            onChanged=onSecuritySettingsChange,fullPage=true,
+        )
+        return
+    }
     if (uiSettings.experience == V11Experience.PREMIUM && page == V11SettingsPage.APPEARANCE) {
         NeoAppearanceStudio(
             initialSection = studioSection,
@@ -592,14 +600,7 @@ fun V11MoreScreen(
         )
     }
 
-    if (securityOpen) {
-        V11SecuritySettingsDialog(
-            store = securityStore,
-            current = securitySettings,
-            onDismiss = { securityOpen = false },
-            onChanged = onSecuritySettingsChange,
-        )
-    }
+
 }
 
 @Composable

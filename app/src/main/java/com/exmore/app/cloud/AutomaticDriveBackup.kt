@@ -116,11 +116,13 @@ class UserDriveBackupWorker(context: Context, params: WorkerParameters) : Corout
             }
             check(current())
             secret = AutomaticDriveBackup.recoverSecret(binding)
-            file.outputStream().use { Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(), it, BackupSection.entries.toSet(), requireNotNull(secret)) }
+            var vaultReceipt:String?=null
+            file.outputStream().use { Neo4LocalBackup(c).exportEncrypted(V11Storage(c).load(), it, BackupSection.entries.toSet(), requireNotNull(secret),onVaultExported={id->vaultReceipt=id}) }
             val drive = DriveFiles(requireNotNull(auth.accessToken))
             com.exmore.app.appcore.AppCoreConnectedGate.requireAllowed()
             check(current()); drive.upload(file)
             check(current()); AutomaticDriveBackup.success(c)
+            com.exmore.app.vault.VaultSecurityHistory.recordBackup(c,vaultReceipt,com.exmore.app.vault.VaultSecurityHistory.Destination.DRIVE)
             // Retention applies only to automatic copies; manual copies are never removed.
             runCatching { drive.list().filter { it.name.startsWith("ExMore-auto-") }.drop(AutomaticDriveBackup.retention(c)).forEach { check(current()); drive.delete(it) } }
             check(current())

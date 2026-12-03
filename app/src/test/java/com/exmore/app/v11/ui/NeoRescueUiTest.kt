@@ -97,6 +97,12 @@ class NeoRescueUiTest {
         }
         compose.onNodeWithContentDescription("Paint shifts").performClick()
         compose.onNodeWithContentDescription("Eraser").assertExists()
+        // The approved painter flow requires a workplace and shift before mutating a day.
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.onNodeWithText("Clinic").performClick()
+        compose.onNodeWithText("24h").performClick()
+        compose.onNodeWithText("24h").assertDoesNotExist()
+        compose.onNodeWithText("Clinic").assertExists()
         // The complete month stays visible; do not attempt an obsolete scroll action.
         compose.onNodeWithContentDescription("2026-11-10", substring = true)
             .assertIsDisplayed().performClick()
@@ -152,7 +158,7 @@ class NeoRescueUiTest {
     }
 
     @Test
-    fun settingsHomeHasTenOrganizedGroupsAndNoToolsDump() {
+    fun settingsHomeHasOrganizedGroupsAndNoToolsDump() {
         val context = RuntimeEnvironment.getApplication()
         render {
             NeoRescueSettings(
@@ -180,6 +186,7 @@ class NeoRescueUiTest {
                 "Advanced options",
                 "About",
             )) compose.onNodeWithText(title).assertExists()
+        if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)compose.onNodeWithText("Vault settings").assertExists()
         compose.onNodeWithText("About & Advanced").assertDoesNotExist()
         compose.onNodeWithText("Smart tools and search").assertDoesNotExist()
     }

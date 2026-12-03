@@ -118,6 +118,20 @@ fun Neo4CompactHeader(
                 IconButton(onClick = onOverview, modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
                     Icon(Icons.Rounded.Search, neoLabel("بحث", "Search"))
                 }
+            if (destination == "Notes" && com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) {
+                val context=androidx.compose.ui.platform.LocalContext.current
+                val prefs=remember{context.getSharedPreferences("exmore_vault_ui",0)}
+                var hidden by remember{mutableStateOf(prefs.getBoolean("hidden",false))}
+                DisposableEffect(prefs){
+                    val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,name->if(name=="hidden")hidden=prefs.getBoolean("hidden",false)}
+                    prefs.registerOnSharedPreferenceChangeListener(listener)
+                    onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+                }
+                if(!hidden) IconButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))},modifier=Modifier.size(48.dp)) {
+                    Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),
+                        neoLabel("الخزنة السرية","ExMore Vault"),Modifier.size(32.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
+                }
+            }
             if (neoHasHeaderContextActions(destination))
                 NeoContextActions(destination)
             if (showMoney)

@@ -160,6 +160,7 @@ object NeoFeatureCatalog {
                 "Settings",
                 "SECURITY",
             ),
+            NeoFeature("VAULT_SETTINGS","إعدادات الخزنة","Vault settings","Settings","VAULT_SETTINGS","خزنة سرية vault pin recovery fingerprint"),
             NeoFeature(
                 "BACKUP",
                 "النسخ والاستعادة والحساب",
@@ -167,14 +168,14 @@ object NeoFeatureCatalog {
                 "Settings",
                 "DATA",
             ),
-            NeoFeature("HEALTH", "سلامة البيانات", "Data health", "Settings", "DATA"),
+            NeoFeature("HEALTH", "فحص سلامة البيانات", "Data health", "Settings", "DATA"),
             NeoFeature("STORAGE", "مساحة المرفقات", "Attachment storage", "Settings", "DATA"),
             NeoFeature(
                 "LEGAL",
                 "الخصوصية والسياسات",
                 "Privacy and policies",
                 "Settings",
-                "ADVANCED",
+                "SECURITY",
             ),
             NeoFeature("LAUNCH", "شاشة البداية الافتراضية", "Default start screen", "Settings", "APPEARANCE"),
             NeoFeature("PERFORMANCE", "وضع الأداء", "Performance mode", "Settings", "ADVANCED"),
@@ -241,7 +242,7 @@ object NeoFeatureRoutePolicy {
     private val dedicatedSettings = setOf(
         "APPEARANCE", "LANGUAGE", "UI_DIRECTION", "NAV_DIRECTION",
         "GRID_DIRECTION", "WEEKDAY_DIRECTION", "WIDGETS",
-        "SECURITY", "BACKUP", "LEGAL",
+        "SECURITY", "VAULT_SETTINGS", "BACKUP", "LEGAL",
     )
     fun isSettingsPage(id: String): Boolean =
         id in dedicatedSettings || id in NeoSettingsHierarchy.inlinePages
@@ -250,7 +251,7 @@ object NeoFeatureRoutePolicy {
 object NeoSettingsHierarchy {
     val rootGroups = listOf(
         "APPEARANCE", "LANGUAGE", "SECTIONS", "NOTIFICATIONS", "WIDGETS", "SHORTCUTS",
-        "SECURITY", "DATA", "ADVANCED", "ABOUT",
+        "SECURITY", "VAULT_SETTINGS", "DATA", "ADVANCED", "ABOUT",
     )
     val sectionGroups = listOf("CALENDAR", "TASKS", "NOTES", "SALARY", "CASHBOOK")
     val inlinePages = setOf(
@@ -267,7 +268,8 @@ object NeoSettingsHierarchy {
         "SALARY" -> listOf("RATES", "STATEMENT")
         "CASHBOOK" -> listOf("FINANCE_DISPLAY")
         "DATA" -> listOf("BACKUP", "HEALTH", "STORAGE")
-        "ADVANCED" -> listOf("LEGAL", "PERFORMANCE", "USAGE", "LEGACY")
+        "SECURITY" -> listOf("LEGAL")
+        "ADVANCED" -> listOf("PERFORMANCE", "USAGE", "LEGACY")
         else -> emptyList()
     }
 

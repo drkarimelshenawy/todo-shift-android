@@ -17,7 +17,7 @@ class NeoFeatureRoutingAuditTest {
         for (id in NeoSettingsHierarchy.inlinePages +
             setOf("APPEARANCE", "LANGUAGE", "UI_DIRECTION", "NAV_DIRECTION",
                 "GRID_DIRECTION", "WEEKDAY_DIRECTION", "WIDGETS",
-                "SECURITY", "BACKUP", "LEGAL")) {
+                "SECURITY", "VAULT_SETTINGS", "BACKUP", "LEGAL")) {
             assertTrue("$id must keep settings owner",
                 NeoFeatureRoutePolicy.isSettingsPage(id))
         }

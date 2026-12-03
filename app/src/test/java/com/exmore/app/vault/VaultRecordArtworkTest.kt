@@ -30,4 +30,22 @@ class VaultRecordArtworkTest {
             .put("value","private@gmail.com").put("category","Hidden")
         assertNull(record.vaultArtwork())
     }
+    @Test fun brandedChoicesUseDistinctOfflineLogosWithoutReplacingGenericChoices() {
+        val accounts = VaultArtwork.choices(VaultTemplate.ACCOUNT).filter { !it.isWallet && it != VaultArtwork.EMAIL }
+        val wallets = VaultArtwork.choices(VaultTemplate.WALLET).filter { it != VaultArtwork.WALLET }
+        val logoIds = (accounts + wallets).map { it.officialLogoRes() }
+        assertTrue(logoIds.none { it == null })
+        assertEquals(logoIds.size, logoIds.toSet().size)
+        assertNull(VaultArtwork.EMAIL.officialLogoRes())
+        assertNull(VaultArtwork.WALLET.officialLogoRes())
+        assertNull(VaultArtwork.CREDIT.officialLogoRes())
+
+        val bankLogos = VaultBankArtwork.entries.mapNotNull { it.officialLogoRes() }
+        assertEquals(VaultBankArtwork.entries.size, bankLogos.size)
+        assertEquals(bankLogos.size, bankLogos.toSet().size)
+        listOf(VaultBankArtwork.NBE, VaultBankArtwork.MISR, VaultBankArtwork.CIB).forEach {
+            assertNotNull(it.officialLogoRes())
+            assertEquals(it, VaultBankArtwork.resolve(JSONObject().put("bankArtwork", it.name)))
+        }
+    }
 }

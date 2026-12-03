@@ -3,7 +3,6 @@ package com.exmore.app.vault
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
-import com.exmore.app.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,30 +28,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
-internal enum class VaultArtwork(val label: String, val ar: String, val tint: Long, val mark: String = "") {
+internal enum class VaultArtwork(val label: String, val ar: String, val tint: Long, val isWallet: Boolean = false) {
     GMAIL("Gmail","Gmail",0xFFDA3E35),
-    OUTLOOK("Outlook","Outlook",0xFF087CCD,"O"),
-    YAHOO("Yahoo Mail","Yahoo Mail",0xFF681BC9,"Y!"),
+    OUTLOOK("Outlook","Outlook",0xFF087CCD),
+    YAHOO("Yahoo Mail","Yahoo Mail",0xFF681BC9),
     ICLOUD("iCloud Mail","iCloud Mail",0xFF2186C3),
-    PROTON("Proton Mail","Proton Mail",0xFF6254D9,"P"),
+    PROTON("Proton Mail","Proton Mail",0xFF6254D9),
     EMAIL("Other email","بريد إلكتروني آخر",0xFF476D98),
-    FACEBOOK("Facebook","Facebook",0xFF1862D6,"f"),
-    X("X / Twitter","X / Twitter",0xFF121820,"𝕏"),
+    FACEBOOK("Facebook","Facebook",0xFF1862D6),
+    X("X / Twitter","X / Twitter",0xFF121820),
     TIKTOK("TikTok","TikTok",0xFF18232D),
     INSTAGRAM("Instagram","Instagram",0xFFAC2780),
     WHATSAPP("WhatsApp","WhatsApp",0xFF08795E),
     TELEGRAM("Telegram","Telegram",0xFF187DA8),
-    LINKEDIN("LinkedIn","LinkedIn",0xFF0969A2,"in"),
+    LINKEDIN("LinkedIn","LinkedIn",0xFF0969A2),
+    SNAPCHAT("Snapchat","Snapchat",0xFFFFFC00),
+    YOUTUBE("YouTube","YouTube",0xFFFF0033),
+    DISCORD("Discord","Discord",0xFF5865F2),
+    REDDIT("Reddit","Reddit",0xFFFF4500),
+    SIGNAL("Signal","Signal",0xFF3A76F0),
+    THREADS("Threads","Threads",0xFF111111),
+    NETFLIX("Netflix","Netflix",0xFFE50914),
+    SPOTIFY("Spotify","Spotify",0xFF1ED760),
+    AMAZON("Amazon","Amazon",0xFFFF9900),
+    GITHUB("GitHub","GitHub",0xFF24292F),
     CREDIT("Credit card","بطاقة ائتمان",0xFF98713C),
     DEBIT("Debit card","بطاقة خصم مباشر",0xFF227F87),
-    INSTAPAY("InstaPay","إنستا باي",0xFF552194,"IP"),
-    VODAFONE("Vodafone Cash","فودافون كاش",0xFFD01E2C,"V"),
-    ETISALAT("e& Cash","اتصالات كاش",0xFFCF273C,"e&"),
-    ORANGE("Orange Cash","أورنج كاش",0xFFAD4800),
-    WE("WE Pay","WE Pay",0xFF67158F,"WE"),
-    WALLET("Other wallet","محفظة أخرى",0xFF375692);
-
-    val isWallet get() = ordinal >= INSTAPAY.ordinal
+    INSTAPAY("InstaPay","إنستا باي",0xFF552194, isWallet = true),
+    VODAFONE("Vodafone Cash","فودافون كاش",0xFFD01E2C, isWallet = true),
+    ETISALAT("e& Cash","اتصالات كاش",0xFFCF273C, isWallet = true),
+    ORANGE("Orange Cash","أورنج كاش",0xFFAD4800, isWallet = true),
+    WE("WE Pay","WE Pay",0xFF67158F, isWallet = true),
+    QNB_WALLET("QNB Egypt E-Wallet","محفظة QNB مصر",0xFF842145, isWallet = true),
+    WALLET("Other wallet","محفظة أخرى",0xFF375692, isWallet = true);
 
     companion object {
         fun select(id:String) = entries.firstOrNull { it.name == id }
@@ -104,20 +112,13 @@ internal fun VaultTemplate.symbol():ImageVector = when(this) {
 
 @Composable internal fun VaultArtworkBadge(art:VaultArtwork?, fallback:ImageVector, modifier:Modifier=Modifier, legacy:String="") {
     val bg = Color(art?.tint ?: if(premiumDark()) 0xFF243F55 else 0xFFF5E6C5)
-    Box(modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(bg),contentAlignment=Alignment.Center) {
-        when(art) {
-            VaultArtwork.GMAIL -> Canvas(Modifier.size(42.dp).background(Color(0xFFFFF7F4)).padding(8.dp)) {
-                val w=size.width; val h=size.height; val t=3.5.dp.toPx()
-                listOf(
-                    Triple(Color(0xFF4285F4), Offset(.12f*w,.88f*h), Offset(.12f*w,.25f*h)),
-                    Triple(Color(0xFF34A853), Offset(.88f*w,.88f*h), Offset(.88f*w,.25f*h)),
-                    Triple(Color(0xFFEA4335), Offset(.12f*w,.25f*h), Offset(.5f*w,.55f*h)),
-                    Triple(Color(0xFFFBBC04), Offset(.5f*w,.55f*h), Offset(.88f*w,.25f*h))
-                ).forEach { (c,a,b) -> drawLine(c,a,b,t,StrokeCap.Round) }
-            }
-            VaultArtwork.TIKTOK -> Box(contentAlignment=Alignment.Center) {
-                Image(painterResource(R.drawable.vault_brand_tiktok),null,Modifier.size(23.dp))
-            }
+    val logo = art?.officialLogoRes()
+    Box(modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(
+        if (logo != null) Color.White else bg
+    ),contentAlignment=Alignment.Center) {
+        if (logo != null) {
+            Image(painterResource(logo),null,Modifier.size(34.dp))
+        } else when(art) {
             VaultArtwork.CREDIT, VaultArtwork.DEBIT -> Canvas(Modifier.size(34.dp,24.dp)) {
                 val w=size.width; val h=size.height
                 val colors=if(art==VaultArtwork.CREDIT) listOf(Color(0xFFFFE4A5),Color(0xFFCF9E47)) else listOf(Color(0xFFAFF1F0),Color(0xFF50AFC0))
@@ -126,19 +127,9 @@ internal fun VaultTemplate.symbol():ImageVector = when(this) {
                 drawLine(bg,Offset(w*.14f,h*.72f),Offset(w*.55f,h*.72f),2.dp.toPx(),StrokeCap.Round)
                 drawCircle(bg,h*.10f,Offset(w*.80f,h*.70f))
             }
-            VaultArtwork.INSTAGRAM -> Image(painterResource(R.drawable.vault_brand_instagram),null,Modifier.size(23.dp))
-            VaultArtwork.WHATSAPP -> Image(painterResource(R.drawable.vault_brand_whatsapp),null,Modifier.size(23.dp))
-            VaultArtwork.TELEGRAM -> Image(painterResource(R.drawable.vault_brand_telegram),null,Modifier.size(23.dp))
-            VaultArtwork.ICLOUD -> Image(painterResource(R.drawable.vault_brand_icloud),null,Modifier.size(23.dp))
-            VaultArtwork.FACEBOOK -> Image(painterResource(R.drawable.vault_brand_facebook),null,Modifier.size(23.dp))
-            VaultArtwork.X -> Image(painterResource(R.drawable.vault_brand_x),null,Modifier.size(23.dp))
-            VaultArtwork.PROTON -> Image(painterResource(R.drawable.vault_brand_protonmail),null,Modifier.size(23.dp))
-            VaultArtwork.VODAFONE -> Image(painterResource(R.drawable.vault_brand_vodafone),null,Modifier.size(23.dp))
-            VaultArtwork.ORANGE -> Image(painterResource(R.drawable.vault_brand_orange),null,Modifier.size(23.dp))
             VaultArtwork.EMAIL -> Icon(Icons.Rounded.Email,null,Modifier.size(23.dp),tint=Color.White)
-            VaultArtwork.WALLET -> Icon(Icons.Rounded.AccountBalanceWallet,null,Modifier.size(23.dp),tint=Color.White)
             null -> if(legacy in listOf("🔒","🔑","💳","📄","📝")) Text(legacy) else Icon(fallback,null,Modifier.size(23.dp),tint=premiumAccent())
-            else -> Text(art.mark,color=Color.White,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Black)
+            else -> Icon(fallback,null,Modifier.size(23.dp),tint=Color.White)
         }
     }
 }

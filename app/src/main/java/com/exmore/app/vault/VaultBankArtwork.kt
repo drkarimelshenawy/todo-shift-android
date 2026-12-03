@@ -1,25 +1,24 @@
 package com.exmore.app.vault
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 import java.util.Locale
 
-/** Distinct local bank badges. Brand initials identify the bank without external logo requests. */
+/** Stable bank IDs and historical aliases; display assets live in the offline logo catalog. */
 internal enum class VaultBankArtwork(val arabic:String,val english:String,val mark:String,val tint:Long) {
     NBE("البنك الأهلي المصري","National Bank of Egypt","NBE",0xff145740),
     MISR("بنك مصر","Banque Misr","BM",0xff871633),
@@ -51,7 +50,12 @@ internal enum class VaultBankArtwork(val arabic:String,val english:String,val ma
     ATTIJARI("التجاري وفا بنك إيجيبت","Attijariwafa Bank Egypt","AWB",0xff8B5415),
     MASHREQ("بنك المشرق","Mashreq Egypt","MQ",0xffA74C22),
     MED("ميد بنك","MIDBANK","MID",0xff14504D),
-    NASSER("بنك ناصر الاجتماعي","Nasser Social Bank","NSB",0xff785622);
+    NASSER("بنك ناصر الاجتماعي","Nasser Social Bank","NSB",0xff785622),
+    AL_BARAKA("بنك البركة مصر","Al Baraka Bank Egypt","ALB",0xff3A4036),
+    AIB("البنك العربي الدولي","Arab International Bank","AIB",0xff705321),
+    CITI("سيتي بنك مصر","Citi Egypt","CITI",0xff185A87),
+    BANKNXT("بنك نكست","Bank NXT","NXT",0xff26414B),
+    IDB("بنك التنمية الصناعية","Industrial Development Bank","IDB",0xff20538C);
 
     companion object {
         fun resolve(record:JSONObject):VaultBankArtwork? {
@@ -71,9 +75,11 @@ internal enum class VaultBankArtwork(val arabic:String,val english:String,val ma
 }
 
 @Composable internal fun VaultBankIcon(bank:VaultBankArtwork?,modifier:Modifier=Modifier){
+    val logo = bank?.officialLogoRes()
     Box(modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(
-        bank?.let{Color(it.tint)} ?: if(premiumDark())Color(0xff243F55)else Color(0xffF5E6C5)),contentAlignment=Alignment.Center) {
-        if(bank==null)Icon(Icons.Rounded.AccountBalance,null,tint=premiumAccent(),modifier=Modifier.size(24.dp))
-        else Text(bank.mark,style=MaterialTheme.typography.labelMedium,color=Color.White,fontWeight=FontWeight.Black,maxLines=1)
+        if (logo != null) Color.White else if(premiumDark())Color(0xff243F55)else Color(0xffF5E6C5)
+    ),contentAlignment=Alignment.Center) {
+        if(logo != null) Image(painterResource(logo),null,Modifier.size(36.dp))
+        else Icon(Icons.Rounded.AccountBalance,null,tint=premiumAccent(),modifier=Modifier.size(24.dp))
     }
 }

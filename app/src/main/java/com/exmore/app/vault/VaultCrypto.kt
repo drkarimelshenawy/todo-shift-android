@@ -63,7 +63,7 @@ internal object VaultCrypto {
 internal enum class VaultCredential {
     PATTERN, PIN, PASSWORD;
     fun valid(value: CharArray): Boolean = when(this) {
-        PATTERN -> value.size in 6..9 && value.all { it in '0'..'8' } && value.toSet().size == value.size
+        PATTERN -> value.size in 4..9 && value.all { it in '0'..'8' } && value.toSet().size == value.size
         PIN -> value.size in 4..32 && value.all { it in '0'..'9' }
         PASSWORD -> value.size in 12..256
     }

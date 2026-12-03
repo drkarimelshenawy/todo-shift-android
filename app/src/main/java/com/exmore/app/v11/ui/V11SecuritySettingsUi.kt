@@ -2,6 +2,14 @@ package com.exmore.app.v11.ui
 
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.*
+import com.exmore.app.vault.PremiumPanel
+import com.exmore.app.vault.PremiumHero
+import com.exmore.app.vault.PremiumActionRow
+import com.exmore.app.vault.premiumBackdrop
+import com.exmore.app.vault.premiumInk
+import com.exmore.app.vault.premiumMuted
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -43,6 +51,7 @@ fun V11SecuritySettingsDialog(
     onChanged: (V11SecuritySettings) -> Unit,
     fullPage: Boolean = false,
     onLegal: (() -> Unit)? = null,
+    onVault: (() -> Unit)? = null,
 ) {
     val saveRunner = rememberNeoSecurityVerifier()
     val context = LocalContext.current
@@ -94,6 +103,10 @@ fun V11SecuritySettingsDialog(
             BiometricManager.BIOMETRIC_SUCCESS
     }
 
+    var showMethod by remember { mutableStateOf(!fullPage) }
+    var enableAppAfterCredential by remember { mutableStateOf(false) }
+    var showRecovery by remember { mutableStateOf(!fullPage) }
+    var showSections by remember { mutableStateOf(!fullPage) }
     val protectionAvailable =
         settings.mode != V11LockMode.NONE ||
             settings.biometricEnabled
@@ -136,38 +149,7 @@ fun V11SecuritySettingsDialog(
         }
     }
 
-    SecuritySettingsContainer(
-        fullPage = fullPage,
-        onDismissRequest = onDismiss,
-
-        title = {
-            Column {
-                Text(
-                    neoLiteral("الأمان والخصوصية", "Privacy and security"),
-                    fontWeight = FontWeight.Black
-                )
-
-                Text(
-                    neoLiteral("إدارة حماية التطبيق والأقسام", "Manage application and section protection"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color =
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-
-        text = {
-            Column(
-                modifier =
-                    Modifier.verticalScroll(
-                        rememberScrollState()
-                    )
-            ) {
-                if(onLegal!=null) {
-                    NeoSettingsRow(neoLabel("الخصوصية والسياسات","Privacy and policies"),onClick=onLegal)
-                    HorizontalDivider()
-                }
-                NeoRecoverySetup(store)
+    val methodContent: @Composable ()->Unit = {
                 SecuritySectionTitle(
                     neoLiteral("طريقة الحماية الأساسية", "Primary authentication method")
                 )
@@ -282,6 +264,63 @@ fun V11SecuritySettingsDialog(
                     }
                 )
 
+
+    }
+    SecuritySettingsContainer(
+        fullPage = fullPage,
+        onDismissRequest = onDismiss,
+
+        title = {
+            if(!fullPage)Column {
+                Text(
+                    neoLiteral("الأمان والخصوصية", "Privacy and security"),
+                    fontWeight = FontWeight.Black
+                )
+
+                Text(
+                    neoLiteral("إدارة حماية التطبيق والأقسام", "Manage application and section protection"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+
+        text = {
+            Column(
+                modifier =
+                    Modifier.verticalScroll(
+                        rememberScrollState()
+                    )
+            ) {
+                if(fullPage){
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        PremiumHero(neoLiteral("الأمان والخصوصية","Security & privacy"),neoLiteral("حماية بياناتك ومعلوماتك في ExMore","Protect your data in ExMore"),vault=false,compact=true)
+                        PremiumPanel(Modifier.fillMaxWidth()){
+                            PremiumActionRow(neoLiteral("قفل التطبيق","App lock"),neoLiteral("تأمين الدخول إلى التطبيق","Require authentication before opening the app"),Icons.Rounded.Lock,checked=settings.protectApplication,onCheckedChange={v->
+                                if(v&&!protectionAvailable){showMethod=true;enableAppAfterCredential=true;message=neoLiteral("حدد طريقة الحماية أولًا ثم فعّل القفل","Choose a protection method first, then enable app lock")}
+                                else settings=settings.copy(protectApplication=v)
+                            })
+                            HorizontalDivider()
+                            PremiumActionRow(neoLiteral("تغيير رمز القفل","Change lock credential"),when(settings.mode){V11LockMode.NONE->neoLiteral("اختر PIN أو النمط","Choose PIN or pattern");V11LockMode.PIN->"PIN";V11LockMode.PATTERN->neoLiteral("النمط","Pattern")},Icons.Rounded.Edit,onClick={showMethod=!showMethod})
+                        }
+                        if(showMethod)PremiumPanel(Modifier.fillMaxWidth()){methodContent()}
+                        if(onVault!=null&&com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)PremiumActionRow(neoLiteral("إعدادات الخزنة","Vault settings"),neoLiteral("حماية ملاحظاتك وملفاتك الحساسة","Protect sensitive notes and files"),Icons.Rounded.Lock,highlight=true,onClick=onVault)
+                        PremiumActionRow(neoLiteral("البصمة","Biometrics"),if(biometricAvailable)neoLiteral("استخدام البصمة للدخول السريع والآمن","Use biometrics for quick access")else neoLiteral("التحقق البيومتري غير متاح","Biometrics unavailable"),Icons.Rounded.Fingerprint,checked=settings.biometricEnabled,enabled=biometricAvailable,onCheckedChange={settings=settings.copy(biometricEnabled=it);message=null})
+                        PremiumActionRow(neoLiteral("مفتاح الاستعادة","Recovery code"),neoLiteral("استعادة الوصول إلى قفل التطبيق","Recover access to the app lock"),Icons.Rounded.Key,onClick={showRecovery=!showRecovery})
+                        if(showRecovery)PremiumPanel(Modifier.fillMaxWidth()){NeoRecoverySetup(store)}
+                        if(onLegal!=null)PremiumActionRow(neoLiteral("الخصوصية والسياسات","Privacy and policies"),neoLiteral("استخدام البيانات والسياسات","Data use and policies"),Icons.Rounded.Shield,onClick=onLegal)
+                        PremiumActionRow(neoLiteral("حماية الأقسام وخيارات القفل","Section locks and lock options"),neoLiteral("الحسابات والتقويم والملاحظات والمهام","Finance, calendar, notes and tasks"),Icons.Rounded.Settings,onClick={showSections=!showSections})
+                    }
+                }else {
+                    if(onLegal!=null) {
+                        NeoSettingsRow(neoLabel("الخصوصية والسياسات","Privacy and policies"),onClick=onLegal)
+                        HorizontalDivider()
+                    }
+                    NeoRecoverySetup(store)
+                }
+                if(!fullPage&&showMethod)methodContent()
+                if(!fullPage){
                 Spacer(Modifier.height(12.dp))
 
                 SecuritySectionTitle(neoLiteral("البصمة", "Biometrics"))
@@ -310,6 +349,8 @@ fun V11SecuritySettingsDialog(
                     }
                 )
 
+                }
+                if(showSections){
                 Spacer(Modifier.height(14.dp))
 
                 SecuritySectionTitle(
@@ -336,7 +377,7 @@ fun V11SecuritySettingsDialog(
                     }
                 )
 
-                SecuritySwitchCard(
+                if(!fullPage)SecuritySwitchCard(
                     icon = { Icon(Icons.Default.Lock, null) },
                     title = neoLiteral("قفل التطبيق بالكامل", "Protect entire application"),
                     subtitle = neoLiteral("التحقق عند فتح أي قسم أو اختصار", "Verify before opening any section or shortcut"),
@@ -417,6 +458,7 @@ fun V11SecuritySettingsDialog(
                     }
                 }
 
+                }
                 message?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -513,14 +555,17 @@ fun V11SecuritySettingsDialog(
                 changingExisting =
                     store.hasPin(),
                 onDismiss = {
+                    enableAppAfterCredential=false
                     credentialDialog =
                         SecurityCredentialDialog.NONE
                 },
                 onSaved = {
                     settings =
                         settings.copy(
-                            mode = V11LockMode.PIN
+                            mode = V11LockMode.PIN,
+                            protectApplication = settings.protectApplication || enableAppAfterCredential,
                         )
+                    enableAppAfterCredential=false
                     pendingMode = null
                     message = null
                     credentialDialog =
@@ -535,14 +580,17 @@ fun V11SecuritySettingsDialog(
                 changingExisting =
                     store.hasPattern(),
                 onDismiss = {
+                    enableAppAfterCredential=false
                     credentialDialog =
                         SecurityCredentialDialog.NONE
                 },
                 onSaved = {
                     settings =
                         settings.copy(
-                            mode = V11LockMode.PATTERN
+                            mode = V11LockMode.PATTERN,
+                            protectApplication = settings.protectApplication || enableAppAfterCredential,
                         )
+                    enableAppAfterCredential=false
                     pendingMode = null
                     message = null
                     credentialDialog =
@@ -1311,7 +1359,7 @@ private fun SecuritySettingsContainer(
 ){
     if(!fullPage){
         AlertDialog(onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
-    }else Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    }else Column(Modifier.fillMaxSize().background(premiumBackdrop()).padding(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             if(!LocalNeoShellPageHeader.current)TextButton(onClick=onDismissRequest){Text(neoLiteral("رجوع","Back"))}
             Column(Modifier.weight(1f)){title()}

@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 90,
-  "versionName": "4.4.11",
+  "versionCode": 91,
+  "versionName": "4.4.12",
   "branch": "feat/exmore-privacy-4410-20261202",
-  "baseline": "7fbdeed5df3e47c4443e6f565fd4712747f02818",
+  "baseline": "244a72d3abe3eb2761a0db66a4b17743f8afbdb2",
   "classification": "Original-key signed Vault QA candidate with owner-approved discoverable QA release; physical acceptance pending; no AppCore distribution"
 }

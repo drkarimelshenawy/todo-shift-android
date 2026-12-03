@@ -210,7 +210,7 @@ internal fun VaultPatternInput(
                             previous=position
                             change.consume()
                             if(!change.pressed){
-                                val completed=path.takeIf{it.size>=6}?:emptyList()
+                                val completed=path.takeIf{it.size>=4}?:emptyList()
                                 path=if(showPath)completed else emptyList()
                                 completedCallback(completed)
                                 finished=true

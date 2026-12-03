@@ -202,7 +202,7 @@ private fun NeoRescueSettingsContent(
             return
         }
         "SECURITY" -> {
-            V11SecuritySettingsDialog(securityStore, securitySettings, { back() }, onSecurityChange, fullPage=true, onLegal={nav.open("LEGAL")})
+            V11SecuritySettingsDialog(securityStore, securitySettings, { back() }, onSecurityChange, fullPage=true, onLegal={nav.open("LEGAL")},onVault={nav.open("VAULT_SETTINGS")})
             return
         }
     }

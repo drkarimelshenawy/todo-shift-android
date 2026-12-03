@@ -37,4 +37,32 @@ class VaultGateSetupDeviceTest {
             assertFalse(VaultStore(context).exists())
         }
     }
+    @Test fun fourPointPatternUsesOneGridPerStep(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(BuildConfig.VAULT_PREVIEW_ENABLED)
+        assumeTrue(!VaultStore(context).exists()&&!VaultBackupBridge.hasPending(context))
+        ActivityScenario.launch(VaultActivity::class.java).use {
+            fun draw(){
+                val node=compose.onNodeWithTag("vault_pattern_input")
+                node.performScrollTo().performTouchInput {
+                    val w=width.toFloat();val h=height.toFloat()
+                    down(androidx.compose.ui.geometry.Offset(w/4,h/4))
+                    moveTo(androidx.compose.ui.geometry.Offset(w/2,h/4))
+                    moveTo(androidx.compose.ui.geometry.Offset(w*3/4,h/4))
+                    moveTo(androidx.compose.ui.geometry.Offset(w*3/4,h/2))
+                    up()
+                }
+            }
+            compose.onNodeWithTag("vault_kind_PATTERN").performScrollTo().performClick()
+            compose.onAllNodesWithTag("vault_pattern_input").assertCountEquals(1)
+            draw()
+            compose.onNodeWithTag("vault_gate_next").performScrollTo().assertIsEnabled().performClick()
+            compose.onAllNodesWithTag("vault_pattern_input").assertCountEquals(1)
+            compose.onNodeWithTag("vault_gate_next").assertIsNotEnabled()
+            draw()
+            compose.onNodeWithTag("vault_gate_next").performScrollTo().assertIsEnabled()
+            assertFalse(VaultStore(context).exists())
+        }
+    }
+
 }

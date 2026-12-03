@@ -1,6 +1,7 @@
 package com.exmore.app.vault
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,7 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@Composable internal fun VaultSecurityCenter(store:VaultStore,sessionKey:ByteArray,idleSeconds:Int,onBack:()->Unit,onLock:()->Unit,l:(String,String)->String){
+@Composable internal fun VaultSecurityCenter(store:VaultStore,sessionKey:ByteArray,idleSeconds:Int,onBack:()->Unit,onLock:()->Unit,l:(String,String)->String,initialTest:Boolean=false,pasteKey:()->String?={null}){
     val context=LocalContext.current.applicationContext
     val scope=rememberCoroutineScope()
     var status by remember{mutableStateOf<VaultStore.SecurityStatus?>(null)}
@@ -27,7 +28,7 @@ import kotlinx.coroutines.withContext
     var refresh by remember{mutableIntStateOf(0)}
     var testedAt by remember{mutableLongStateOf(0)}
     var backups by remember{mutableStateOf<Map<VaultSecurityHistory.Destination,Long>>(emptyMap())}
-    var showTest by remember{mutableStateOf(false)}
+    var showTest by remember{mutableStateOf(initialTest)}
     var recovery by remember{mutableStateOf("")}
     var testing by remember{mutableStateOf(false)}
     var result by remember{mutableStateOf<Boolean?>(null)}
@@ -50,16 +51,16 @@ import kotlinx.coroutines.withContext
         catch(_:Exception){status=null;testedAt=0;backups=emptyMap();error=true}
         finally{key.fill(0);loading=false}
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(Modifier.fillMaxSize().background(premiumBackdrop()).systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick=onBack,enabled=!testing){Text(l("رجوع","Back"))}
             Text(l("مركز أمان الخزنة","Vault security center"),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
             IconButton(onClick=onLock){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}
         }
-        Icon(Icons.Rounded.Shield,null,Modifier.size(36.dp).align(Alignment.CenterHorizontally),tint=MaterialTheme.colorScheme.primary)
+        PremiumHero("ExMore Vault",l("تفاصيل حالة الحماية","Protection details"),compact=true)
         if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error)Text(l("تعذر التحقق من حالة الخزنة. أعد المحاولة.","Vault status could not be verified. Retry."),color=MaterialTheme.colorScheme.error)
-        Card(Modifier.fillMaxWidth()){
+        PremiumPanel(Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(l("الحماية","Protection"),style=MaterialTheme.typography.titleMedium)
                 SecurityRow(l("وسيلة القفل الأساسية","Primary lock"),when(status?.credential){
@@ -75,7 +76,7 @@ import kotlinx.coroutines.withContext
                 SecurityRow(l("منع تصوير الشاشة","Screenshot protection"),l("مفعّل","On"))
             }
         }
-        Card(Modifier.fillMaxWidth()){
+        PremiumPanel(Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(l("مفتاح الاستعادة","Recovery key"),style=MaterialTheme.typography.titleMedium)
                 SecurityRow(l("آخر تحقق ناجح","Last successful check"),date(testedAt))
@@ -90,7 +91,7 @@ import kotlinx.coroutines.withContext
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()){
+        PremiumPanel(Modifier.fillMaxWidth()){
             Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(l("النسخ الاحتياطي المشفر","Encrypted backup"),style=MaterialTheme.typography.titleMedium)
                 SecurityRow(l("تضمين الخزنة في النسخ العامة","Include in general backups"),if(VaultBackupBridge.included(context))l("مفعّل","On")else l("غير مفعّل","Off"))
@@ -110,7 +111,7 @@ import kotlinx.coroutines.withContext
             }
         }
         status?.let{current->
-            Card(Modifier.fillMaxWidth()){
+            PremiumPanel(Modifier.fillMaxWidth()){
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     Text(l("مساحة الخزنة","Vault storage"),style=MaterialTheme.typography.titleMedium)
                     SecurityRow(l("السجلات بما فيها المهملات","Records including trash"),current.recordCount.toString())
@@ -128,6 +129,7 @@ import kotlinx.coroutines.withContext
         text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(l("أدخل المفتاح من المكان الذي حفظته فيه، وليس رمز الدخول اليومي.","Enter your saved recovery key, not your daily unlock credential."))
             OutlinedTextField(recovery,{recovery=it.take(100)},label={Text(l("مفتاح الاستعادة","Recovery key"))},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),enabled=!testing,singleLine=true)
+            OutlinedButton(enabled=!testing,onClick={pasteKey()?.let{recovery=it}},modifier=Modifier.fillMaxWidth()){Text(l("لصق مفتاح الاستعادة","Paste recovery key"))}
             if(testing)LinearProgressIndicator(Modifier.fillMaxWidth())
         }},
         confirmButton={TextButton(enabled=recovery.isNotBlank()&&!testing,onClick={

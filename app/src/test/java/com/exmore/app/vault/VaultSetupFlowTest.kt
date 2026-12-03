@@ -40,6 +40,10 @@ class VaultSetupFlowTest {
     @Test fun patternMustBeDistinctAndConfirmed(){
         assertFalse(allowed(0,kind=VaultCredential.PATTERN,secret="012343"))
         assertTrue(allowed(0,kind=VaultCredential.PATTERN,secret="012345"))
+        assertTrue(allowed(0,kind=VaultCredential.PATTERN,secret="0123"))
+        assertFalse(allowed(0,kind=VaultCredential.PATTERN,secret="012"))
+        assertTrue(allowed(1,kind=VaultCredential.PATTERN,secret="0123",confirm="0123"))
+        assertFalse(allowed(1,kind=VaultCredential.PATTERN,secret="0123",confirm="0124"))
         assertFalse(allowed(1,kind=VaultCredential.PATTERN,secret="012345",confirm="012346"))
         assertTrue(allowed(1,kind=VaultCredential.PATTERN,secret="012345",confirm="012345"))
     }

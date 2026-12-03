@@ -27,6 +27,9 @@ class VaultCryptoTest {
         assertFalse(VaultCredential.PIN.valid("12x4".toCharArray()))
         assertFalse(VaultCredential.PATTERN.valid("012343".toCharArray()))
         assertTrue(VaultCredential.PATTERN.valid("012345".toCharArray()))
+        assertTrue(VaultCredential.PATTERN.valid("0123".toCharArray()))
+        assertFalse(VaultCredential.PATTERN.valid("012".toCharArray()))
+        assertFalse(VaultCredential.PATTERN.valid("0120".toCharArray()))
         assertFalse(VaultCredential.PASSWORD.valid("short".toCharArray()))
     }
 }

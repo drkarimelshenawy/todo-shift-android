@@ -18,11 +18,10 @@ class ActivitySemantics(
     private val frame: () -> Unit,
 ) {
     private fun nodes(actions: Boolean = false): List<SemanticsNode> {
-        val all = mutableListOf<SemanticsNode>()
         val expectedHost = host?.invoke()
-        fun visit(n: SemanticsNode) {
+        fun visit(n: SemanticsNode, all: MutableList<SemanticsNode>) {
             all.add(n)
-            n.children.forEach(::visit)
+            n.children.forEach { visit(it, all) }
         }
         val resumed =
             androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
@@ -34,14 +33,14 @@ class ActivitySemantics(
                 is android.content.ContextWrapper -> activity(context.baseContext)
                 else -> null
             }
-        fun view(v: View) {
+        fun view(v: View, all: MutableList<SemanticsNode>) {
             val host = activity(v.context)
             if (expectedHost != null && host != null && host != expectedHost) return
             if (resumed.isNotEmpty() && host != null && host !in resumed) return
             if (v.javaClass.simpleName == "AndroidComposeView") {
                 val owner = v.javaClass.getMethod("getSemanticsOwner").invoke(v) as SemanticsOwner
-                visit(owner.rootSemanticsNode)
-            } else if (v is ViewGroup) for (i in 0 until v.childCount) view(v.getChildAt(i))
+                visit(owner.rootSemanticsNode, all)
+            } else if (v is ViewGroup) for (i in 0 until v.childCount) view(v.getChildAt(i), all)
         }
         val global =
             ReflectionHelpers.callStaticMethod<Any>(
@@ -49,22 +48,20 @@ class ActivitySemantics(
                 "getInstance",
             )
         val roots = ReflectionHelpers.getField<List<View>>(global, "mViews").toList()
-        // A Robolectric dialog can remain in ShadowDialog's shown history after
-        // its window has already been detached. Only a live WindowManager root
-        // can intercept the Activity's semantic actions.
-        val modalRoot =
-            org.robolectric.shadows.ShadowDialog.getShownDialogs().asReversed()
-                .firstNotNullOfOrNull { dialog ->
-                    val root = dialog.window?.peekDecorView()
-                    root.takeIf {
-                        dialog.isShowing && it != null && roots.any { candidate -> candidate === it } &&
-                            (expectedHost == null || activity(dialog.context) == expectedHost) &&
-                            (resumed.isEmpty() || activity(dialog.context) in resumed)
-                    }
-                }
-        if (actions && modalRoot != null) view(modalRoot)
-        else roots.forEach(::view)
-        return all
+        // Take one snapshot per live window, in WindowManager stacking order.
+        // ShadowDialog is process-scoped and records native as well as Compose
+        // dialogs; on CI it can select an empty non-Compose root and hide every
+        // real action. A Compose dialog marks its own tree with IsDialog.
+        val windowTrees = roots.filter { it.isAttachedToWindow && it.visibility == View.VISIBLE }
+            .map { root -> mutableListOf<SemanticsNode>().apply { view(root, this) } }
+            .filter { it.isNotEmpty() }
+        if (!actions) return windowTrees.flatten()
+        val dialogIndex = windowTrees.indexOfLast { tree ->
+            tree.any { it.config.contains(SemanticsProperties.IsDialog) }
+        }
+        // A real modal must still block the editor below it. Keep potential
+        // Compose popup roots above the modal (e.g. an open overflow menu).
+        return windowTrees.drop(dialogIndex.coerceAtLeast(0)).flatten()
     }
 
     private fun matches(n: SemanticsNode, text: String) =

@@ -15,7 +15,12 @@ class VaultRecordArtworkTest {
     @Test fun walletAndCardChoicesStayDistinctWithSafeFallbacks() {
         assertTrue(VaultArtwork.CREDIT in VaultArtwork.choices(VaultTemplate.CARD))
         assertTrue(VaultArtwork.DEBIT in VaultArtwork.choices(VaultTemplate.CARD))
-        assertTrue(VaultArtwork.WE in VaultArtwork.choices(VaultTemplate.CARD))
+        assertTrue(VaultArtwork.WE in VaultArtwork.choices(VaultTemplate.WALLET))
+        assertFalse(VaultArtwork.WE in VaultArtwork.choices(VaultTemplate.CARD))
+        val legacy = JSONObject().put("type", "CARD").put("artwork", "WE")
+        assertEquals(VaultTemplate.WALLET, legacy.vaultFinalType())
+        assertEquals(VaultArtwork.WE, legacy.vaultArtwork())
+        assertEquals("CARD", legacy.optString("type"))
         assertNull(JSONObject().put("type","NOTE").put("artwork","CREDIT").vaultArtwork())
         assertNull(JSONObject().put("type","CARD").put("artwork","future").vaultArtwork())
     }

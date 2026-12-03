@@ -52,11 +52,14 @@ internal enum class VaultArtwork(val label: String, val ar: String, val tint: Lo
     WE("WE Pay","WE Pay",0xFF67158F,"WE"),
     WALLET("Other wallet","محفظة أخرى",0xFF375692);
 
+    val isWallet get() = ordinal >= INSTAPAY.ordinal
+
     companion object {
         fun select(id:String) = entries.firstOrNull { it.name == id }
         fun choices(type: VaultTemplate) = when(type) {
             VaultTemplate.ACCOUNT, VaultTemplate.PASSWORD -> entries.filter { it != CREDIT && it != DEBIT }
-            VaultTemplate.CARD -> entries.filter { it == CREDIT || it == DEBIT || it.ordinal >= INSTAPAY.ordinal }
+            VaultTemplate.CARD -> listOf(CREDIT, DEBIT)
+            VaultTemplate.WALLET -> entries.filter { it.isWallet }
             else -> emptyList()
         }
     }
@@ -64,8 +67,12 @@ internal enum class VaultArtwork(val label: String, val ar: String, val tint: Lo
 
 internal fun JSONObject.vaultType() = runCatching { VaultTemplate.valueOf(optString("type")) }.getOrDefault(VaultTemplate.CUSTOM)
 
+internal fun JSONObject.vaultFinalType():VaultTemplate = vaultType().let { stored ->
+    if (stored == VaultTemplate.CARD && VaultArtwork.select(optString("artwork"))?.isWallet == true) VaultTemplate.WALLET else stored
+}
+
 internal fun JSONObject.vaultArtwork():VaultArtwork? {
-    val type = vaultType()
+    val type = vaultFinalType()
     val choices = VaultArtwork.choices(type)
     if (has("artwork")) return VaultArtwork.select(optString("artwork"))?.takeIf { it in choices }
     if (type != VaultTemplate.ACCOUNT && type != VaultTemplate.PASSWORD) return null
@@ -88,6 +95,7 @@ internal fun VaultTemplate.symbol():ImageVector = when(this) {
     VaultTemplate.PASSWORD -> Icons.Rounded.Key
     VaultTemplate.ACCOUNT -> Icons.Rounded.AccountCircle
     VaultTemplate.CARD -> Icons.Rounded.CreditCard
+    VaultTemplate.WALLET -> Icons.Rounded.AccountBalanceWallet
     VaultTemplate.NOTE -> Icons.Rounded.EditNote
     VaultTemplate.IDENTITY -> Icons.Rounded.Badge
     VaultTemplate.CODE -> Icons.Rounded.QrCode

@@ -363,7 +363,8 @@ internal fun NeoRuledNoteEditor(
     onChecklistToggle: ((Int)->Unit)?=null,
     ruled:Boolean=true,
     arabicFont:String="system",
-    englishFont:String="system"
+    englishFont:String="system",
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default
 ) {
     val lineColor=MaterialTheme.colorScheme.outline.copy(alpha=0.33f)
     val cursorColor=MaterialTheme.colorScheme.primary
@@ -408,6 +409,7 @@ internal fun NeoRuledNoteEditor(
             androidx.compose.foundation.text.BasicTextField(
                 value=value,
                 onValueChange=onValueChange,
+                keyboardOptions=keyboardOptions,
                 modifier=Modifier.fillMaxWidth().heightIn(min=pageHeight)
                     .testTag("notes_body_input").focusRequester(focusRequester).drawBehind {
                         if(ruled) {

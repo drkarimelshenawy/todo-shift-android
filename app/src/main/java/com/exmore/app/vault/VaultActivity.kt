@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -72,7 +73,7 @@ class VaultActivity : FragmentActivity() {
         if(result.resultCode==android.app.Activity.RESULT_OK&&expected!=null)lifecycleScope.launch{
             transferMessage=try{
                 withContext(Dispatchers.IO){store.resetAfterDeviceConfirmation(expected)}
-                moveToken=null;generation++
+                clearAttachmentHandoff();moveToken=null;generation++
                 l("تمت إعادة التأسيس. النسخة القديمة محفوظة مشفرة ولا يمكن فتحها دون مفتاحها.","Vault reset. The old encrypted copy is retained and needs its recovery key.")
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(_:Exception){l("تعذر إعادة التأسيس؛ لم يتم تأكيد حذف الخزنة","Reset not confirmed")}
@@ -85,11 +86,19 @@ class VaultActivity : FragmentActivity() {
         resetDigest=expected;resetConfirmation.launch(request)
     }
     private var moveToken by mutableStateOf<String?>(null)
-    private var attachmentTarget:String?=null
-    private var pendingAttachment by mutableStateOf<android.net.Uri?>(null)
-    private val attachmentPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        pendingAttachment=uri
-        if(uri==null)attachmentTarget=null
+    private var attachmentHandoff:VaultAttachmentDraft?=null
+    private var attachmentResult by mutableStateOf<List<android.net.Uri>?>(null)
+    private val expireAttachmentDraft=Runnable { clearAttachmentHandoff() }
+    private fun clearAttachmentHandoff(){
+        handler.removeCallbacks(expireAttachmentDraft)
+        attachmentHandoff?.discard()
+        attachmentHandoff=null
+        attachmentResult=null
+    }
+    private val attachmentPicker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){ uris ->
+        // Only the temporary system URI grants cross the activity boundary. Reopen the
+        // encrypted in-memory draft after a fresh Vault unlock, even on picker cancel.
+        if(attachmentHandoff!=null)attachmentResult=uris.distinct().take(5)
     }
     private var transferMessage by mutableStateOf("")
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){ uri->
@@ -192,19 +201,21 @@ class VaultActivity : FragmentActivity() {
                 }
                 CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
                     if(rtl)androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
-                    Surface(Modifier.fillMaxSize()){
-                        key(generation){val unlocked=session
-                            if(unlocked==null) Gate() else Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                    VaultTimedClipboard(::copySecret) {
+                        Surface(Modifier.fillMaxSize()){
+                            key(generation){val unlocked=session
+                                if(unlocked==null) Gate() else Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                            }
                         }
                     }
                 }
             }
         }
     }
-    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);lock();settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false);VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
+    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);clearAttachmentHandoff();lock();settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false);VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;lock();super.onPause()}
-    override fun onDestroy(){lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
+    override fun onDestroy(){clearAttachmentHandoff();lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(arabic())ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean,setup:Boolean=false,pinLength:Int=32){
         if(kind==VaultCredential.PATTERN){
@@ -435,6 +446,29 @@ class VaultActivity : FragmentActivity() {
         var authRevision by remember{mutableIntStateOf(0)}
         var changeCredential by remember{mutableStateOf(false)}
         var busy by remember{mutableStateOf(false)}
+        fun pickForDraft(draft:JSONObject){
+            if(busy||loading||failed||!active)return
+            busy=true
+            val expected=revision
+            val epoch=operationEpoch
+            val stable=keyBytes.copyOf()
+            scope.launch{
+                var sealed:VaultAttachmentDraft?=null
+                try{
+                    withContext(Dispatchers.IO){sealed=VaultAttachmentDraft.prepare(stable,draft,expected)}
+                    if(!active||operationEpoch!=epoch)return@launch
+                    clearAttachmentHandoff()
+                    attachmentHandoff=requireNotNull(sealed)
+                    sealed=null
+                    handler.postDelayed(expireAttachmentDraft,5*60_000)
+                    attachmentPicker.launch(arrayOf("*/*"))
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                 catch(_:Exception){
+                    clearAttachmentHandoff()
+                    message=l("تعذر فتح منتقي المرفقات","Could not open the attachment picker")
+                }finally{sealed?.discard();stable.fill(0);busy=false}
+            }
+        }
         suspend fun persist(next:List<JSONObject>){
             val expected=revision
             revision=withContext(Dispatchers.IO){store.saveRecords(keyBytes,JSONArray().apply{next.forEach{put(it)}}.toString(),expected)}
@@ -449,7 +483,59 @@ class VaultActivity : FragmentActivity() {
                 if(retained.size!=loaded.size)persist(retained)else items=loaded
             }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
-        BackHandler{if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else if(backupSettings)backupSettings=false else if(settings&&!settingsEntry)settings=false else {lock();finish()}}
+        LaunchedEffect(loading,failed,attachmentResult){
+            val selection=attachmentResult ?: return@LaunchedEffect
+            val handoff=attachmentHandoff ?: return@LaunchedEffect
+            if(loading)return@LaunchedEffect
+            if(failed||revision!=handoff.expectedRevision){
+                clearAttachmentHandoff()
+                message=l("تغيّرت الخزنة أثناء اختيار المرفقات؛ افتح السجل من جديد قبل التعديل.","The vault changed while the picker was open; reopen the record before editing.")
+                return@LaunchedEffect
+            }
+            busy=true
+            val stable=keyBytes.copyOf()
+            val epoch=operationEpoch
+            try{
+                var skipped=0
+                val opened=withContext(Dispatchers.IO){
+                    val draft=handoff.reopen(stable)
+                    val attached=draft.optJSONArray("attachments")?:JSONArray()
+                    draft.put("attachments",attached)
+                    // Account for base64, rich content and all other records before accepting
+                    // the temporary imports. The store independently checks the same bound.
+                    fun encodedSize(value:String):Int{
+                        val bytes=value.toByteArray(Charsets.UTF_8)
+                        return try{bytes.size}finally{bytes.fill(0)}
+                    }
+                    val otherBytes=items.filterNot{it.optString("id")==draft.optString("id")}
+                        .sumOf{encodedSize(it.toString())+1}
+                    var budget=VaultStore.MAX_RECORD_BYTES-otherBytes-encodedSize(draft.toString())-256
+                    for(uri in selection){
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        if(attached.length()>=4||budget<=0){skipped++;continue}
+                        try{
+                            val file=VaultAttachment.read(contentResolver,uri)
+                            val cost=encodedSize(file.toString())+1
+                            if(cost>budget){skipped++;continue}
+                            attached.put(file);budget-=cost
+                        }
+                        catch(e:kotlinx.coroutines.CancellationException){throw e}
+                        catch(_:Exception){skipped++}
+                    }
+                    draft
+                }
+                if(active&&operationEpoch==epoch&&attachmentHandoff===handoff){
+                    edit=opened;settings=false
+                    message=if(skipped>0)l("لم تُضف بعض الملفات. راجع المساحة المتاحة والحد الأقصى: ٤ مرفقات و٢ ميجابايت للملف.","Some files were not added. Check available space and the limits: 4 attachments and 2 MiB per file.")else ""
+                    clearAttachmentHandoff()
+                }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+             catch(_:Exception){
+                if(attachmentHandoff===handoff)clearAttachmentHandoff()
+                message=l("تعذر استعادة مسودة المرفقات","Could not restore the attachment draft")
+            }finally{stable.fill(0);busy=false}
+        }
+        BackHandler{if(edit!=null){if(!busy)edit=null}else if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else if(backupSettings)backupSettings=false else if(settings&&!settingsEntry)settings=false else {lock();finish()}}
         if(safetyCopies){
             VaultSafetyCopiesScreen(keyBytes,{safetyCopies=false},{lock()},::l)
             return
@@ -489,29 +575,36 @@ class VaultActivity : FragmentActivity() {
                 }){Text(l("نقل","Move"))}},
                 dismissButton={TextButton(enabled=!busy,onClick={VaultNoteMove.cancel(moving);moveToken=null}){Text(l("إلغاء","Cancel"))}})
         }
-        val attachmentUri=pendingAttachment
-        if(attachmentUri!=null && !loading && !failed) {
-            AlertDialog(onDismissRequest={if(!busy){pendingAttachment=null;attachmentTarget=null}},
-                title={Text(l("إضافة مرفق مشفر","Add encrypted attachment"))},
-                text={Text(l("سيُحفظ الملف داخل الخزنة بعد التشفير. الحد الأقصى للملف 2 ميجابايت. لن يُحذف الملف الأصلي.","The file will be encrypted inside the vault. Limit: 2 MiB per file. The original file is not deleted."))},
-                confirmButton={TextButton(enabled=!busy,onClick={
-                    busy=true
-                    val target=attachmentTarget
+        edit?.let { record ->
+            val kind=record.vaultFinalType()
+            if(kind in listOf(VaultTemplate.ACCOUNT,VaultTemplate.PASSWORD,VaultTemplate.CARD,VaultTemplate.WALLET,VaultTemplate.IDENTITY,VaultTemplate.NOTE)){
+                val save:(JSONObject)->Unit = save@{ next ->
+                    if(busy||failed||!active||next.optString("title").isBlank())return@save
+                    if(next.optString("id")!=record.optString("id")){
+                        message=l("تعذر التحقق من السجل","Could not verify the record")
+                        return@save
+                    }
+                    busy=true;message=""
                     scope.launch {
                         try{
-                            val record=requireNotNull(items.firstOrNull{it.optString("id")==target&&it.optLong("deleted",0)==0L})
-                            val attachment=withContext(Dispatchers.IO){VaultAttachment.read(contentResolver,attachmentUri)}
-                            val current=record.optJSONArray("attachments")?:JSONArray()
-                            require(current.length()<4)
-                            val next=JSONObject(record.toString()).put("attachments",JSONArray(current.toString()).put(attachment)).put("updated",System.currentTimeMillis())
-                            persist(items.map{if(it.optString("id")==target)next else it})
-                            pendingAttachment=null;attachmentTarget=null
-                            message=l("تم حفظ المرفق مشفرًا","Attachment saved encrypted")
+                            next.put("updated",System.currentTimeMillis())
+                            persist(items.filterNot{it.optString("id")==next.optString("id")}+next)
+                            edit=null
                         }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                        catch(_:Exception){message=l("تعذر حفظ المرفق؛ لم تتغير النسخة الأصلية","Attachment not saved; original file unchanged");pendingAttachment=null;attachmentTarget=null}
+                        catch(_:Exception){message=l("تعذر حفظ السجل؛ لم تتغير النسخة المحفوظة.","Could not save; the stored record is unchanged.")}
                         finally{busy=false}
                     }
-                }){Text(l("إضافة","Add"))}},dismissButton={TextButton(enabled=!busy,onClick={pendingAttachment=null;attachmentTarget=null}){Text(l("إلغاء","Cancel"))}})
+                }
+                val cancel={if(!busy){edit=null;message=""}}
+                Column(Modifier.fillMaxSize()) {
+                    if(message.isNotBlank()) Text(message,color=MaterialTheme.colorScheme.error,modifier=Modifier.padding(horizontal=14.dp,vertical=5.dp))
+                    Box(Modifier.weight(1f)) {
+                        if(kind==VaultTemplate.NOTE)VaultRichNoteScreen(record,::l,busy,save,cancel,::copySecret,::pickForDraft)
+                        else VaultFinalRecordForm(record,kind,::l,busy,::copySecret,save,cancel,::pickForDraft)
+                    }
+                }
+                return
+            }
         }
         if(!settings){
             VaultDashboard(items,::l,{vaultTemplateLabel(it,::l)},loading,failed,busy,false,listOf(message,transferMessage).filter{it.isNotBlank()}.joinToString("\n"),
@@ -519,7 +612,7 @@ class VaultActivity : FragmentActivity() {
                 recovery={recoveryTestEntry=true;securityCenter=true},
                 add={kind->edit=JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("type",kind.name)},
                 open={edit=JSONObject(it.toString())},
-                attach={record->attachmentTarget=record.optString("id");attachmentPicker.launch(arrayOf("*/*"))},
+                attach={record->pickForDraft(JSONObject(record.toString()))},
                 toggleDeleted={record->
                     busy=true
                     scope.launch{

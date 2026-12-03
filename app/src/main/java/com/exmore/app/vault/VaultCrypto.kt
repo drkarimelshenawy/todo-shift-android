@@ -68,5 +68,5 @@ internal enum class VaultCredential {
         PASSWORD -> value.size in 12..256
     }
 }
-internal enum class VaultTemplate { PASSWORD, CARD, ACCOUNT, IDENTITY, NOTE, CODE, CUSTOM }
+internal enum class VaultTemplate { PASSWORD, CARD, ACCOUNT, IDENTITY, NOTE, CODE, CUSTOM, WALLET }
 internal enum class VaultFieldType { TEXT, SECRET, NUMBER, EMAIL, URL, DATE, PHONE, ATTACHMENT }

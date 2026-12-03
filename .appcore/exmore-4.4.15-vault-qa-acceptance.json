@@ -1,0 +1,9 @@
+{
+  "ownerApprovedDiscovery": true,
+  "distributionApproved": false,
+  "physicalAcceptance": "PENDING",
+  "versionName": "4.4.15",
+  "versionCode": 94,
+  "qaPreview": true,
+  "baseline": "b027b17b856cf2ec9ec4512011ae5d20519f6634"
+}

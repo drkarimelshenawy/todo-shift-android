@@ -25,7 +25,7 @@ internal data class VaultField(val id:String,val name:String,val kind:VaultField
                 VaultTemplate.IDENTITY->listOf(new(VaultFieldType.TEXT,"Document"),new(VaultFieldType.SECRET,"Document number"),new(VaultFieldType.DATE,"Expiry"))
                 VaultTemplate.CODE->listOf(new(VaultFieldType.SECRET,"Recovery code"))
                 VaultTemplate.NOTE->listOf(new(VaultFieldType.SECRET,"Note"))
-                VaultTemplate.CUSTOM->emptyList()
+                VaultTemplate.CUSTOM,VaultTemplate.WALLET->emptyList()
             }
         }
     }

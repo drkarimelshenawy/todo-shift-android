@@ -21,6 +21,7 @@ internal class VaultStore(context: Context) {
         private val monitor = Any()
         private const val ALIAS = "exmore-vault-credential-hmac-v1"
         private const val MAX = 16 * 1024 * 1024
+        internal const val MAX_RECORD_BYTES = MAX / 2
     }
     fun exists() = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
     private fun b64(b: ByteArray) = Base64.encodeToString(b,Base64.NO_WRAP)
@@ -203,7 +204,7 @@ internal class VaultStore(context: Context) {
         try {
             val j=read();verify(j,stable)
             check(revision(j)==expectedRevision){"Vault changed; reopen before saving"}
-            require(plain.size<=MAX/2)
+            require(plain.size<=MAX_RECORD_BYTES)
             val next=JSONObject(j.toString()).put("payload",b64(VaultCrypto.seal(stable,plain,"exmore-vault-records-v1")))
             writeChecked(j,next,stable);revision(next)
         }
@@ -283,7 +284,7 @@ internal class VaultStore(context: Context) {
         }
         val plain=array.toString().toByteArray(Charsets.UTF_8)
         try{
-            require(plain.size<=MAX/2)
+            require(plain.size<=MAX_RECORD_BYTES)
             val merged=JSONObject(String(local,Charsets.UTF_8)).put("payload",b64(VaultCrypto.seal(key,plain,"exmore-vault-records-v1")))
                 .toString().toByteArray(Charsets.UTF_8)
             replacePortable(merged,key,expectedDigest)

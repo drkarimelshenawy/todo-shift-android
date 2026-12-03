@@ -170,6 +170,87 @@ class VaultGateSetupDeviceTest {
         } finally { appearance.save(previous) }
     }
 
+    /** Requires only the fixture vault created by the immediately preceding fixture test. */
+    @Test fun finalVaultFiveFormsAndEncryptedPickerDraft(){
+        val instrument=InstrumentationRegistry.getInstrumentation()
+        val context=instrument.targetContext
+        assumeTrue(InstrumentationRegistry.getArguments().getString("exmoreVisualFixture")=="true")
+        assumeTrue(android.os.Build.FINGERPRINT.contains("generic")||android.os.Build.FINGERPRINT.contains("emulator"))
+        assumeTrue(BuildConfig.VAULT_PREVIEW_ENABLED&&VaultStore(context).exists())
+        val appearance=NeoAppearanceStore(context)
+        val previous=appearance.load()
+        appearance.save(previous.copy(language=NeoLanguage.ARABIC,uiDirection=NeoDirection.RTL,brightness=NeoBrightness.DARK))
+        val device=androidx.test.uiautomator.UiDevice.getInstance(instrument)
+        try {
+            ActivityScenario.launch(VaultActivity::class.java).use {scenario->
+                fun await(tag:String)=compose.waitUntil(timeoutMillis=90_000){compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+                fun unlock(){
+                    await("vault_credential_input")
+                    compose.onNodeWithTag("vault_credential_input").performScrollTo().performTextInput("4821")
+                    compose.onNodeWithTag("vault_gate_next").performScrollTo().performClick()
+                }
+                val kinds=listOf("ACCOUNT","CARD","WALLET","NOTE","IDENTITY")
+                unlock()
+                await("vault_dashboard_ready")
+                compose.onNodeWithTag("vault_dashboard_add").performClick()
+                kinds.forEach { compose.onNodeWithTag("vault_add_$it").assertIsDisplayed() }
+                compose.onNodeWithTag("vault_dashboard_add").performClick()
+                fun create(kind:String,attempt:Int){
+                    await("vault_dashboard_ready")
+                    compose.onNodeWithTag("vault_dashboard_add").performClick()
+                    compose.onNodeWithTag("vault_add_$kind").performClick()
+                    await("vault_final_form_$kind")
+                    compose.onNodeWithTag("vault_final_save").assertIsNotEnabled()
+                    compose.onNodeWithTag("vault_final_title").performScrollTo().performTextInput("Fixture $attempt")
+                }
+                val retryPickerOnly=InstrumentationRegistry.getArguments().getString("exmorePickerOnly")=="true"
+                kinds.forEachIndexed { idx,kind ->
+                    if(retryPickerOnly&&kind!="IDENTITY")return@forEachIndexed
+                    create(kind,idx)
+                    if(kind=="NOTE"){
+                        compose.onNodeWithTag("notes_body_input").performScrollTo().performTextInput("Private synthetic body")
+                    }
+                    if(kind=="IDENTITY"){
+                        compose.onNodeWithTag("vault_final_pick_files").performScrollTo().performClick()
+                        // Some headless emulators do not expose DocumentsUI nodes through
+                        // accessibility, even when ActivityManager reports it on screen.
+                        var pickerResumed=false
+                        val end=android.os.SystemClock.elapsedRealtime()+60_000
+                        while(!pickerResumed && android.os.SystemClock.elapsedRealtime()<end){
+                            val tasks=device.executeShellCommand("dumpsys activity activities")
+                            pickerResumed=tasks.lineSequence().any { line ->
+                                (line.contains("mResumedActivity")||line.contains("topResumedActivity")) &&
+                                    line.contains(".documentsui/") && line.contains("PickActivity")
+                            }
+                            if(!pickerResumed)android.os.SystemClock.sleep(300)
+                        }
+                        assertTrue("The Android documents picker must be the resumed system activity",pickerResumed)
+                        device.pressBack()
+                        await("vault_gate_next")
+                        unlock()
+                        await("vault_final_form_IDENTITY")
+                        compose.onNodeWithTag("vault_final_title").assertTextContains("Fixture $idx")
+                    }
+                    compose.onNodeWithTag("vault_final_save").assertIsEnabled().performClick()
+                    await("vault_dashboard")
+                }
+                scenario.onActivity { activity ->
+                    assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                }
+            }
+            val store=VaultStore(context)
+            val key=store.unlock(charArrayOf('4','8','2','1'))
+            try {
+                val persisted=org.json.JSONArray(store.readSnapshot(key).records)
+                val rows=(0 until persisted.length()).map(persisted::getJSONObject)
+                assertTrue(rows.any { it.optString("type")=="NOTE"&&VaultRichNoteRecord.content(it).contains("Private synthetic body") })
+                assertTrue(listOf("ACCOUNT","CARD","WALLET","NOTE","IDENTITY").all { kind->
+                    rows.any{it.optString("type")==kind&&it.optString("title").startsWith("Fixture ")}
+                })
+            } finally { key.fill(0) }
+        } finally {appearance.save(previous)}
+    }
+
     private fun captureFixture(activity:Activity,context:Context,name:String,secure:Boolean){
         if(secure)assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
         val view=activity.window.decorView

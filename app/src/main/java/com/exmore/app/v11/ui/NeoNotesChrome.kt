@@ -222,13 +222,17 @@ internal fun NeoNoteFormatSheet(
     onPageColor:()->Unit,
     pageBorderStyle:String=NeoPageBorders.NONE,
     onPageBorderChange:(String)->Unit={},
+    privateVault:Boolean=false,
     onDismiss:()->Unit
 ) {
     var tab by remember(initialTab) {mutableIntStateOf(initialTab)}
     var fontMenu by remember {mutableStateOf(false)}
     val currentSize=(state.effective().size ?: 16).coerceIn(10,72)
     val sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)
-    ModalBottomSheet(onDismissRequest=onDismiss,sheetState=sheetState) {
+    ModalBottomSheet(onDismissRequest=onDismiss,sheetState=sheetState,
+        properties=if(privateVault) ModalBottomSheetProperties(
+            securePolicy=androidx.compose.ui.window.SecureFlagPolicy.SecureOn)
+            else ModalBottomSheetProperties()) {
         Column(
             Modifier.fillMaxWidth().heightIn(max=610.dp).verticalScroll(rememberScrollState())
                 .padding(horizontal=18.dp,vertical=8.dp),
@@ -486,6 +490,7 @@ internal fun NeoNoteFormatSheet(
                     TextButton(onClick=onDefaultRuling) {
                         Text(neoLabel("استخدام إعداد التسطير الافتراضي","Use default ruling"))
                     }
+                    if(!privateVault) {
                     Text(neoLabel("حدود الصفحة • تخطيط الصفحة", "Page borders • Page Layout"),
                         style=MaterialTheme.typography.titleSmall)
                     Text(neoLabel("إطارات خارج هوامش الكتابة والعنوان، وتظهر في A4 وPDF وWord.",
@@ -529,6 +534,7 @@ internal fun NeoNoteFormatSheet(
                     Text(neoLabel("إعدادات الصفحة لا تغيّر محتوى الملاحظة.",
                         "Page appearance does not change note content."),
                         style=MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
             Spacer(Modifier.height(16.dp))

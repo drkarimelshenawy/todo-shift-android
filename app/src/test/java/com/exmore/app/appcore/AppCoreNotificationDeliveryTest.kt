@@ -98,6 +98,33 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(updateCode,updates.getInt("posted",0))
     }
 
+    @Test fun deferredUpdatePostsWhenLeavingLastActivityWithoutReturningHome() {
+        SyncVisibility.setForeground(true)
+        AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
+        sendUpdate()
+        AppCoreUpdateNotice.appBackgrounded(context) // Another activity is still visible.
+        assertEquals(0,manager.activeNotifications.size)
+        assertEquals(0,updates.getInt("seen",0))
+
+        SyncVisibility.setForeground(false)
+        AppCoreUpdateNotice.appBackgrounded(context)
+        AppCoreUpdateNotice.appBackgrounded(context)
+        assertEquals("appcore-update-v2",manager.activeNotifications.single().tag)
+        assertEquals(updateCode,updates.getInt("seen",0))
+    }
+
+    @Test fun consentRevokedBeforeBackgroundDoesNotPostDeferredUpdate() {
+        SyncVisibility.setForeground(true)
+        AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
+        sendUpdate()
+        news.edit().putBoolean("enabled",false).commit()
+        SyncVisibility.setForeground(false)
+        AppCoreUpdateNotice.appBackgrounded(context)
+        assertEquals(0,manager.activeNotifications.size)
+        assertEquals(0,updates.getInt("seen",0))
+        assertEquals(0,updates.getInt("posted",0))
+    }
+
     private fun ordinary(title: String?, version: Int? = null): RemoteMessage =
         RemoteMessage.Builder("fixture").setMessageId(messageId)
             .addData("projectId","exmore").addData("appcoreNotificationId",messageId)

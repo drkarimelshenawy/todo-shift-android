@@ -55,7 +55,7 @@ class VaultScreenshotPreviewActivity:ComponentActivity() {
                                 val sample=remember {
                                     listOf(Triple(VaultTemplate.ACCOUNT,VaultArtwork.GMAIL,label("حساب بريد تجريبي","Sample email")),
                                         Triple(VaultTemplate.CARD,VaultArtwork.CREDIT,label("بطاقة تجريبية","Sample card")),
-                                        Triple(VaultTemplate.CARD,VaultArtwork.INSTAPAY,label("محفظة تجريبية","Sample wallet"))).mapIndexed{idx,(kind,art,title)->
+                                        Triple(VaultTemplate.WALLET,VaultArtwork.INSTAPAY,label("محفظة تجريبية","Sample wallet"))).mapIndexed{idx,(kind,art,title)->
                                         JSONObject().put("id","sample-$idx").put("type",kind.name).put("title",title).put("artwork",art.name)
                                     }
                                 }

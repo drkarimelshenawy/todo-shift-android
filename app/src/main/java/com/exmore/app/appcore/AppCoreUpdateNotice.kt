@@ -5,12 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
 import com.exmore.app.R
+import com.exmore.app.cloud.SyncVisibility
 import com.exmore.app.v11.NeoAppearanceStore
 import com.exmore.app.v11.NeoLanguage
 import com.google.firebase.messaging.FirebaseMessaging
@@ -23,11 +25,14 @@ object AppCoreUpdateNotice {
     private const val EXTRA = "appcoreUpdateVersion"
     private const val TAG = "appcore-update-v2"
     private const val ID = 20262
+    private const val RECENT_VERIFICATION_MS = 2_000L
     private val main = Handler(Looper.getMainLooper())
     private val checks = Executors.newSingleThreadExecutor()
     private var foreground: WeakReference<MainActivity>? = null
     // Accessed only from the main thread; coalesce resume/tap lookups.
     private val verifying = mutableSetOf<Int>()
+    private data class RecentRelease(val release: AppCorePolicyV2.Release, val verifiedAt: Long)
+    private var deferredRelease: RecentRelease? = null
     private fun prefs(c: Context) = c.getSharedPreferences("appcore_update_notice_v2", Context.MODE_PRIVATE)
     private fun arabic(c: Context): Boolean = when (NeoAppearanceStore(c).load().language) {
         NeoLanguage.ARABIC -> true
@@ -43,7 +48,7 @@ object AppCoreUpdateNotice {
             if (p.edit().putBoolean("subscriptionRequested", true).commit())
                 messaging.subscribeToTopic(UpdateNoticeRules.TOPIC)
         } else {
-            main.post { clear(c) }
+            main.post { if (!allowed(c)) clear(c) }
             if (p.getBoolean("subscriptionRequested", false)) {
                 messaging.unsubscribeFromTopic(UpdateNoticeRules.TOPIC).addOnSuccessListener {
                     if (!allowed(c)) p.edit().putBoolean("subscriptionRequested", false).apply()
@@ -52,6 +57,7 @@ object AppCoreUpdateNotice {
         }
     }
     private fun clear(c: Context) {
+        deferredRelease = null
         NotificationManagerCompat.from(c).cancel(TAG, ID)
         prefs(c).edit().remove("posted").apply()
     }
@@ -70,50 +76,78 @@ object AppCoreUpdateNotice {
         val p = prefs(c)
         if (!UpdateNoticeRules.fresh(version, BuildConfig.VERSION_CODE, p.getInt("seen", 0))) return
         val result = policy(c, version)
+        val verifiedAt = SystemClock.elapsedRealtime()
         main.post {
-            val release = result.release
             if (!allowed(c)) { clear(c); return@post }
-            if (release == null) {
-                if (result.authoritative && p.getInt("posted", 0) == version) clear(c)
-                return@post
-            }
-            if (!UpdateNoticeRules.fresh(version, BuildConfig.VERSION_CODE, p.getInt("seen", 0))) return@post
-            val activity = active()
-            if (activity != null) {
-                if (AppCoreUpdateDialog.show(activity, release)) {
-                    clear(c)
-                    presented(c,version)
-                } else {
-                    defer(c,version)
-                }
-            } else if (com.exmore.app.cloud.SyncVisibility.foreground) {
-                // Another ExMore screen (including the secure vault) is visible.
-                // Defer to MainActivity without putting a notification or dialog over that screen.
+            if (result.release != null) {
+                deliver(c,RecentRelease(result.release,verifiedAt))
+            } else if (result.authoritative && p.getInt("posted",0) == version) {
+                clear(c)
+            } else if (!result.authoritative && UpdateNoticeRules.fresh(version,BuildConfig.VERSION_CODE,p.getInt("seen",0))) {
+                // A transient policy failure must not discard a valid notification request.
+                // A subsequent resume/background can verify again; never show unverified content.
                 defer(c,version)
-            } else {
-                val intent = Intent(c, MainActivity::class.java).setAction(ACTION)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(EXTRA, version)
-                val pending = PendingIntent.getActivity(c, ID, intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                val ar = arabic(c)
-                // Display text from the verified release, never from untrusted push data.
-                val title = release.title.ifBlank { if (ar) "تحديث ExMore متاح" else "ExMore update available" }.take(160)
-                val body = release.message.ifBlank { if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update" }.take(400)
-                val notification = NotificationCompat.Builder(c, AppCoreNotifications.CHANNEL)
-                    .setSmallIcon(R.drawable.exmore_notification_small)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setContentIntent(pending).setAutoCancel(true).build()
-                if (!allowed(c)) return@post
-                try {
-                    NotificationManagerCompat.from(c).notify(TAG, ID, notification)
-                    p.edit().putInt("seen", version).putInt("posted", version).apply()
-                } catch (_: SecurityException) { clear(c) }
             }
         }
     }
+
+    private fun deliver(c: Context, verified: RecentRelease) {
+        if (!allowed(c)) { clear(c); return }
+        val release = verified.release
+        val version = release.code
+        val p = prefs(c)
+        if (!UpdateNoticeRules.fresh(version,BuildConfig.VERSION_CODE,p.getInt("seen",0))) return
+        if (p.getInt("posted",0) > version) return
+        val activity = active()
+        if (activity != null && AppCoreUpdateDialog.show(activity,release)) {
+            clear(c)
+            presented(c,version)
+            return
+        }
+        if (activity != null || SyncVisibility.foreground) {
+            // Never surface a tray alert over a visible secondary activity (e.g. Vault).
+            // The confirmed background callback replays this if MainActivity never resumes.
+            deferredRelease = verified
+            defer(c,version)
+            return
+        }
+
+        val intent = Intent(c,MainActivity::class.java).setAction(ACTION)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA,version)
+        val pending = PendingIntent.getActivity(c,ID,intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val ar = arabic(c)
+        val title = release.title.ifBlank { if (ar) "تحديث ExMore متاح" else "ExMore update available" }.take(160)
+        val body = release.message.ifBlank { if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update" }.take(400)
+        val notification = NotificationCompat.Builder(c,AppCoreNotifications.CHANNEL)
+            .setSmallIcon(R.drawable.exmore_notification_small)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pending).setAutoCancel(true).build()
+        if (!allowed(c)) return
+        try {
+            NotificationManagerCompat.from(c).notify(TAG,ID,notification)
+            deferredRelease = null
+            p.edit().putInt("seen",version).putInt("posted",version).apply()
+        } catch (_: SecurityException) { clear(c) }
+    }
+
+    /** Main-thread callback when the last Activity has stopped and the debounce elapsed. */
+    fun appBackgrounded(c: Context) {
+        if (active() != null || SyncVisibility.foreground) return
+        if (!allowed(c)) { clear(c); return }
+        val p = prefs(c)
+        val version = p.getInt("posted",0)
+        if (!UpdateNoticeRules.fresh(version,BuildConfig.VERSION_CODE,p.getInt("seen",0))) return
+        val recent = deferredRelease?.takeIf {
+            it.release.code == version && SystemClock.elapsedRealtime()-it.verifiedAt <= RECENT_VERIFICATION_MS
+        }
+        if (recent != null) deliver(c,recent)
+        else verifyAndOpen(c,version,false)
+    }
+
     // Do not acknowledge a version merely because a different application screen was visible.
     private fun defer(c: Context, version: Int) {
         val p = prefs(c)
@@ -137,7 +171,7 @@ object AppCoreUpdateNotice {
         if (!allowed(c) || posted <= BuildConfig.VERSION_CODE) clear(c)
         if (openIfResumed(activity, intent)) return true
         if (posted > BuildConfig.VERSION_CODE && allowed(c)) {
-            verifyAndOpen(activity, posted, false)
+            verifyAndOpen(c,posted,false)
             return true
         }
         return false
@@ -149,22 +183,27 @@ object AppCoreUpdateNotice {
         intent.action = null
         if (version > BuildConfig.VERSION_CODE && allowed(activity)) {
             defer(activity,version)
-            verifyAndOpen(activity, version, true)
+            verifyAndOpen(activity.applicationContext,version,true)
         } else clear(activity)
         return true
     }
-    private fun verifyAndOpen(activity: MainActivity, version: Int, tapped: Boolean) {
-        val c = activity.applicationContext
+    private fun verifyAndOpen(c: Context, version: Int, tapped: Boolean) {
         if (!verifying.add(version)) return
         checks.execute {
             val result = policy(c, version)
+            val verifiedAt = SystemClock.elapsedRealtime()
             main.post {
                 val release = result.release
                 verifying.remove(version)
-                val current = active() ?: return@post
+                val current = active()
                 if (!allowed(c)) { clear(c); return@post }
                 val posted=prefs(c).getInt("posted",0)
                 if(posted>version)return@post
+                if (current == null) {
+                    if (release != null) deliver(c,RecentRelease(release,verifiedAt))
+                    else if (result.authoritative && posted == version) clear(c)
+                    return@post
+                }
                 if (release != null) {
                     if (AppCoreUpdateDialog.show(current,release)) {
                         if (posted == version) clear(c)

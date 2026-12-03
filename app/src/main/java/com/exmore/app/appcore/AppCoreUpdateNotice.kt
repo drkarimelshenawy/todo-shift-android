@@ -9,6 +9,15 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
 import com.exmore.app.R
@@ -18,6 +27,9 @@ import com.exmore.app.v11.NeoLanguage
 import com.google.firebase.messaging.FirebaseMessaging
 import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Uses existing FCM service and Smart Update V2 policy/dialog; no periodic work. */
 object AppCoreUpdateNotice {
@@ -69,13 +81,34 @@ object AppCoreUpdateNotice {
             result?.authoritative == true)
     }
 
-    // Firebase calls this on its worker thread. Verify within the existing message handler.
+    // Firebase calls this on its worker thread. Schedule bounded durable work on a transient
+    // policy failure so a cold process need not stay alive or await an Activity resume.
     fun receive(c: Context, data: Map<String, String>) {
         if (!allowed(c)) return
         val version = UpdateNoticeRules.version(data, BuildConfig.VERSION_CODE) ?: return
+        val receivedAt = System.currentTimeMillis()
+        if (!verifyDelivery(c,version,receivedAt)) {
+            runCatching { scheduleRetry(c,version,receivedAt) }
+        }
+    }
+
+    @Volatile internal var scheduleRetry: (Context, Int, Long) -> Unit = { c, version, receivedAt ->
+        val request = OneTimeWorkRequestBuilder<ExMoreUpdateNoticeRetryWorker>()
+            .setInputData(workDataOf("version" to version,"receivedAt" to receivedAt))
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR,10,TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(c).enqueueUniqueWork("exmore-update-notice-$version",ExistingWorkPolicy.KEEP,request)
+        Unit
+    }
+
+    /** Off main; false only for a fresh request blocked by a transient policy lookup. */
+    internal fun verifyDelivery(c: Context, version: Int, receivedAt: Long): Boolean {
+        if (receivedAt <= 0 || System.currentTimeMillis()-receivedAt !in 0..86_400_000L) return true
+        if (!allowed(c)) return true
         val p = prefs(c)
-        if (!UpdateNoticeRules.fresh(version, BuildConfig.VERSION_CODE, p.getInt("seen", 0))) return
-        val result = policy(c, version)
+        if (!UpdateNoticeRules.fresh(version,BuildConfig.VERSION_CODE,p.getInt("seen",0))) return true
+        val result = policy(c,version)
         val verifiedAt = SystemClock.elapsedRealtime()
         main.post {
             if (!allowed(c)) { clear(c); return@post }
@@ -84,11 +117,11 @@ object AppCoreUpdateNotice {
             } else if (result.authoritative && p.getInt("posted",0) == version) {
                 clear(c)
             } else if (!result.authoritative && UpdateNoticeRules.fresh(version,BuildConfig.VERSION_CODE,p.getInt("seen",0))) {
-                // A transient policy failure must not discard a valid notification request.
-                // A subsequent resume/background can verify again; never show unverified content.
+                // A subsequent resume can also retry; never show unverified content.
                 defer(c,version)
             }
         }
+        return result.authoritative || result.release != null
     }
 
     private fun deliver(c: Context, verified: RecentRelease) {
@@ -225,5 +258,17 @@ object AppCoreUpdateNotice {
                 // A failed lookup may be transient. Recheck on the next foreground, not in a loop.
             }
         }
+    }
+}
+
+/** Scoped to a single received push; at most one backoff retry and no periodic polling. */
+class ExMoreUpdateNoticeRetryWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val version = inputData.getInt("version",0)
+        val receivedAt = inputData.getLong("receivedAt",0)
+        val done = AppCoreUpdateNotice.verifyDelivery(applicationContext,version,receivedAt)
+        // Drain the verified delivery route before releasing this worker's process lifetime.
+        withContext(Dispatchers.Main.immediate) { Unit }
+        if (done || runAttemptCount >= 1) Result.success() else Result.retry()
     }
 }

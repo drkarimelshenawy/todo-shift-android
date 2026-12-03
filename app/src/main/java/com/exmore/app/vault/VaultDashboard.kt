@@ -53,7 +53,7 @@ private fun VaultTemplate.dashboardCategory() = if (this == VaultTemplate.PASSWO
     records:List<JSONObject>, label:(String,String)->String, template:(VaultTemplate)->String,
     loading:Boolean, failed:Boolean, busy:Boolean, screenshot:Boolean, notice:String,
     back:()->Unit, lock:()->Unit, settings:()->Unit, backup:()->Unit, recovery:()->Unit,
-    add:(VaultTemplate)->Unit, open:(JSONObject)->Unit, attach:(JSONObject)->Unit, toggleDeleted:(JSONObject)->Unit,
+    add:(VaultTemplate)->Unit, open:(JSONObject)->Unit, toggleDeleted:(JSONObject)->Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var search by remember { mutableStateOf(false) }
@@ -149,7 +149,7 @@ private fun VaultTemplate.dashboardCategory() = if (this == VaultTemplate.PASSWO
         )
         Box(Modifier.weight(1f).fillMaxWidth().then(if(ready)Modifier.testTag("vault_dashboard_ready")else Modifier)) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().testTag("vault_dashboard_list"),
                 state=listState,
                 contentPadding=PaddingValues(top=4.dp,bottom=if(trash || screenshot) 16.dp else 88.dp),
                 verticalArrangement=Arrangement.spacedBy(8.dp),
@@ -204,7 +204,7 @@ private fun VaultTemplate.dashboardCategory() = if (this == VaultTemplate.PASSWO
                 items(visible,key={it.optString("id")}) { record ->
                     val kind=record.vaultFinalType().dashboardCategory()
                     VaultDashboardRecord(record,kind,label,template(kind),!trash && ready,ready,
-                        {open(record)},{attach(record)},{toggleDeleted(record)},trash,screenshot)
+                        {open(record)},{toggleDeleted(record)},trash,screenshot)
                 }
                 if(notice.isNotBlank() && !screenshot) item("notice") {
                     Text(notice,Modifier.padding(horizontal=14.dp),color=MaterialTheme.colorScheme.error)
@@ -326,12 +326,12 @@ private fun VaultFloatingChoice(title:String,icon:ImageVector,modifier:Modifier=
 }
 
 @Composable private fun VaultDashboardRecord(record:JSONObject,kind:VaultTemplate,label:(String,String)->String,type:String,openEnabled:Boolean,
-    ready:Boolean,open:()->Unit,attach:()->Unit,delete:()->Unit,trash:Boolean,screenshot:Boolean) {
+    ready:Boolean,open:()->Unit,delete:()->Unit,trash:Boolean,screenshot:Boolean) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val art=remember(record){record.vaultArtwork()}
     PremiumPanel(Modifier.fillMaxWidth().padding(horizontal=14.dp).clip(RoundedCornerShape(18.dp))
-        .clickable(enabled=openEnabled,onClick=open),padding=8.dp) {
+        .clickable(enabled=openEnabled || screenshot,onClick=open).testTag("vault_record_row"),padding=8.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min=46.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             if(kind==VaultTemplate.CARD) VaultBankArtworkBadge(record,Modifier.size(42.dp))
             else VaultArtworkBadge(art,kind.symbol(),legacy=record.optString("icon"))
@@ -343,12 +343,7 @@ private fun VaultFloatingChoice(title:String,icon:ImageVector,modifier:Modifier=
             else Box {
                 IconButton(enabled=ready,onClick={menu=true}){Icon(Icons.Rounded.MoreVert,label("خيارات السجل","Record actions"))}
                 DropdownMenu(menu,{menu=false}) {
-                    if(!trash) {
-                        DropdownMenuItem(text={Text(label("فتح","Open"))},onClick={menu=false;open()})
-                        if(kind in listOf(VaultTemplate.IDENTITY,VaultTemplate.NOTE,VaultTemplate.CODE,VaultTemplate.CUSTOM)) {
-                            DropdownMenuItem(text={Text(label("إضافة مرفق","Add attachment"))},onClick={menu=false;attach()})
-                        }
-                    }
+                    DropdownMenuItem(text={Text(label("فتح","Open"))},onClick={menu=false;open()})
                     DropdownMenuItem(text={Text(if(trash)label("استعادة","Restore")else label("نقل إلى المهملات","Move to trash"))},
                         onClick={menu=false;if(trash) delete() else confirmDelete=true})
                 }

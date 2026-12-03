@@ -123,10 +123,33 @@ private enum class CardPalette(val ar:String,val en:String,val start:Long,val en
         put("updated",System.currentTimeMillis())
     }
 
-    BackHandler { if(!busy)onCancel() }
+    var confirmDiscard by remember(record){mutableStateOf(false)}
+    val dirty = title != record.optString("title") || artworkChanged || cardKindChanged ||
+        (card && (bank != VaultBankArtwork.resolve(record) ||
+            style?.name.orEmpty() != record.optString("cardStyle") ||
+            palette?.name.orEmpty() != record.optString("cardPalette"))) ||
+        values.any{(role,value)->value!=adapter.value(role)} ||
+        custom.toList() != adapter.accountFields() ||
+        (document && attachments.map{it.toString()} !=
+            vaultReadAttachments(record).map{it.toString()})
+    fun requestCancel(){
+        if(busy)return
+        // Exiting never writes. Allow an explicit choice when the draft changed.
+        if(dirty)confirmDiscard=true else onCancel()
+    }
+    BackHandler { requestCancel() }
+    if(confirmDiscard) AlertDialog(
+        onDismissRequest={confirmDiscard=false},
+        title={Text(l("تجاهل التعديلات؟","Discard changes?"))},
+        text={Text(l("السجل المحفوظ لن يتغير.","The saved record will not change."))},
+        confirmButton={TextButton(onClick={confirmDiscard=false;onCancel()},modifier=Modifier.testTag("vault_edit_discard_confirm")){
+            Text(l("تجاهل","Discard"))
+        }},
+        dismissButton={TextButton(onClick={confirmDiscard=false}){Text(l("متابعة التعديل","Keep editing"))}})
+
     Column(Modifier.fillMaxSize().premiumSurface().systemBarsPadding().imePadding().testTag("vault_final_form_${kind.name}")){
         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
-            IconButton(enabled=!busy,onClick=onCancel){Icon(Icons.AutoMirrored.Rounded.ArrowBack,l("رجوع","Back"),tint=premiumAccent())}
+            IconButton(enabled=!busy,onClick={requestCancel()},modifier=Modifier.testTag("vault_form_back")){Icon(Icons.AutoMirrored.Rounded.ArrowBack,l("رجوع","Back"),tint=premiumAccent())}
             Column(Modifier.weight(1f)) {
                 Text("ExMore Vault",color=premiumAccent(),style=MaterialTheme.typography.labelLarge,fontWeight=FontWeight.Bold)
                 Text(heading,style=MaterialTheme.typography.headlineSmall,color=premiumInk(),fontWeight=FontWeight.Bold)
@@ -274,7 +297,7 @@ private enum class CardPalette(val ar:String,val en:String,val start:Long,val en
             verticalAlignment=Alignment.CenterVertically){
             PremiumGoldButton(l("حفظ","Save"),{onSave(snapshot())},Modifier.weight(1.4f).testTag("vault_final_save"),
                 enabled=!busy&&title.isNotBlank()&&(!account||custom.none{it.name.isBlank()&&it.value.isNotEmpty()}))
-            OutlinedButton(onClick=onCancel,enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=50.dp)){
+            OutlinedButton(onClick={requestCancel()},enabled=!busy,modifier=Modifier.weight(1f).heightIn(min=50.dp)){
                 Text(l("إلغاء","Cancel"))
             }
         }

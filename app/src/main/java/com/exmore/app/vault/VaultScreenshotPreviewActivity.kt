@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
+import org.json.JSONArray
 
 /**
  * A separate, non-exported window. It intentionally has no access to VaultStore, credentials
@@ -39,6 +40,13 @@ class VaultScreenshotPreviewActivity:ComponentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides if(ar)LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     Surface(Modifier.fillMaxSize()) {
                         var setup by remember { mutableStateOf(false) }
+                        var opened by remember { mutableStateOf<JSONObject?>(null) }
+                        androidx.activity.compose.BackHandler(opened!=null) { opened=null }
+                        val current=opened
+                        if(current!=null){
+                            VaultRecordReadScreen(current,::label,false,"",{opened=null},null,null,{_,_->})
+                            return@Surface
+                        }
                         Column {
                             if(setup) {
                                 var kind by remember { mutableStateOf(VaultCredential.PIN) }
@@ -53,15 +61,32 @@ class VaultScreenshotPreviewActivity:ComponentActivity() {
                                 }
                             } else {
                                 val sample=remember {
-                                    listOf(Triple(VaultTemplate.ACCOUNT,VaultArtwork.GMAIL,label("حساب بريد تجريبي","Sample email")),
-                                        Triple(VaultTemplate.CARD,VaultArtwork.CREDIT,label("بطاقة تجريبية","Sample card")),
-                                        Triple(VaultTemplate.WALLET,VaultArtwork.INSTAPAY,label("محفظة تجريبية","Sample wallet"))).mapIndexed{idx,(kind,art,title)->
-                                        JSONObject().put("id","sample-$idx").put("type",kind.name).put("title",title).put("artwork",art.name)
-                                    }
+                                    fun row(role:String,value:String,secret:Boolean=false,name:String=role)=
+                                        JSONObject().put("id",role).put("role",role).put("name",name)
+                                            .put("kind",if(secret)"SECRET" else "TEXT").put("value",value)
+                                    fun fixture(id:String,kind:VaultTemplate,title:String,vararg fields:JSONObject)=
+                                        JSONObject().put("id","sample-$id").put("type",kind.name).put("title",title)
+                                            .put("fields",JSONArray().apply{fields.forEach{put(it)}})
+                                    listOf(
+                                        fixture("account",VaultTemplate.ACCOUNT,label("حساب بريد تجريبي","Sample email"),
+                                            row("password","fixture-example-password",true),
+                                            row("custom","demo.account@example.invalid",name=label("البريد الإلكتروني","Email")),
+                                            row("notes",label("بيانات تجريبية للتصوير فقط.","Sample data for screenshots only.")))
+                                            .put("artwork",VaultArtwork.GMAIL.name),
+                                        fixture("card",VaultTemplate.CARD,label("بطاقة تجريبية","Sample card"),
+                                            row("card_number","0000000000004587",true),row("card_expiry","12/29"),
+                                            row("notes",label("بطاقة غير حقيقية.","Not a real card.")))
+                                            .put("bankArtwork",VaultBankArtwork.NBE.name).put("cardKind","DEBIT")
+                                            .put("cardStyle","WAVE").put("cardPalette","NAVY"),
+                                        fixture("wallet",VaultTemplate.WALLET,label("محفظة تجريبية","Sample wallet"),
+                                            row("wallet_id","demo@payment.invalid"),row("wallet_pin","0000",true),
+                                            row("notes",label("بيانات تجريبية للتصوير فقط.","Sample data for screenshots only.")))
+                                            .put("artwork",VaultArtwork.INSTAPAY.name),
+                                    )
                                 }
                                 Box(Modifier.weight(1f)){
                                     VaultDashboard(sample,::label,{vaultTemplateLabel(it,::label)},false,false,false,true,"",
-                                        back={finish()},lock={finish()},settings={},backup={},recovery={},add={},open={},attach={},toggleDeleted={})
+                                        back={finish()},lock={finish()},settings={},backup={},recovery={},add={},open={opened=it},toggleDeleted={})
                                 }
                             }
                             TextButton(modifier=Modifier.fillMaxWidth().navigationBarsPadding(),onClick={setup=!setup}){

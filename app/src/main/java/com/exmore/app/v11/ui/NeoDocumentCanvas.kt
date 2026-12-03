@@ -64,7 +64,8 @@ internal fun NeoDocumentCanvas(
     pageBorderStyle:String=NeoPageBorders.NONE,
     inlineEditing:Boolean=false,
     onParagraphEdited:((Int,String)->Unit)?=null,
-    onActiveParagraph:((NeoRichEditorState,(NeoRichEditorState)->Unit)->Unit)?=null
+    onActiveParagraph:((NeoRichEditorState,(NeoRichEditorState)->Unit)->Unit)?=null,
+    inlineImageRenderer:(@Composable (NeoDocumentBlocks.Block.Image)->Unit)?=null
 ) {
     val blocks=remember(source){NeoDocumentBlocks.parse(source)}
     // Keep a single owner for IME composition in edit mode. This read-only
@@ -453,7 +454,10 @@ internal fun NeoDocumentCanvas(
                                 })
                             }
                             is NeoDocumentBlocks.Block.Image -> {
-                                NeoDocumentImage(
+                                // The vault supplies an encrypted-memory renderer; standard Notes keep
+                                // the original account-owned attachment loading path.
+                                if(inlineImageRenderer!=null) inlineImageRenderer(block)
+                                else NeoDocumentImage(
                                     noteId,block,editable,
                                     onModify={width,align ->
                                         runCatching {

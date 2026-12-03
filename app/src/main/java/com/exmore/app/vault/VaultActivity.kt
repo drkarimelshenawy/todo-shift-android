@@ -433,6 +433,9 @@ class VaultActivity : FragmentActivity() {
         var message by remember{mutableStateOf("")}
         var idleSeconds by remember{mutableIntStateOf(uiPrefs.getInt("idle",60))}
         var hidden by remember{mutableStateOf(uiPrefs.getBoolean("hidden",false))}
+        // Reader and draft IDs are session-only. Do not retain titles, record contents or
+        // reveal state across lock, process death, or saved instance state.
+        var viewId by remember{mutableStateOf<String?>(null)}
         var edit by remember{mutableStateOf<JSONObject?>(null)}
         var settings by remember{mutableStateOf(settingsEntry)}
         val premiumScreenshotDark=premiumDark()
@@ -473,6 +476,22 @@ class VaultActivity : FragmentActivity() {
             val expected=revision
             revision=withContext(Dispatchers.IO){store.saveRecords(keyBytes,JSONArray().apply{next.forEach{put(it)}}.toString(),expected)}
             items=next
+        }
+        fun toggleRecordDeletion(record:JSONObject,exitReader:Boolean=false){
+            if(busy||loading||failed||!active)return
+            val id=record.optString("id")
+            if(id.isBlank())return
+            val current=items.firstOrNull{it.optString("id")==id}?:return
+            val stamp=if(current.optLong("deleted",0)>0)0L else System.currentTimeMillis()
+            busy=true;message=""
+            scope.launch{
+                try{
+                    persist(items.map{if(it.optString("id")==id)JSONObject(it.toString()).put("deleted",stamp)else it})
+                    if(exitReader) viewId=null
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){message=l("تعذر الحفظ؛ لم يتغير السجل.","Could not save; the record is unchanged.")}
+                finally{busy=false}
+            }
         }
         LaunchedEffect(Unit){try{
                 val snapshot=withContext(Dispatchers.IO){store.readSnapshot(keyBytes)}
@@ -525,6 +544,7 @@ class VaultActivity : FragmentActivity() {
                     draft
                 }
                 if(active&&operationEpoch==epoch&&attachmentHandoff===handoff){
+                    viewId=opened.optString("id").takeIf{id->items.any{it.optString("id")==id}}
                     edit=opened;settings=false
                     message=if(skipped>0)l("لم تُضف بعض الملفات. راجع المساحة المتاحة والحد الأقصى: ٤ مرفقات و٢ ميجابايت للملف.","Some files were not added. Check available space and the limits: 4 attachments and 2 MiB per file.")else ""
                     clearAttachmentHandoff()
@@ -535,7 +555,7 @@ class VaultActivity : FragmentActivity() {
                 message=l("تعذر استعادة مسودة المرفقات","Could not restore the attachment draft")
             }finally{stable.fill(0);busy=false}
         }
-        BackHandler{if(edit!=null){if(!busy)edit=null}else if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else if(backupSettings)backupSettings=false else if(settings&&!settingsEntry)settings=false else {lock();finish()}}
+        BackHandler{if(edit!=null){if(!busy){edit=null;message=""}}else if(viewId!=null){if(!busy){viewId=null;message=""}}else if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else if(backupSettings)backupSettings=false else if(settings&&!settingsEntry)settings=false else {lock();finish()}}
         if(safetyCopies){
             VaultSafetyCopiesScreen(keyBytes,{safetyCopies=false},{lock()},::l)
             return
@@ -606,24 +626,29 @@ class VaultActivity : FragmentActivity() {
                 return
             }
         }
+        if(edit==null && !settings){
+            val viewed=viewId?.let { id->items.firstOrNull{it.optString("id")==id} }
+            if(viewed!=null){
+                key(viewed.optString("id"),viewed.optLong("updated",0)) {
+                    VaultRecordReadScreen(viewed,::l,busy,message,
+                        onBack={if(!busy){viewId=null;message=""}},
+                        onEdit={if(!busy && viewed.optLong("deleted",0)<=0){edit=JSONObject(viewed.toString());message=""}},
+                        onDelete={toggleRecordDeletion(viewed,exitReader=true)},
+                        // Even nominally public fields may be private when stored here.
+                        // Use the existing token, sensitive flag, and 30-second expiry for all.
+                        onCopy={value,_->if(active && !busy)copySecret(value)})
+                }
+                return
+            }
+        }
         if(!settings){
             VaultDashboard(items,::l,{vaultTemplateLabel(it,::l)},loading,failed,busy,false,listOf(message,transferMessage).filter{it.isNotBlank()}.joinToString("\n"),
                 back={lock();finish()},lock={lock()},settings={settings=true},backup={settings=true;backupSettings=true},
                 recovery={recoveryTestEntry=true;securityCenter=true},
-                add={kind->edit=JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("type",kind.name)},
-                open={edit=JSONObject(it.toString())},
-                attach={record->pickForDraft(JSONObject(record.toString()))},
-                toggleDeleted={record->
-                    busy=true
-                    scope.launch{
-                        try{
-                            val now=if(record.optLong("deleted",0)>0)0L else System.currentTimeMillis()
-                            persist(items.map{if(it.optString("id")==record.optString("id"))JSONObject(it.toString()).put("deleted",now)else it})
-                        }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                        catch(_:Exception){message=l("تعذر الحفظ","Save failed")}finally{busy=false}
-                    }
-                })
-        }else Column(Modifier.fillMaxSize().premiumSurface().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                add={kind->viewId=null;message="";edit=JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("type",kind.name)},
+                open={record->if(!busy && !loading && active){viewId=record.optString("id").takeIf{it.isNotBlank()};message=""}},
+                toggleDeleted={toggleRecordDeletion(it)})
+        }else if(settings) Column(Modifier.fillMaxSize().premiumSurface().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={if(backupSettings)backupSettings=false else if(!settingsEntry)settings=false else {lock();finish()}}){Text(l("رجوع","Back"))};Text("ExMore Vault",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={lock()}){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}}
                 if(backupSettings){
                     PremiumHero(l("النسخ الاحتياطي المشفر","Encrypted backup"),l("بيانات مشفرة تظل تحت سيطرتك","Encrypted data under your control"),compact=true)

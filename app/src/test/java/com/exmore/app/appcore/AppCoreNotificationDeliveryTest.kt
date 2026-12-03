@@ -26,9 +26,12 @@ class AppCoreNotificationDeliveryTest {
     private val news = context.getSharedPreferences("appcore_notifications_v2",Context.MODE_PRIVATE)
     private val updates = context.getSharedPreferences("appcore_update_notice_v2",Context.MODE_PRIVATE)
     private val updateCode = BuildConfig.VERSION_CODE + 1
+    private val defaultRetry = AppCoreUpdateNotice.scheduleRetry
+    private var retry: Pair<Int,Long>? = null
     private val messageId = "00000000-0000-4000-8000-000000000123"
 
     @Before fun prepare() {
+        AppCoreUpdateNotice.scheduleRetry = { _,version,time -> retry = version to time }
         news.edit().clear().putBoolean("enabled",true).commit()
         updates.edit().clear().commit()
         manager.cancelAll()
@@ -40,6 +43,7 @@ class AppCoreNotificationDeliveryTest {
 
     @After fun reset() {
         AppCoreUpdatePrompt.resolvePolicy = AppCorePolicyV2::check
+        AppCoreUpdateNotice.scheduleRetry = defaultRetry
         SyncVisibility.setForeground(false)
     }
 
@@ -123,6 +127,32 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(0,manager.activeNotifications.size)
         assertEquals(0,updates.getInt("seen",0))
         assertEquals(0,updates.getInt("posted",0))
+    }
+
+    @Test fun coldBackgroundRetriesTransientLookupWithoutActivityResume() {
+        sendUpdate()
+        assertEquals(0,manager.activeNotifications.size)
+        val (version,receivedAt) = requireNotNull(retry)
+        assertEquals(updateCode,version)
+
+        AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
+        assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("appcore-update-v2",manager.activeNotifications.single().tag)
+        assertEquals(updateCode,updates.getInt("seen",0))
+    }
+
+    @Test fun expiredOrOptedOutRetryDoesNotFetchOrPost() {
+        sendUpdate()
+        val (version,receivedAt) = requireNotNull(retry)
+        var checks = 0
+        AppCoreUpdatePrompt.resolvePolicy = { _,_ -> checks++; AppCorePolicyV2.Resolution(release()) }
+        assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt-86_400_001L))
+        news.edit().putBoolean("enabled",false).commit()
+        assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0,checks)
+        assertEquals(0,manager.activeNotifications.size)
     }
 
     private fun ordinary(title: String?, version: Int? = null): RemoteMessage =

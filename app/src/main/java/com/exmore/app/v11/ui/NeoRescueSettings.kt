@@ -32,6 +32,7 @@ val neoSettingsGroups =
         Triple("WIDGETS", "الويدجت", "Widgets"),
         Triple("SHORTCUTS", "اختصارات المشغّل", "Launcher shortcuts"),
         Triple("SECURITY", "الأمان والخصوصية", "Security & Privacy"),
+        Triple("VAULT_SETTINGS", "إعدادات الخزنة", "Vault settings"),
         Triple("DATA", "البيانات والنسخ الاحتياطي", "Data & Backup"),
         Triple("ADVANCED", "خيارات متقدمة", "Advanced options"),
         Triple("ABOUT", "حول التطبيق", "About"),
@@ -178,8 +179,30 @@ private fun NeoRescueSettingsContent(
             Neo4LegalHub { back() }
             return
         }
+        "VAULT_SETTINGS" -> {
+            val context=androidx.compose.ui.platform.LocalContext.current
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(neoSpacing()),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                NeoPageHeader(neoLabel("إعدادات الخزنة","Vault settings"),{back()})
+                if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){
+                    Card(Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),null,Modifier.size(48.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
+                                Text("ExMore Vault",style=MaterialTheme.typography.titleLarge)
+                            }
+                            Text(neoLabel("إدارة رمز الخزنة والبصمة والمظهر والقفل التلقائي والنسخ المشفرة. يلزم فتح الخزنة أولًا.","Manage credentials, biometrics, appearance, auto-lock and encrypted backups. Unlock the vault first."))
+                            Button(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java).putExtra(com.exmore.app.vault.VaultActivity.EXTRA_OPEN_SETTINGS,true))},modifier=Modifier.fillMaxWidth()){
+                                Text(neoLabel("فتح إعدادات الخزنة","Open vault settings"))
+                            }
+                            OutlinedButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))},modifier=Modifier.fillMaxWidth()){Text(neoLabel("فتح محتوى الخزنة","Open vault"))}
+                        }
+                    }
+                }else Text(neoLabel("الخزنة غير متاحة في هذا الإصدار.","Vault is not available in this build."))
+            }
+            return
+        }
         "SECURITY" -> {
-            V11SecuritySettingsDialog(securityStore, securitySettings, { back() }, onSecurityChange)
+            V11SecuritySettingsDialog(securityStore, securitySettings, { back() }, onSecurityChange, fullPage=true, onLegal={nav.open("LEGAL")})
             return
         }
     }
@@ -203,7 +226,7 @@ private fun NeoRescueSettingsContent(
                 val icons = listOf(
                     Icons.Rounded.Palette, Icons.Rounded.Language, Icons.Rounded.CalendarMonth,
                     Icons.Rounded.Notifications, Icons.Rounded.Widgets, Icons.Rounded.Apps, Icons.Rounded.Shield,
-                    Icons.Rounded.CloudUpload, Icons.Rounded.Tune, Icons.Rounded.Info,
+                    Icons.Rounded.Lock, Icons.Rounded.CloudUpload, Icons.Rounded.Tune, Icons.Rounded.Info,
                 )
                 val summaries = listOf(
                     neoLabel("الثيمات والخطوط والخلفيات والحركة وشاشة البداية", "Themes, fonts, backgrounds, motion and start screen"),
@@ -213,11 +236,13 @@ private fun NeoRescueSettingsContent(
                     neoLabel("مظهر الويدجت", "Widget appearance"),
                     neoLabel("إضافة اختصارات الأقسام إلى الشاشة الرئيسية", "Pin section shortcuts to the home screen"),
                     neoLabel("PIN والبصمة وحماية الأقسام وإخفاء المبالغ", "PIN, biometrics, section locks and hidden amounts"),
+                    neoLabel("الرمز والبصمة والمظهر والقفل والنسخ المشفرة", "Credential, biometrics, appearance, locking and encrypted backups"),
                     neoLabel("النسخ والاستعادة وسلامة البيانات والتخزين", "Backup, restore, data health and storage"),
-                    neoLabel("الأداء والتفضيلات القديمة والخصوصية", "Performance, saved preferences and privacy"),
+                    neoLabel("الأداء والتفضيلات القديمة", "Performance and saved preferences"),
                     neoLabel("الإصدار ومعلومات المطور", "Version and developer information"),
                 )
                 neoSettingsGroups.forEachIndexed { index, (id, ar, en) ->
+                    if(id=="VAULT_SETTINGS"&&!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)return@forEachIndexed
                     when (index) {
                         0 -> Text(neoLabel("التخصيص العام", "General customization"),
                             style = MaterialTheme.typography.titleSmall,
@@ -228,14 +253,14 @@ private fun NeoRescueSettingsContent(
                         6 -> Text(neoLabel("الأمان والبيانات", "Security and data"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        8 -> Text(neoLabel("معلومات التطبيق", "App information"),
+                        9 -> Text(neoLabel("معلومات التطبيق", "App information"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     NeoSettingsCompactTile(id, neoLabel(ar, en), summaries[index], icons[index]) {
                         when (id) {
                             "SHORTCUTS" -> page = id
-                            "NOTIFICATIONS", "WIDGETS", "SECURITY", "ABOUT" -> nav.open(id)
+                            "NOTIFICATIONS", "WIDGETS", "SECURITY", "VAULT_SETTINGS", "ABOUT" -> nav.open(id)
                             else -> page = "${id}_GROUP"
                         }
                     }
@@ -298,8 +323,7 @@ private fun NeoRescueSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if(groupId=="ADVANCED")NeoSettingsRow(neoLabel("فحص سلامة البيانات","Data integrity check")) {nav.open("HEALTH")}
-                NeoSettingsHierarchy.children(groupId).forEach { id ->
+                 NeoSettingsHierarchy.children(groupId).forEach { id ->
                     val row = NeoFeatureCatalog.get(id)
                     if (row != null) NeoSettingsRow(neoLabel(row.ar, row.en)) {
                         if (id in NeoSettingsHierarchy.inlinePages) page = id

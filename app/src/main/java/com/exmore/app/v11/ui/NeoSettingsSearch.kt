@@ -92,7 +92,7 @@ object NeoSettingsSearch {
     )
 
     val entries: List<NeoSettingSearchHit> by lazy {
-        (NeoFeatureCatalog.entries.filter { it.group.isNotEmpty() }.map {
+        (NeoFeatureCatalog.entries.filter { it.group.isNotEmpty() && (it.id!="VAULT_SETTINGS"||com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED) }.map {
             hit(it.ar, it.en, it.id, it.group, it.keywords)
         } + controls).distinctBy { it.ar to it.destination }
     }

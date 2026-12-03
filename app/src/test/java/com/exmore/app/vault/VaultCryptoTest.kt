@@ -21,7 +21,10 @@ class VaultCryptoTest {
     @Test fun recoveryHas256BitsAndCredentialRules() {
         assertEquals(32,VaultCrypto.decodeRecovery(VaultCrypto.recoveryKey()).size)
         assertTrue(VaultCredential.PIN.valid("123456".toCharArray()))
-        assertFalse(VaultCredential.PIN.valid("12345".toCharArray()))
+        (4..32).forEach{n->assertTrue(VaultCredential.PIN.valid("1".repeat(n).toCharArray()))}
+        assertFalse(VaultCredential.PIN.valid("123".toCharArray()))
+        assertFalse(VaultCredential.PIN.valid("1".repeat(33).toCharArray()))
+        assertFalse(VaultCredential.PIN.valid("12x4".toCharArray()))
         assertFalse(VaultCredential.PATTERN.valid("012343".toCharArray()))
         assertTrue(VaultCredential.PATTERN.valid("012345".toCharArray()))
         assertFalse(VaultCredential.PASSWORD.valid("short".toCharArray()))

@@ -13,6 +13,13 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +41,8 @@ import org.json.JSONObject
 
 /** Isolated opt-in QA preview. Never saves plaintext to instance state. */
 class VaultActivity : FragmentActivity() {
+    companion object { const val EXTRA_OPEN_SETTINGS = "com.exmore.app.vault.OPEN_SETTINGS" }
+    private var settingsEntry by mutableStateOf(false)
     private var session by mutableStateOf<ByteArray?>(null)
     private var generation by mutableIntStateOf(0)
     @Volatile private var active=false
@@ -129,6 +138,10 @@ class VaultActivity : FragmentActivity() {
         clipboard.setPrimaryClip(clip);clipboardToken=token
         handler.removeCallbacks(clearClip);handler.postDelayed(clearClip,30_000)
     }
+    private fun pasteRecovery():String? = runCatching {
+        val clipboard=getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.primaryClip?.takeIf{it.itemCount>0}?.getItemAt(0)?.text?.toString()?.takeIf{it.length<=100}
+    }.getOrNull()
     private fun clearOwnedClipboard(){
         val token=clipboardToken?:return
         runCatching {
@@ -148,6 +161,7 @@ class VaultActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){finish();return}
+        settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false)
         moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)}
         setContent {
             val prefs=uiPrefs
@@ -173,18 +187,45 @@ class VaultActivity : FragmentActivity() {
             }
         }
     }
-    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);lock();VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
+    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);lock();settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false);VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;lock();super.onPause()}
     override fun onDestroy(){lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(arabic())ar else en
-    @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean){
+    @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean,setup:Boolean=false,pinLength:Int=32){
         if(kind==VaultCredential.PATTERN){
-            Text(title)
-            VaultPatternInput(Modifier.size(210.dp),enabled=enabled){change(it.joinToString(""))}
-            if(value.isNotEmpty())Text(l("تم إدخال النمط","Pattern entered"))
-        }else OutlinedTextField(value,{change(it.take(256))},label={Text(title)},enabled=enabled,singleLine=true,visualTransformation=PasswordVisualTransformation(),
-            keyboardOptions=KeyboardOptions(keyboardType=if(kind==VaultCredential.PIN)KeyboardType.NumberPassword else KeyboardType.Password),modifier=Modifier.fillMaxWidth())
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            VaultPatternInput(Modifier.size(232.dp).testTag("vault_pattern_input"),enabled=enabled,showPath=setup){change(it.joinToString(""))}
+            Text(if(value.isNotEmpty())l("تم إدخال النمط","Pattern entered")else l("اربط 6 نقاط مختلفة على الأقل","Connect at least 6 different dots"),style=MaterialTheme.typography.bodySmall)
+        }else OutlinedTextField(value,{input->
+            change(if(kind==VaultCredential.PIN)input.mapNotNull{it.digitToIntOrNull()?.toString()}.joinToString("").take(pinLength)else input.take(256))
+        },label={Text(title)},enabled=enabled,singleLine=true,
+            visualTransformation=if(setup&&kind==VaultCredential.PIN)VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions=KeyboardOptions(keyboardType=if(kind==VaultCredential.PIN)KeyboardType.NumberPassword else KeyboardType.Password),
+            modifier=Modifier.fillMaxWidth().testTag("vault_credential_input"))
+    }
+    @Composable private fun PinLengthPicker(length:Int,enabled:Boolean,change:(Int)->Unit){
+        var menu by remember{mutableStateOf(false)}
+        Text(l("عدد أرقام PIN","PIN length"),style=MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+            listOf(4,6,8).forEach{n->FilterChip(selected=length==n,onClick={change(n)},enabled=enabled,label={Text(n.toString())},modifier=Modifier.testTag("vault_pin_length_$n"))}
+            Box{
+                OutlinedButton(enabled=enabled,onClick={menu=true}){Text(if(length in listOf(4,6,8))l("أخرى","Other")else length.toString())}
+                DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.heightIn(max=280.dp)){
+                    (4..32).filterNot{it in listOf(4,6,8)}.forEach{n->DropdownMenuItem(text={Text(n.toString())},onClick={change(n);menu=false})}
+                }
+            }
+        }
+        Text(if(length==4)l("4 أرقام أقل أمانًا؛ نوصي بـ 6 أرقام أو أكثر.","4 digits are less secure; 6 or more are recommended.")else l("سيُطلب نفس الرمز عند فتح الخزنة.","Use the same PIN to unlock the vault."),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    @Composable private fun VaultGateBrand(){
+        Column(Modifier.fillMaxWidth().padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Box(Modifier.size(86.dp).background(Brush.linearGradient(listOf(Color(0xFF17385F),Color(0xFF071F45))),RoundedCornerShape(25.dp)),contentAlignment=Alignment.Center){
+                Icon(painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),null,Modifier.size(59.dp),tint=Color.Unspecified)
+            }
+            Text("ExMore Vault",style=MaterialTheme.typography.headlineMedium)
+            Text(l("مساحتك الخاصة • مشفرة على جهازك","Your private space • encrypted on your device"),style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
     @Composable private fun Gate(){
         val scope=rememberCoroutineScope();val request=generation
@@ -213,42 +254,98 @@ class VaultActivity : FragmentActivity() {
         var recoveryConfirm by remember{mutableStateOf("")}
         var busy by remember{mutableStateOf(false)}
         var error by remember{mutableStateOf("")}
+        var info by remember{mutableStateOf("")}
+        var step by remember{mutableIntStateOf(0)}
+        var pinLength by remember{mutableIntStateOf(6)}
         val setup=!existing||recoveryMode
-        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-            TextButton(onClick={finish()}){Text(l("رجوع","Back"))}
-            Icon(Icons.Rounded.Lock,null,Modifier.size(44.dp).align(Alignment.CenterHorizontally))
-            Text("ExMore Vault",style=MaterialTheme.typography.headlineSmall)
-            Text(if(setup)l("إعداد الحماية","Set protection") else l("الخزنة مقفلة","Vault locked"))
-            if(setup)VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(when(k){VaultCredential.PATTERN->l("نمط مخفي","Hidden pattern");VaultCredential.PIN->"PIN";VaultCredential.PASSWORD->l("كلمة مرور","Password")})}}
+        val newVault=setup&&!existing&&!restorePending
+        fun previous(){
+            if(busy)return
+            if(setup&&step>0){
+                step--;error="";info=""
+                if(step<2)confirm=""
+                if(step==2){saved=false;recoveryConfirm=""}
+            }else finish()
+        }
+        BackHandler(enabled=setup&&step>0||busy){previous()}
+        val scroll=rememberScrollState()
+        LaunchedEffect(step){scroll.scrollTo(0)}
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(scroll).padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+            TextButton(enabled=!busy,onClick={previous()}){Text(l("رجوع","Back"))}
+            VaultGateBrand()
+            if(setup){
+                val total=if(newVault)4 else 2
+                LinearProgressIndicator(progress={((step+1).toFloat()/total).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                Text(l("الخطوة ${step+1} من $total","Step ${step+1} of $total"),style=MaterialTheme.typography.labelMedium)
+            }
+            Text(if(!setup)l("فتح الخزنة","Unlock vault")else when(step){0->l("اختيار وسيلة الحماية","Choose your protection");1->l("تأكيد رمز الخزنة","Confirm vault credential");2->l("احفظ مفتاح الاستعادة","Save recovery key");else->l("تأكيد مفتاح الاستعادة","Confirm recovery key")},style=MaterialTheme.typography.titleLarge)
+            if(setup&&step==0) {
+                VaultCredential.entries.forEach{k->
+                    OutlinedCard(onClick={if(kind!=k){kind=k;secret="";confirm="";error=""}},modifier=Modifier.fillMaxWidth().testTag("vault_kind_${k.name}"),enabled=!busy){
+                        Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                            RadioButton(kind==k,onClick=null)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)){
+                                Text(when(k){VaultCredential.PATTERN->l("النمط","Pattern");VaultCredential.PIN->"PIN";VaultCredential.PASSWORD->l("كلمة مرور","Password")},style=MaterialTheme.typography.titleMedium)
+                                Text(when(k){VaultCredential.PATTERN->l("شبكة 3 × 3","3 × 3 grid");VaultCredential.PIN->l("من 4 إلى 32 رقمًا","4–32 digits");VaultCredential.PASSWORD->l("12 حرفًا على الأقل","At least 12 characters")},style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+                if(kind==VaultCredential.PIN)PinLengthPicker(pinLength,!busy){if(pinLength!=it){pinLength=it;secret="";confirm=""}}
+            }
             if(transferMessage.isNotBlank())Text(transferMessage,style=MaterialTheme.typography.bodySmall)
-            if(!existing && VaultSync.enabled(this@VaultActivity))TextButton(enabled=!busy,onClick={emptyReview=true}){Text(l("مراجعة النسخ السحابية المجهزة","Review staged cloud revisions"))}
-            if(!existing)OutlinedButton(onClick={importPicker.launch(arrayOf("application/octet-stream","application/json","*/*"))},enabled=!busy){Text(l("استيراد خزنة مشفرة","Import encrypted vault"))}
-            if(!existing && pendingRestore) {
-                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(restorePending,{restorePending=it},enabled=!busy);Text(l("استعادة الخزنة من النسخة المجهزة","Restore staged vault"))}
+            if(!existing && step==0 && VaultSync.enabled(this@VaultActivity))TextButton(enabled=!busy,onClick={emptyReview=true}){Text(l("مراجعة النسخ السحابية المجهزة","Review staged cloud revisions"))}
+            if(!existing&&step==0)OutlinedButton(onClick={importPicker.launch(arrayOf("application/octet-stream","application/json","*/*"))},enabled=!busy){Text(l("استيراد خزنة مشفرة","Import encrypted vault"))}
+            if(!existing && pendingRestore && step==0) {
+                Row(verticalAlignment=Alignment.CenterVertically){Checkbox(restorePending,{restorePending=it;step=0;secret="";confirm="";generated="";saved=false;recoveryConfirm=""},enabled=!busy);Text(l("استعادة الخزنة من النسخة المجهزة","Restore staged vault"))}
                 TextButton(enabled=!busy,onClick={discardPending=true}){Text(l("إلغاء النسخة المجهزة","Discard staged copy"))}
                 if(discardPending)AlertDialog(onDismissRequest={discardPending=false},title={Text(l("إلغاء تجهيز الاستعادة؟","Discard staged restore?"))},
                     text={Text(l("لن يُحذف ملف النسخة الاحتياطية الأصلي.","The original backup file is not deleted."))},
                     confirmButton={TextButton(onClick={VaultBackupBridge.discardPending(applicationContext);discardPending=false;generation++}){Text(l("تأكيد","Confirm"))}},
                     dismissButton={TextButton(onClick={discardPending=false}){Text(l("إلغاء","Cancel"))}})
             }
-            if(recoveryMode||restorePending)OutlinedTextField(recovery,{recovery=it.take(100)},label={Text(l("مفتاح الاستعادة","Recovery key"))},visualTransformation=PasswordVisualTransformation(),enabled=!busy)
-            CredentialInput(kind,secret,{secret=it},l("رمز الخزنة","Vault credential"),!busy)
-            if(setup)CredentialInput(kind,confirm,{confirm=it},l("تأكيد الرمز","Confirm credential"),!busy)
-            if(!existing&&!restorePending){
-                if(generated.isEmpty())OutlinedButton(onClick={generated=VaultCrypto.recoveryKey()},enabled=!busy){Text(l("إنشاء مفتاح الاستعادة","Generate recovery key"))}
-                else {
-                    if(!saved)Text(generated)
-                    Text(l("احتفظ بالمفتاح خارج الخزنة؛ ثم أخفه وأدخله من المكان الذي حفظته فيه.","Keep the key outside the vault, then hide it and re-enter it from your saved copy."))
-                    Row(verticalAlignment=Alignment.CenterVertically){Checkbox(saved,{saved=it;recoveryConfirm=""},enabled=!busy);Text(l("احتفظت بالمفتاح","I saved the key"))}
-                    if(saved){
-                        OutlinedTextField(recoveryConfirm,{recoveryConfirm=it.take(100)},label={Text(l("إعادة إدخال مفتاح الاستعادة","Re-enter recovery key"))},enabled=!busy,singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth())
-                        if(recoveryConfirm.isNotBlank()&&VaultCrypto.recoveryMatches(generated,recoveryConfirm))Text(l("المفتاح مطابق","Key matches"),color=MaterialTheme.colorScheme.primary)
-                        else if(recoveryConfirm.length>=64)Text(l("المفتاح غير مطابق","Key does not match"),color=MaterialTheme.colorScheme.error)
+            if((recoveryMode||restorePending)&&step==0){
+                OutlinedTextField(recovery,{recovery=it.take(100)},label={Text(l("مفتاح الاستعادة","Recovery key"))},visualTransformation=PasswordVisualTransformation(),enabled=!busy,modifier=Modifier.fillMaxWidth())
+                TextButton(enabled=!busy,onClick={pasteRecovery()?.let{recovery=it}}){Text(l("لصق مفتاح الاستعادة","Paste recovery key"))}
+            }
+            if(!setup||step==0||step==1) Card(Modifier.fillMaxWidth()){
+                Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    key(kind,step){
+                        CredentialInput(kind,if(step==1)confirm else secret,{if(step==1)confirm=it else secret=it},if(step==1)l("أعد إدخال الرمز","Re-enter credential")else l("رمز الخزنة","Vault credential"),!busy,setup,if(setup)pinLength else 32)
+                    }
+                    if(setup&&step==1&&confirm.isNotEmpty()&&secret!=confirm)Text(l("الرمزان غير متطابقين","Credentials do not match"),color=MaterialTheme.colorScheme.error)
+                }
+            }
+            if(newVault&&step==2){
+                Card(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Text(l("هذا المفتاح هو وسيلة استعادة بياناتك إذا نسيت الرمز.","This key recovers your data if you forget your credential."),style=MaterialTheme.typography.bodyMedium)
+                        Text(generated,style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center,modifier=Modifier.fillMaxWidth().testTag("vault_recovery_key"))
+                        Button(enabled=!busy&&generated.isNotEmpty(),onClick={
+                            runCatching{copySecret(generated)}.onSuccess{info=l("تم النسخ؛ يمكنك لصقه في الخطوة التالية. تُمسح الحافظة تلقائيًا.","Copied; paste it in the next step. Clipboard clears automatically.");error=""}.onFailure{error=l("تعذر النسخ","Copy failed")}
+                        },modifier=Modifier.fillMaxWidth().testTag("vault_copy_recovery")){Text(l("نسخ مفتاح الاستعادة","Copy recovery key"))}
+                        Text(l("دوّن المفتاح واحفظه خارج الخزنة في مكان آمن. لا ترسله لأي شخص. النسخ إلى الحافظة ليس نسخة احتياطية.","Write down and store the key securely outside the vault. Never share it. The clipboard is not a backup."),style=MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment=Alignment.CenterVertically){Checkbox(saved,{saved=it},enabled=!busy,modifier=Modifier.testTag("vault_recovery_saved"));Text(l("احتفظت بالمفتاح في مكان آمن","I stored the key safely"))}
                     }
                 }
             }
-            val valid=kind.valid(secret.toCharArray())&&(!setup||secret==confirm)&&(existing||restorePending&&recovery.isNotBlank()||generated.isNotEmpty()&&saved&&VaultCrypto.recoveryMatches(generated,recoveryConfirm))
+            if(newVault&&step==3){
+                OutlinedTextField(recoveryConfirm,{recoveryConfirm=it.take(100)},label={Text(l("أعد إدخال مفتاح الاستعادة","Re-enter recovery key"))},enabled=!busy,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth().testTag("vault_recovery_confirmation"))
+                OutlinedButton(enabled=!busy,onClick={
+                    val pasted=pasteRecovery()
+                    if(pasted==null)error=l("الحافظة فارغة أو غير متاحة؛ ارجع وانسخ المفتاح مرة أخرى.","Clipboard unavailable; go back and copy the key again.")
+                    else {recoveryConfirm=pasted;error=""}
+                },modifier=Modifier.fillMaxWidth().testTag("vault_paste_recovery")){Text(l("لصق مفتاح الاستعادة","Paste recovery key"))}
+                if(recoveryConfirm.isNotBlank())Text(if(VaultCrypto.recoveryMatches(generated,recoveryConfirm))l("المفتاح مطابق","Key matches")else l("المفتاح غير مطابق","Key does not match"),color=if(VaultCrypto.recoveryMatches(generated,recoveryConfirm))MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+            val valid=VaultSetupFlow.canContinue(kind,secret,confirm,pinLength,setup,newVault,step,recovery,generated,saved,recoveryConfirm)
             Button(enabled=valid&&!busy,onClick={
+                error="";info=""
+                if(setup&&step==0){confirm="";step=1;return@Button}
+                if(newVault&&step==1){if(generated.isEmpty())generated=VaultCrypto.recoveryKey();saved=false;step=2;return@Button}
+                if(newVault&&step==2){recoveryConfirm="";step=3;return@Button}
+                clearOwnedClipboard()
                 busy=true;error="";val input=secret.toCharArray();secret="";confirm=""
                 val rk=if(recoveryMode||restorePending)recovery else recoveryConfirm;recovery="";recoveryConfirm=""
                 val mode=kind;val create=!existing;val recover=recoveryMode;val importing=restorePending;val originalRecovery=generated
@@ -260,10 +357,10 @@ class VaultActivity : FragmentActivity() {
                         val value=requireNotNull(unlocked)
                         if(active&&generation==request&&!isFinishing){session=value;armIdle();unlocked=null;generated=""}
                     }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                    catch(_:Exception){existing=store.exists();error=l("تعذر الفتح؛ تحقق من الرمز أو مهلة المحاولات","Unlock failed; check credential or retry delay")}
+                    catch(_:Exception){existing=store.exists();step=0;error=l("تعذر الفتح؛ تحقق من الرمز أو مهلة المحاولات","Unlock failed; check credential or retry delay")}
                     finally{unlocked?.fill(0);input.fill('\u0000');busy=false}
                 }
-            },modifier=Modifier.fillMaxWidth()){Text(if(setup)l("حفظ وفتح","Save and unlock") else l("فتح الخزنة","Unlock"))}
+            },modifier=Modifier.fillMaxWidth().testTag("vault_gate_next")){Text(if(!setup)l("فتح الخزنة","Unlock")else if(step==0||newVault&&step<3)l("متابعة","Continue")else l("حفظ وفتح","Save and unlock"))}
             if(existing && !setup && android.os.Build.VERSION.SDK_INT>=30){
                 VaultPlatformAuth.Method.entries.filter{VaultPlatformAuth.enabled(this@VaultActivity,it)&&VaultPlatformAuth.supported(this@VaultActivity,it)}.forEach{method->
                     OutlinedButton(enabled=!busy,onClick={
@@ -278,9 +375,9 @@ class VaultActivity : FragmentActivity() {
                     },modifier=Modifier.fillMaxWidth()){Text(if(method==VaultPlatformAuth.Method.BIOMETRIC)l("فتح بالتحقق البيومتري","Unlock with biometrics")else l("فتح برمز الهاتف","Unlock with device credential"))}
                 }
             }
-            if(existing)TextButton(enabled=!busy,onClick={recoveryMode=!recoveryMode;secret="";confirm="";kind=runCatching{store.credential()}.getOrDefault(VaultCredential.PIN)}){Text(if(recoveryMode)l("عودة","Back") else l("نسيت الرمز؟","Forgot credential?"))}
+            if(existing)TextButton(enabled=!busy,onClick={recoveryMode=!recoveryMode;step=0;secret="";confirm="";recovery="";generated="";saved=false;recoveryConfirm="";kind=runCatching{store.credential()}.getOrDefault(VaultCredential.PIN)}){Text(if(recoveryMode)l("عودة","Back") else l("نسيت الرمز؟","Forgot credential?"))}
             if(existing&&recoveryMode)TextButton(enabled=!busy,onClick={resetPhrase="";resetDialog=true}){Text(l("فقدت كل وسائل الاستعادة","I lost all recovery methods"),color=MaterialTheme.colorScheme.error)}
-            if(!existing)TextButton(enabled=!busy,onClick={safetyCopies=true}){Text(l("نسخ الأمان السابقة","Previous safety copies"))}
+            if(!existing&&step==0)TextButton(enabled=!busy,onClick={safetyCopies=true}){Text(l("نسخ الأمان السابقة","Previous safety copies"))}
             if(resetDialog)AlertDialog(onDismissRequest={if(!busy){resetDialog=false;resetPhrase=""}},
                 title={Text(l("إعادة تأسيس خزنة فارغة؟","Reset to an empty vault?"))},
                 text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -295,6 +392,7 @@ class VaultActivity : FragmentActivity() {
                     }
                 }){Text(l("تأكيد إعادة التأسيس","Confirm reset"),color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={resetDialog=false;resetPhrase=""}){Text(l("إلغاء","Cancel"))}})
             if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(info.isNotBlank())Text(info,color=MaterialTheme.colorScheme.primary)
             if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         }
     }
@@ -310,7 +408,7 @@ class VaultActivity : FragmentActivity() {
         var idleSeconds by remember{mutableIntStateOf(uiPrefs.getInt("idle",60))}
         var hidden by remember{mutableStateOf(uiPrefs.getBoolean("hidden",false))}
         var edit by remember{mutableStateOf<JSONObject?>(null)}
-        var settings by remember{mutableStateOf(false)};var trash by remember{mutableStateOf(false)}
+        var settings by remember{mutableStateOf(settingsEntry)};var trash by remember{mutableStateOf(false)}
         var securityCenter by remember{mutableStateOf(false)}
         var syncReview by remember{mutableStateOf(false)}
         var safetyCopies by remember{mutableStateOf(false)}
@@ -331,7 +429,7 @@ class VaultActivity : FragmentActivity() {
                 if(retained.size!=loaded.size)persist(retained)else items=loaded
             }
             catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){failed=true;message=l("تعذر قراءة الخزنة","Vault read failed")}finally{loading=false}}
-        BackHandler{if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else {lock();finish()}}
+        BackHandler{if(safetyCopies)safetyCopies=false else if(syncReview)syncReview=false else if(securityCenter)securityCenter=false else if(settings&&!settingsEntry)settings=false else {lock();finish()}}
         if(safetyCopies){
             VaultSafetyCopiesScreen(keyBytes,{safetyCopies=false},{lock()},::l)
             return
@@ -397,7 +495,8 @@ class VaultActivity : FragmentActivity() {
         }
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){TextButton(onClick={lock();finish()}){Text(l("رجوع","Back"))};Text("ExMore Vault",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge);IconButton(onClick={lock()}){Icon(Icons.Rounded.Lock,l("قفل","Lock"))}}
-            Row{TextButton(onClick={settings=!settings}){Text(l("الإعدادات","Settings"))};TextButton(onClick={trash=!trash}){Text(if(trash)l("السجلات","Records") else l("المهملات","Trash"))}}
+            if(settings)Text(l("إعدادات الخزنة","Vault settings"),style=MaterialTheme.typography.headlineSmall)
+            if(!settingsEntry)Row{TextButton(onClick={settings=!settings}){Text(if(settings)l("السجلات","Records")else l("الإعدادات","Settings"))};if(!settings)TextButton(onClick={trash=!trash}){Text(if(trash)l("السجلات","Records") else l("المهملات","Trash"))}}
             if(settings){
                 OutlinedButton(enabled=!busy&&!loading&&!failed,onClick={securityCenter=true},modifier=Modifier.fillMaxWidth()){
                     Text(l("مركز أمان الخزنة","Vault security center"))
@@ -432,9 +531,10 @@ class VaultActivity : FragmentActivity() {
                 Box{OutlinedButton(onClick={idleMenu=true}){Text(l("القفل عند عدم الاستخدام: ","Inactivity lock: ")+if(idleSeconds==0)l("عند المغادرة","On exit")else "${idleSeconds}s")}
                     DropdownMenu(idleMenu,{idleMenu=false}){listOf(0,30,60,180,300).forEach{seconds->DropdownMenuItem(text={Text(if(seconds==0)l("عند المغادرة","On exit")else "${seconds}s")},onClick={idleSeconds=seconds;uiPrefs.edit().putInt("idle",seconds).apply();idleMenu=false;armIdle()})}}}
                 Row(verticalAlignment=Alignment.CenterVertically){Text(l("إخفاء أيقونة الملاحظات","Hide Notes entry"),Modifier.weight(1f));Switch(hidden,{v->hidden=v;uiPrefs.edit().putBoolean("hidden",v).apply()})}
-                Text(l("يمكن فتح الخزنة من إعدادات الاختصارات عند إخفاء الأيقونة.","Open the vault from shortcut settings if the Notes entry is hidden."),style=MaterialTheme.typography.bodySmall)
+                Text(l("يمكن فتح الخزنة من قسم إعدادات الخزنة عند إخفاء الأيقونة.","Open Vault settings from ExMore Settings if the Notes entry is hidden."),style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(enabled=!busy,onClick={exportRequested=true;exportPicker.launch("ExMore-Vault-${System.currentTimeMillis()}.vault")}){Text(l("تصدير خزنة مشفرة","Export encrypted vault"))}
             }
+            if(!settings){
             OutlinedTextField(query,{query=it},label={Text(l("بحث داخلي","Search vault"))},singleLine=true,modifier=Modifier.fillMaxWidth())
             Row{
                 TextButton(onClick={sortByDate=!sortByDate}){Text(if(sortByDate)l("الأحدث","Newest")else l("الاسم","Name"))}
@@ -473,6 +573,7 @@ class VaultActivity : FragmentActivity() {
                     }
                 }}
             }
+            }
             if(message.isNotBlank())Text(message,color=MaterialTheme.colorScheme.error)
             if(transferMessage.isNotBlank())Text(transferMessage,style=MaterialTheme.typography.bodySmall)
         }
@@ -480,17 +581,23 @@ class VaultActivity : FragmentActivity() {
             var kind by remember{mutableStateOf(VaultCredential.PIN)}
             var secret by remember{mutableStateOf("")}
             var confirm by remember{mutableStateOf("")}
+            var pinLength by remember{mutableIntStateOf(6)}
+            var confirming by remember{mutableStateOf(false)}
             AlertDialog(onDismissRequest={if(!busy)changeCredential=false},title={Text(l("تغيير رمز الخزنة","Change vault credential"))},
                 text={Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState())){
-                    VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(k.name)}}
-                    CredentialInput(kind,secret,{secret=it},l("الرمز الجديد","New credential"),!busy)
-                    CredentialInput(kind,confirm,{confirm=it},l("تأكيد الرمز","Confirm credential"),!busy)
+                    if(!confirming){
+                        VaultCredential.entries.forEach{k->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(kind==k,{kind=k;secret="";confirm=""},enabled=!busy);Text(when(k){VaultCredential.PATTERN->l("النمط","Pattern");VaultCredential.PIN->"PIN";VaultCredential.PASSWORD->l("كلمة مرور","Password")})}}
+                        if(kind==VaultCredential.PIN)PinLengthPicker(pinLength,!busy){pinLength=it;secret="";confirm=""}
+                    }
+                    key(kind,confirming){CredentialInput(kind,if(confirming)confirm else secret,{if(confirming)confirm=it else secret=it},if(confirming)l("تأكيد الرمز","Confirm credential")else l("الرمز الجديد","New credential"),!busy,true,pinLength)}
+                    if(confirming&&confirm.isNotEmpty()&&confirm!=secret)Text(l("الرمزان غير متطابقين","Credentials do not match"),color=MaterialTheme.colorScheme.error)
                 }},
-                confirmButton={TextButton(enabled=!busy&&secret==confirm&&kind.valid(secret.toCharArray()),onClick={
+                confirmButton={TextButton(enabled=!busy&&kind.valid(secret.toCharArray())&&(kind!=VaultCredential.PIN||secret.length==pinLength)&&(!confirming||secret==confirm),onClick={
+                    if(!confirming){confirming=true;confirm="";return@TextButton}
                     busy=true;val input=secret.toCharArray();secret="";confirm=""
                     scope.launch{try{withContext(Dispatchers.IO){store.changeCredential(keyBytes,kind,input)};changeCredential=false;message=l("تم تغيير الرمز","Credential changed")}
                         catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){message=l("تعذر تغيير الرمز","Credential change failed")}finally{input.fill('\u0000');busy=false}}
-                }){Text(l("حفظ","Save"))}},dismissButton={TextButton(enabled=!busy,onClick={changeCredential=false}){Text(l("إلغاء","Cancel"))}})
+                }){Text(if(confirming)l("حفظ","Save")else l("متابعة","Continue"))}},dismissButton={TextButton(enabled=!busy,onClick={if(confirming){confirming=false;confirm=""}else changeCredential=false}){Text(if(confirming)l("رجوع","Back")else l("إلغاء","Cancel"))}})
         }
         edit?.let{record->
             var title by remember(record){mutableStateOf(record.optString("title"))}

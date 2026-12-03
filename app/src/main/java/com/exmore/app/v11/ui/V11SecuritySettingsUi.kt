@@ -40,7 +40,9 @@ fun V11SecuritySettingsDialog(
     store: V11SecurityStore,
     current: V11SecuritySettings,
     onDismiss: () -> Unit,
-    onChanged: (V11SecuritySettings) -> Unit
+    onChanged: (V11SecuritySettings) -> Unit,
+    fullPage: Boolean = false,
+    onLegal: (() -> Unit)? = null,
 ) {
     val saveRunner = rememberNeoSecurityVerifier()
     val context = LocalContext.current
@@ -48,10 +50,10 @@ fun V11SecuritySettingsDialog(
         mutableStateOf(current.mode == V11LockMode.NONE && !current.biometricEnabled)
     }
     if (!verifiedForSettings) {
-        AlertDialog(
+        SecuritySettingsContainer(fullPage=fullPage,
             onDismissRequest = onDismiss,
             title = { Text(neoLiteral("تحقق لتغيير الحماية", "Verify to change protection")) },
-            text = { V11AccountsUnlockScreen(current, store) { verifiedForSettings = true } },
+            text = { Column { if(onLegal!=null)TextButton(onClick=onLegal){Text(neoLiteral("الخصوصية والسياسات","Privacy and policies"))}; V11AccountsUnlockScreen(current, store) { verifiedForSettings = true } } },
             confirmButton = {},
             dismissButton = { TextButton(onClick = onDismiss) { Text(neoLiteral("إلغاء", "Cancel")) } },
         )
@@ -134,7 +136,8 @@ fun V11SecuritySettingsDialog(
         }
     }
 
-    AlertDialog(
+    SecuritySettingsContainer(
+        fullPage = fullPage,
         onDismissRequest = onDismiss,
 
         title = {
@@ -145,7 +148,7 @@ fun V11SecuritySettingsDialog(
                 )
 
                 Text(
-                    neoLiteral("اختر طريقة حماية قسم الحسابات", "Choose how to protect your finances"),
+                    neoLiteral("إدارة حماية التطبيق والأقسام", "Manage application and section protection"),
                     style = MaterialTheme.typography.bodySmall,
                     color =
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -160,6 +163,10 @@ fun V11SecuritySettingsDialog(
                         rememberScrollState()
                     )
             ) {
+                if(onLegal!=null) {
+                    NeoSettingsRow(neoLabel("الخصوصية والسياسات","Privacy and policies"),onClick=onLegal)
+                    HorizontalDivider()
+                }
                 NeoRecoverySetup(store)
                 SecuritySectionTitle(
                     neoLiteral("طريقة الحماية الأساسية", "Primary authentication method")
@@ -306,7 +313,7 @@ fun V11SecuritySettingsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 SecuritySectionTitle(
-                    neoLiteral("خيارات الحسابات", "Finance options")
+                    neoLiteral("حماية التطبيق والأقسام", "App and section protection")
                 )
 
                 SecuritySwitchCard(
@@ -1287,6 +1294,33 @@ private fun SecuritySwitchCard(
                     onCheckedChange,
                 enabled = enabled
             )
+        }
+    }
+}
+
+
+/** Same verified controls and save path, presented on a full settings page. */
+@Composable
+private fun SecuritySettingsContainer(
+    fullPage:Boolean,
+    onDismissRequest:()->Unit,
+    title:@Composable ()->Unit,
+    text:@Composable ()->Unit,
+    confirmButton:@Composable ()->Unit,
+    dismissButton:@Composable ()->Unit,
+){
+    if(!fullPage){
+        AlertDialog(onDismissRequest=onDismissRequest,title=title,text=text,confirmButton=confirmButton,dismissButton=dismissButton)
+    }else Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            if(!LocalNeoShellPageHeader.current)TextButton(onClick=onDismissRequest){Text(neoLiteral("رجوع","Back"))}
+            Column(Modifier.weight(1f)){title()}
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()){text()}
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically){
+            dismissButton()
+            confirmButton()
         }
     }
 }

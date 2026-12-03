@@ -1,7 +1,8 @@
 package com.exmore.app.vault
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +17,7 @@ import kotlin.math.hypot
 internal fun VaultPatternInput(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    showPath: Boolean = false,
     onPatternComplete:
         (List<Int>) -> Unit
 ) {
@@ -31,11 +33,12 @@ internal fun VaultPatternInput(
         MaterialTheme.colorScheme
             .outlineVariant
 
+    val selected = MaterialTheme.colorScheme.primary
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .pointerInput(enabled) {
+            .pointerInput(enabled,showPath) {
                 if (!enabled) {
                     return@pointerInput
                 }
@@ -181,45 +184,43 @@ internal fun VaultPatternInput(
                         path + node
                 }
 
-                detectDragGestures(
-                    onDragStart = {
-                            position ->
-
-                        path =
-                            emptyList()
-
-                        // Clear any previously accepted pattern immediately when a new gesture begins.
-                        completedCallback(emptyList())
-                        nodeAt(position)
-                            ?.let {
-                                addNode(it)
+                awaitEachGesture {
+                    // Observe the first down, not the post-touch-slop position.
+                    val down=awaitFirstDown(requireUnconsumed=false)
+                    path=emptyList()
+                    completedCallback(emptyList())
+                    down.consume()
+                    nodeAt(down.position)?.let(::addNode)
+                    var previous=down.position
+                    var finished=false
+                    try {
+                        while(true){
+                            val event=awaitPointerEvent()
+                            val change=event.changes.firstOrNull{it.id==down.id} ?: break
+                            if(event.changes.any{it.id!=down.id&&it.pressed})break
+                            if(change.isConsumed)break
+                            val position=change.position
+                            val distance=hypot(position.x-previous.x,position.y-previous.y)
+                            val steps=(distance/(minOf(size.width,size.height)/20f).coerceAtLeast(1f)).toInt().coerceIn(1,100)
+                            for(i in 1..steps){
+                                val fraction=i.toFloat()/steps
+                                val point=Offset(previous.x+(position.x-previous.x)*fraction,previous.y+(position.y-previous.y)*fraction)
+                                nodeAt(point)?.let(::addNode)
                             }
-                    },
-
-                    onDrag = {
-                            change,
-                            _ ->
-
-                        nodeAt(
-                            change.position
-                        )?.let {
-                            addNode(it)
+                            previous=position
+                            change.consume()
+                            if(!change.pressed){
+                                val completed=path.takeIf{it.size>=6}?:emptyList()
+                                path=if(showPath)completed else emptyList()
+                                completedCallback(completed)
+                                finished=true
+                                break
+                            }
                         }
-                    },
-
-                    onDragEnd = {
-                        val completed =
-                            path
-
-                        path = emptyList()
-                        completedCallback(completed.takeIf{it.size>=6} ?: emptyList())
-                    },
-
-                    onDragCancel = {
-                        path = emptyList()
-                        completedCallback(emptyList())
+                    }finally{
+                        if(!finished){path=emptyList();completedCallback(emptyList())}
                     }
-                )
+                }
             }
     ) {
         fun center(
@@ -244,7 +245,11 @@ internal fun VaultPatternInput(
             )
         }
 
-        // Identical unselected nodes only: no trace, progress, or selected-state rendering.
-        for (index in 0..8) drawCircle(color=idle,radius=14f,center=center(index))
+        // Setup previews the gesture; ordinary unlock always hides its trace.
+        if(showPath)path.zipWithNext().forEach{(a,b)->drawLine(selected,center(a),center(b),strokeWidth=6f,cap=androidx.compose.ui.graphics.StrokeCap.Round)}
+        for (index in 0..8) {
+            val marked=showPath&&index in path
+            drawCircle(color=if(marked)selected else idle,radius=if(marked)18f else 14f,center=center(index))
+        }
     }
 }

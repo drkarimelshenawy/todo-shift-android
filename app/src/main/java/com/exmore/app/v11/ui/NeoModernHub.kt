@@ -839,18 +839,6 @@ fun NeoModernHub(
             "HEALTH" -> {
                 var maintenanceTools by rememberSaveable { mutableStateOf(false) }
                 NeoReadOnlyIntegrityCard()
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        val inventory=storageInventory
-                        Text(neoLabel("مساحة المرفقات","Attachment storage"),style=MaterialTheme.typography.titleMedium)
-                        Text(neoLabel("مساحة الملفات: ","File storage: ")+(inventory?.second?.let{android.text.format.Formatter.formatFileSize(context,it)} ?: neoLabel("جارٍ الفحص","Checking")))
-                        Text(neoLabel("ملفات غير مرتبطة: ","Detached files: ")+(inventory?.first?.size?.toString() ?: "—"))
-                        OutlinedButton(enabled=!busy && inventory!=null && inventory.first.isNotEmpty(),onClick={detachedReview=inventory?.first},modifier=Modifier.fillMaxWidth()) {
-                            Text(neoLabel("مراجعة الملفات غير المستخدمة","Review unused files"))
-                        }
-                        Text(neoLabel("لا تُحذف المرفقات المرتبطة أو الأرشيفات","Attached files and safety archives are preserved"),style=MaterialTheme.typography.bodySmall)
-                    }
-                }
                 TextButton(onClick={maintenanceTools=!maintenanceTools}) {Text(neoLabel("أدوات الصيانة المتقدمة","Advanced maintenance tools"))}
                 if(maintenanceTools) {
                 val withSources = NeoWorkplaceSources.ensure(db, workplaces)

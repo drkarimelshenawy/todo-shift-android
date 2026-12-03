@@ -158,7 +158,7 @@ class NeoRescueUiTest {
     }
 
     @Test
-    fun settingsHomeHasTenOrganizedGroupsAndNoToolsDump() {
+    fun settingsHomeHasOrganizedGroupsAndNoToolsDump() {
         val context = RuntimeEnvironment.getApplication()
         render {
             NeoRescueSettings(
@@ -186,6 +186,7 @@ class NeoRescueUiTest {
                 "Advanced options",
                 "About",
             )) compose.onNodeWithText(title).assertExists()
+        if(com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED)compose.onNodeWithText("Vault settings").assertExists()
         compose.onNodeWithText("About & Advanced").assertDoesNotExist()
         compose.onNodeWithText("Smart tools and search").assertDoesNotExist()
     }

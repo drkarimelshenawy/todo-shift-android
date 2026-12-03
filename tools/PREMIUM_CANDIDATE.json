@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 92,
-  "versionName": "4.4.13",
-  "branch": "feat/exmore-vault-reference-4412",
-  "baseline": "b49af049ae338969d73d68fb48ce6f0fef9131fe",
+  "versionCode": 93,
+  "versionName": "4.4.14",
+  "branch": "feat/exmore-vault-polish-notifications",
+  "baseline": "2a0c99c740326e99febaf4d98fa939d035f127eb",
   "classification": "Original-key signed Vault QA candidate with owner-approved discoverable QA release; physical acceptance pending; no AppCore distribution"
 }

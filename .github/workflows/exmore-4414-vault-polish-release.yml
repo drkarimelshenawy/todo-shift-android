@@ -1,0 +1,159 @@
+name: ExMore 4.4.14 signed Vault and notification QA + AppCore discovery
+on:
+  push:
+    branches: [feat/exmore-vault-polish-notifications]
+    paths: ['.github/workflows/exmore-4414-vault-polish-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: exmore-operational-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore original signing configuration
+        id: signing
+        continue-on-error: true
+        env:
+          KEYSTORE_B64: ${{ secrets.TODOSHIFT_KEYSTORE_B64 }}
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
+          chmod 600 "$RUNNER_TEMP/exmore.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD | tee "$RUNNER_TEMP/original-certificate.txt"
+          grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
+      - name: Compile, full regression and lint (Vault and notifications)
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: |
+          set -o pipefail
+          gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
+            -PEXMORE_VAULT_PREVIEW=true :app:testDebugUnitTest \
+            :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+      - name: Build original-key APK only after certificate acceptance
+        if: steps.signing.outcome == 'success'
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: gradle --no-daemon --max-workers=2 -PEXMORE_RELEASE_TEST=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true -PEXMORE_VAULT_PREVIEW=true :app:assembleRelease :app:assembleReleaseAndroidTest
+      - name: Independently verify candidate
+        if: steps.signing.outcome == 'success'
+        run: |
+          mkdir -p delivery
+          grep -Eq 'REGISTERED_ACCOUNTS_ENABLED = true;' app/build/generated/source/buildConfig/release/com/exmore/app/BuildConfig.java
+          grep -Eq 'VAULT_PREVIEW_ENABLED = true;' app/build/generated/source/buildConfig/release/com/exmore/app/BuildConfig.java
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='93' versionName='4.4.14'" delivery/APK-BADGING.txt
+          grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
+          cp "$APK" delivery/ExMore-4.4.14-vc93-VAULT-QA-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/androidTest/release/app-release-androidTest.apk > delivery/ANDROID-TEST-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/ANDROID-TEST-SIGNATURE.txt
+          cp app/build/outputs/apk/androidTest/release/app-release-androidTest.apk delivery/ExMore-visual-androidTest.apk
+          sha256sum delivery/*.apk > delivery/SHA256SUMS
+          git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
+          cp "$RUNNER_TEMP/original-certificate.txt" delivery/ORIGINAL-CERTIFICATE.txt
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.signing.outcome == 'success'
+        with:
+          name: ExMore-4.4.14-vc93-original-key-VAULT-QA-CANDIDATE
+          path: delivery/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ExMore-operational-test-evidence
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.*
+            cashbook-core/build/test-results/
+            ${{ runner.temp }}/original-certificate.txt
+      - name: Require original signing acceptance
+        if: steps.signing.outcome != 'success'
+        run: |
+          echo 'Original signing certificate was not accepted; compilation evidence is retained, but no APK is distributed.'
+          exit 1
+      - name: Remove transient original signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/exmore.jks"
+
+  stage-discovery:
+    needs: candidate
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-vault-polish-notifications'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v4.4.14-vc93-vault-qa
+      SIGNER: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.14-vc93-original-key-VAULT-QA-CANDIDATE
+          path: delivery/
+      - name: Confirm owner scope, exact bytes and original certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '.ownerApprovedDiscovery==true and .distributionApproved==false and .physicalAcceptance=="PENDING" and .versionName=="4.4.14" and .versionCode==93 and .qaPreview==true' .appcore/exmore-4.4.14-vault-qa-acceptance.json >/dev/null
+          grep -Fx "$GITHUB_SHA" delivery/SOURCE-COMMIT.txt
+          # SHA256SUMS contains delivery/ prefixes; verify from workspace, not inside delivery.
+          sha256sum -c delivery/SHA256SUMS
+          apk=delivery/ExMore-4.4.14-vc93-VAULT-QA-CANDIDATE.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > delivery/STAGE-SIGNATURE.txt
+          grep -qi "$SIGNER" delivery/STAGE-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > delivery/STAGE-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='93' versionName='4.4.14'" delivery/STAGE-BADGING.txt
+          grep -q "application-label:'ExMore - Life Planner'" delivery/STAGE-BADGING.txt
+          (cd delivery && sha256sum ExMore-4.4.14-vc93-VAULT-QA-CANDIDATE.apk > APK-SHA256SUMS)
+      - name: Stage public QA release for AppCore discovery only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing release; refusing to overwrite any published APK."
+            exit 1
+          fi
+          cd delivery
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false --title "ExMore 4.4.14 (93) — VAULT QA ONLY" --notes "Original-key signed QA candidate from verified run $GITHUB_RUN_ID / $GITHUB_SHA. Updated Vault dashboard and lock-method icons, account/card/wallet artwork, a screenshot preview with sample data only, and repaired notification permission and delivery handling. On-device push acceptance is still pending. Physical acceptance pending. AppCore discovery only; production distribution is NOT approved. Back up your data before testing."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ExMore-4.4.14-vc93-VAULT-QA-CANDIDATE.apk APK-SHA256SUMS SOURCE-COMMIT.txt STAGE-SIGNATURE.txt STAGE-BADGING.txt
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          hash=$(cut -d' ' -f1 APK-SHA256SUMS)
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg digest "sha256:$hash" '.draft==false and .prerelease==false and any(.assets[]; .name=="ExMore-4.4.14-vc93-VAULT-QA-CANDIDATE.apk" and .state=="uploaded" and .digest==$digest)' >/dev/null

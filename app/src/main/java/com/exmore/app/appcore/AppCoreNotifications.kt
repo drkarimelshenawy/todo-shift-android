@@ -5,12 +5,13 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
 import com.exmore.app.R
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -19,44 +20,85 @@ import com.google.firebase.messaging.RemoteMessage
 object AppCoreNotifications {
     const val CHANNEL="exmore_appcore_updates_v2"
     private fun prefs(c: Context)=c.getSharedPreferences("appcore_notifications_v2",0)
-    fun enabled(c: Context)=prefs(c).getBoolean("enabled",false) && NotificationManagerCompat.from(c).areNotificationsEnabled()
+    private const val ALL_TOPIC = "appcore_v2_exmore_android_all"
+    private const val REQUESTED_VERSIONS = "requestedTopicVersions"
+    private var lastEffective: Boolean? = null
+    private var lastRefresh = -300_000L
+
+    enum class Delivery { READY, APP_BLOCKED, CHANNEL_BLOCKED }
+
+    fun requested(c: Context): Boolean = prefs(c).getBoolean("enabled",false)
+    fun delivery(c: Context): Delivery {
+        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return Delivery.APP_BLOCKED
+        val manager = c.getSystemService(NotificationManager::class.java)
+        return if (manager?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
+            Delivery.CHANNEL_BLOCKED else Delivery.READY
+    }
+    fun enabled(c: Context): Boolean = requested(c) && delivery(c) == Delivery.READY
     fun firstPromptNeeded(c: Context)=!prefs(c).getBoolean("firstPromptHandled",false) && !prefs(c).contains("enabled")
     fun markFirstPromptHandled(c: Context): Boolean = prefs(c).edit().putBoolean("firstPromptHandled",true).commit()
     fun channel(c: Context) {
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"ExMore — Updates & News",NotificationManager.IMPORTANCE_DEFAULT))
     }
-    fun consent(c: Context,enable: Boolean) {
-        check(prefs(c).edit().putBoolean("enabled",enable).putBoolean("firstPromptHandled",true).commit())
-        refresh(c)
-        AppCoreRegistry.refreshPush(c,true)
+
+    /** Store the user's choice separately from the permission/channel Android currently grants. */
+    fun consent(c: Context,enable: Boolean): Boolean {
+        if (!prefs(c).edit().putBoolean("enabled",enable).putBoolean("firstPromptHandled",true).commit()) return false
+        refresh(c,force = true)
+        return true
     }
-    fun refresh(c: Context) {
-        if(runCatching { FirebaseApp.getInstance().options.projectId }.getOrNull()!="appcore-2026") return
+
+    @Synchronized fun refresh(c: Context, force: Boolean = false) {
         channel(c)
-        AppCoreRegistry.refreshPush(c,false)
+        if(runCatching { FirebaseApp.getInstance().options.projectId }.getOrNull()!="appcore-2026") return
+        val effective = enabled(c)
+        val now = SystemClock.elapsedRealtime()
+        if (!force && lastEffective == effective && now - lastRefresh < 300_000L) return
+        AppCoreRegistry.refreshPush(c, force || lastEffective != effective)
+        lastEffective = effective
+        lastRefresh = now
+
+        val p = prefs(c)
+        val current = BuildConfig.VERSION_CODE
+        val old = p.getInt("subscribedVersion",0)
+        val versions = p.getStringSet(REQUESTED_VERSIONS,emptySet()).orEmpty().toMutableSet()
+        if (old > 0) versions += old.toString()
+        val messaging = FirebaseMessaging.getInstance()
+        messaging.isAutoInitEnabled = effective
         AppCoreUpdateNotice.refreshSubscription(c)
-        val old=prefs(c).getInt("subscribedVersion",0)
-        if(!prefs(c).getBoolean("enabled",false) && old==0) return
-        val messaging=FirebaseMessaging.getInstance()
-        val current=BuildConfig.VERSION_CODE
-        if(old>0 && (old!=current || !enabled(c))) messaging.unsubscribeFromTopic("appcore_v2_exmore_android_v$old")
-        if(enabled(c)) {
-            messaging.isAutoInitEnabled=true
-            messaging.subscribeToTopic("appcore_v2_exmore_android_all")
-            messaging.subscribeToTopic("appcore_v2_exmore_android_v$current").addOnSuccessListener {
-                prefs(c).edit().putInt("subscribedVersion",current).apply()
+        if (effective) {
+            // Record the request before enqueueing, including if the network or app stops mid-flight.
+            versions += current.toString()
+            if (!p.edit().putStringSet(REQUESTED_VERSIONS,versions).remove("subscribedVersion").commit()) return
+            versions.filter { it != current.toString() }.forEach { previous ->
+                messaging.unsubscribeFromTopic(versionTopic(previous)).addOnSuccessListener {
+                    forgetRemovedVersion(c, previous)
+                }
             }
-        } else {
-            messaging.isAutoInitEnabled=false
-            messaging.unsubscribeFromTopic("appcore_v2_exmore_android_all")
-            messaging.unsubscribeFromTopic("appcore_v2_exmore_android_v$current").addOnSuccessListener {
-                prefs(c).edit().putInt("subscribedVersion",0).apply()
+            messaging.subscribeToTopic(ALL_TOPIC)
+            messaging.subscribeToTopic(versionTopic(current.toString()))
+        } else if (versions.isNotEmpty()) {
+            val unsubscribe = versions.map { messaging.unsubscribeFromTopic(versionTopic(it)) } +
+                messaging.unsubscribeFromTopic(ALL_TOPIC)
+            Tasks.whenAll(unsubscribe).addOnSuccessListener {
+                synchronized(this) {
+                    if (!enabled(c)) p.edit().remove(REQUESTED_VERSIONS).remove("subscribedVersion").apply()
+                }
             }
         }
     }
+
+    private fun versionTopic(version: String) = "appcore_v2_exmore_android_v$version"
+
+    @Synchronized private fun forgetRemovedVersion(c: Context, version: String) {
+        val p = prefs(c)
+        val pending = p.getStringSet(REQUESTED_VERSIONS,emptySet()).orEmpty().toMutableSet()
+        if (enabled(c) && pending.remove(version)) p.edit().putStringSet(REQUESTED_VERSIONS,pending).apply()
+    }
+    private val validId = Regex("[A-Za-z0-9_-]{1,128}")
     @Synchronized private fun first(c: Context,kind: String,id: String): Boolean {
-        if(!id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return false
+        if(!validId.matches(id)) return false
         val p=prefs(c); val seen=p.getStringSet(kind,emptySet()).orEmpty().toMutableSet()
         if(!seen.add(id)) return false
         if(seen.size>512) seen.remove(seen.first())
@@ -73,25 +115,35 @@ object AppCoreNotifications {
             AppCoreUpdateNotice.receive(c,message.data)
             return
         }
+        receiveNews(c,message)
+    }
+
+    @Synchronized private fun receiveNews(c: Context,message: RemoteMessage) {
         if(!enabled(c) || message.data["projectId"]!="exmore") return
         val targetVersion=message.data["targetVersion"]
         if(targetVersion!=null && targetVersion.toIntOrNull()!=BuildConfig.VERSION_CODE) return
         val id=message.data["appcoreNotificationId"]?:message.messageId?:return
-        if(!first(c,"received",id)) return
-        AppCoreEventCounters.event(c,"notificationsReceived")
-        val title=message.data["title"]?:message.notification?.title?:return
+        if(!validId.matches(id) || id in prefs(c).getStringSet("received",emptySet()).orEmpty()) return
+        val title=(message.data["title"]?:message.notification?.title)?.takeIf { it.isNotBlank() }?:return
         val body=message.data["body"]?:message.notification?.body.orEmpty()
-        val intent=Intent(c,MainActivity::class.java).putExtra("projectId","exmore").putExtra("appcoreNotificationId",id)
+        val intent=Intent(c,MainActivity::class.java)
+            .setAction("com.exmore.app.action.OPEN_APPCORE_NEWS.$id")
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra("projectId","exmore").putExtra("appcoreNotificationId",id)
         val pending=PendingIntent.getActivity(c,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         channel(c)
         val notification=NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.exmore_notification_small)
             .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources,R.drawable.exmore_header_icon))
             .setContentTitle(title.take(160)).setContentText(body.take(1000)).setContentIntent(pending).setAutoCancel(true).build()
-        if(Build.VERSION.SDK_INT>=33 && androidx.core.content.ContextCompat.checkSelfPermission(c,android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return
-        try { NotificationManagerCompat.from(c).notify(id.hashCode(),notification) } catch(_: SecurityException) { /* Permission may change between check and delivery. */ }
+        if(!enabled(c)) return
+        try {
+            // A distinct tag prevents one broadcast (or a local reminder) replacing another.
+            NotificationManagerCompat.from(c).notify("appcore-news:$id",0,notification)
+            if(first(c,"received",id)) AppCoreEventCounters.event(c,"notificationsReceived")
+        } catch(_: SecurityException) { /* Permission may change between check and delivery. */ }
     }
 }
 class AppCoreMessagingService: FirebaseMessagingService() {
-    override fun onNewToken(token: String) { AppCoreNotifications.refresh(applicationContext); AppCoreRegistry.refreshPush(applicationContext,true) }
+    override fun onNewToken(token: String) { AppCoreNotifications.refresh(applicationContext,force = true) }
     override fun onMessageReceived(message: RemoteMessage) { AppCoreNotifications.receive(applicationContext,message) }
 }

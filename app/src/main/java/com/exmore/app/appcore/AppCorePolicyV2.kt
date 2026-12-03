@@ -9,7 +9,8 @@ object AppCorePolicyV2 {
     data class Release(val code: Int, val version: String, val url: String, val bytes: Long,
         val sha256: String, val signerSha256: String, val title: String, val message: String,
         val notes: String, val required: Boolean)
-    data class Resolution(val release: Release? = null, val legacyFallback: Boolean = false)
+    data class Resolution(val release: Release? = null, val legacyFallback: Boolean = false,
+        val authoritative: Boolean = release != null || legacyFallback)
     internal fun decode(f: JSONObject, current: Int, now: Long = System.currentTimeMillis(), arabic: Boolean = false): Resolution {
         fun s(k: String) = f.optJSONObject(k)?.optString("stringValue", "") ?: ""
         fun n(k: String) = f.getJSONObject(k).getString("integerValue").toLong()
@@ -34,7 +35,7 @@ object AppCorePolicyV2 {
                 url.removePrefix(prefix).split('/').none { it == "." || it == ".." }))
         val version = s("versionName")
         require(version.isNotBlank() && version.length <= 100 && version.none { it.isISOControl() })
-        if (stopped || code <= current || available > now) return Resolution()
+        if (stopped || code <= current || available > now) return Resolution(authoritative = true)
         fun localized(ar: String, en: String) = s(if (arabic) ar else en).ifBlank { s(if (arabic) en else ar) }.take(10000)
         return Resolution(Release(code.toInt(), version, url, bytes, hash, signer,
             localized("titleAr", "titleEn"), localized("messageAr", "messageEn"), localized("notes", "notesEn"),

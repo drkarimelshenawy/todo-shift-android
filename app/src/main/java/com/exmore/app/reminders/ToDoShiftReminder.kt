@@ -247,9 +247,14 @@ object ToDoShiftReminder {
             return
         }
 
-        val safeTitle = if(protected(context)) "ExMore" else title
-        val safeDetails = if(protected(context)) "افتح التطبيق للتفاصيل / Open app for details" else details
+        val notifications = NotificationManagerCompat.from(context)
+        if (!notifications.areNotificationsEnabled()) return
         val channelId = if(com.exmore.app.v11.NeoNotificationPolicy.quiet(context)) QUIET_CHANNEL_ID else CHANNEL_ID
+        if (context.getSystemService(NotificationManager::class.java)
+                .getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE) return
+        val isProtected = protected(context)
+        val safeTitle = if(isProtected) "ExMore" else title
+        val safeDetails = if(isProtected) "افتح التطبيق للتفاصيل / Open app for details" else details
         val openIntent =
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -301,7 +306,9 @@ object ToDoShiftReminder {
                 .setContentIntent(contentIntent)
                 .build()
 
-        NotificationManagerCompat.from(context).notify(requestCode(id), notification)
+        try {
+            notifications.notify(requestCode(id), notification)
+        } catch (_: SecurityException) { /* Permission can change after the checks above. */ }
     }
 
     private fun requestCode(id: String): Int = id.hashCode() and 0x7fffffff

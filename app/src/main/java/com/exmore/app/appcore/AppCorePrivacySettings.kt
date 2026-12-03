@@ -1,6 +1,8 @@
 package com.exmore.app.appcore
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -13,28 +15,49 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.exmore.app.BuildConfig
+
+private fun missingNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+private fun openNotificationSettings(context: Context, channelOnly: Boolean = false) {
+    val appSettings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    try {
+        context.startActivity(if (channelOnly) Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, AppCoreNotifications.CHANNEL) else appSettings)
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.fromParts("package",context.packageName,null)))
+    }
+}
 
 @Composable
 fun ExMoreNewsNotificationSetting(arabic: Boolean) {
     val context = LocalContext.current
     val app = context.applicationContext
     var revision by remember { mutableIntStateOf(0) }
+    var storageError by remember { mutableStateOf(false) }
     fun label(ar: String, en: String) = if (arabic) ar else en
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) revision++
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) revision++
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val notifications = remember(revision) { AppCoreNotifications.enabled(app) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        AppCoreNotifications.consent(app, granted)
+    val requested = remember(revision) { AppCoreNotifications.requested(app) }
+    val delivery = remember(revision) { AppCoreNotifications.delivery(app) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        AppCoreNotifications.refresh(app,force = true)
         revision++
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -42,47 +65,55 @@ fun ExMoreNewsNotificationSetting(arabic: Boolean) {
             Text(label("أخبار التطبيق والتحديثات", "App news and updates"), style = MaterialTheme.typography.bodyMedium)
             Text(label("إشعارات الإصدارات والأخبار المهمة", "Release notices and important news"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = notifications, onCheckedChange = { value ->
-            if (value && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                AppCoreNotifications.consent(app, value)
-                revision++
-                if (value && !NotificationManagerCompat.from(app).areNotificationsEnabled()) context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName))
+        Switch(checked = requested, onCheckedChange = { value ->
+            storageError = !AppCoreNotifications.consent(app,value)
+            revision++
+            if (value && !storageError) {
+                if (missingNotificationPermission(app)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else if (delivery != AppCoreNotifications.Delivery.READY)
+                    openNotificationSettings(context,delivery == AppCoreNotifications.Delivery.CHANNEL_BLOCKED)
             }
         })
     }
-    if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) TextButton(onClick = {
-        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName))
-    }) { Text(label("إعدادات إشعارات الهاتف", "Device notification settings")) }
+    if (delivery != AppCoreNotifications.Delivery.READY) {
+        val channelBlocked = delivery == AppCoreNotifications.Delivery.CHANNEL_BLOCKED
+        Text(if (channelBlocked)
+            label("قناة الأخبار والتحديثات مقفولة في Android.", "Android has blocked the news and updates channel.")
+        else label("إشعارات ExMore مقفولة في Android، بما فيها التذكيرات.", "Android has blocked ExMore notifications, including reminders."),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = { openNotificationSettings(context,channelBlocked) }) {
+            Text(if (channelBlocked) label("فتح إعدادات القناة", "Open channel settings")
+            else label("فتح إعدادات إشعارات الهاتف", "Open Android notification settings"))
+        }
+    }
+    if (storageError) Text(label("تعذر حفظ الاختيار", "Could not save your choice"), color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
 fun ExMoreFirstNotificationPrompt(arabic: Boolean) {
     val app = LocalContext.current.applicationContext
     var open by remember { mutableStateOf(AppCoreNotifications.firstPromptNeeded(app)) }
+    var storageError by remember { mutableStateOf(false) }
     fun label(ar: String, en: String) = if (arabic) ar else en
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        AppCoreNotifications.consent(app, granted)
-        open = false
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        AppCoreNotifications.refresh(app,force = true)
     }
     if (!open) return
-    fun decline() {
-        AppCoreNotifications.consent(app, false)
+    fun save(enabled: Boolean) {
+        storageError = !AppCoreNotifications.consent(app,enabled)
+        if (storageError) return
         open = false
+        if (enabled && missingNotificationPermission(app)) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     AlertDialog(
-        onDismissRequest = { decline() },
+        onDismissRequest = { save(false) },
         title = { Text(label("فعّل الإشعارات", "Enable notifications")) },
-        text = { Text(label("استقبل تذكيراتك وأخبار التطبيق والتحديثات المهمة. يمكنك تغيير تفضيلاتك لاحقًا من الإعدادات.", "Receive your reminders, app news and important updates. You can change your preferences later in Settings.")) },
-        confirmButton = { Button(onClick = {
-            if (!AppCoreNotifications.markFirstPromptHandled(app)) return@Button
-            open = false
-            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else AppCoreNotifications.consent(app, NotificationManagerCompat.from(app).areNotificationsEnabled())
-        }) { Text(label("تفعيل", "Enable")) } },
-        dismissButton = { TextButton(onClick = { decline() }) { Text(label("ليس الآن", "Not now")) } },
+        text = { Column {
+            Text(label("استقبل تذكيراتك وأخبار التطبيق والتحديثات المهمة. يمكنك تغيير تفضيلاتك لاحقًا من الإعدادات.", "Receive your reminders, app news and important updates. You can change your preferences later in Settings."))
+            if (storageError) Text(label("تعذر حفظ الاختيار", "Could not save your choice"), color = MaterialTheme.colorScheme.error)
+        } },
+        confirmButton = { Button(onClick = { save(true) }) { Text(label("تفعيل", "Enable")) } },
+        dismissButton = { TextButton(onClick = { save(false) }) { Text(label("ليس الآن", "Not now")) } },
     )
 }
 

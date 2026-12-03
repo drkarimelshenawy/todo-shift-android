@@ -1,6 +1,5 @@
 package com.exmore.app.appcore
 
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -35,11 +34,7 @@ object AppCoreUpdateNotice {
         NeoLanguage.ENGLISH -> false
         else -> java.util.Locale.getDefault().language == "ar"
     }
-    private fun allowed(c: Context): Boolean {
-        val manager = c.getSystemService(NotificationManager::class.java) ?: return false
-        return AppCoreNotifications.enabled(c) &&
-            manager.getNotificationChannel(AppCoreNotifications.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
-    }
+    private fun allowed(c: Context): Boolean = AppCoreNotifications.enabled(c)
     fun refreshSubscription(c: Context) {
         val p = prefs(c)
         val messaging = FirebaseMessaging.getInstance()
@@ -60,9 +55,13 @@ object AppCoreUpdateNotice {
         NotificationManagerCompat.from(c).cancel(TAG, ID)
         prefs(c).edit().remove("posted").apply()
     }
-    private fun policy(c: Context, version: Int): AppCorePolicyV2.Release? =
-        runCatching { AppCorePolicyV2.check(BuildConfig.VERSION_CODE, arabic(c)).release }.getOrNull()
-            ?.takeIf { UpdateNoticeRules.matches(version, BuildConfig.VERSION_CODE, it.code) }
+    private data class Verification(val release: AppCorePolicyV2.Release?, val authoritative: Boolean)
+    // Use the same resolver as the manual check; tests can exercise delivery without talking to production.
+    private fun policy(c: Context, version: Int): Verification {
+        val result = runCatching { AppCoreUpdatePrompt.resolvePolicy(BuildConfig.VERSION_CODE,arabic(c)) }.getOrNull()
+        return Verification(result?.release?.takeIf { UpdateNoticeRules.matches(version,BuildConfig.VERSION_CODE,it.code) },
+            result?.authoritative == true)
+    }
 
     // Firebase calls this on its worker thread. Verify within the existing message handler.
     fun receive(c: Context, data: Map<String, String>) {
@@ -70,23 +69,27 @@ object AppCoreUpdateNotice {
         val version = UpdateNoticeRules.version(data, BuildConfig.VERSION_CODE) ?: return
         val p = prefs(c)
         if (!UpdateNoticeRules.fresh(version, BuildConfig.VERSION_CODE, p.getInt("seen", 0))) return
-        val release = policy(c, version)
+        val result = policy(c, version)
         main.post {
+            val release = result.release
             if (!allowed(c)) { clear(c); return@post }
             if (release == null) {
-                if (p.getInt("posted", 0) == version) clear(c)
+                if (result.authoritative && p.getInt("posted", 0) == version) clear(c)
                 return@post
             }
             if (!UpdateNoticeRules.fresh(version, BuildConfig.VERSION_CODE, p.getInt("seen", 0))) return@post
             val activity = active()
             if (activity != null) {
-                clear(c)
-                AppCoreUpdateDialog.show(activity, release)
-                p.edit().putInt("seen", version).apply()
+                if (AppCoreUpdateDialog.show(activity, release)) {
+                    clear(c)
+                    presented(c,version)
+                } else {
+                    defer(c,version)
+                }
             } else if (com.exmore.app.cloud.SyncVisibility.foreground) {
                 // Another ExMore screen (including the secure vault) is visible.
                 // Defer to MainActivity without putting a notification or dialog over that screen.
-                p.edit().putInt("seen",version).putInt("posted",version).apply()
+                defer(c,version)
             } else {
                 val intent = Intent(c, MainActivity::class.java).setAction(ACTION)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -94,14 +97,16 @@ object AppCoreUpdateNotice {
                 val pending = PendingIntent.getActivity(c, ID, intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 val ar = arabic(c)
+                // Display text from the verified release, never from untrusted push data.
+                val title = release.title.ifBlank { if (ar) "تحديث ExMore متاح" else "ExMore update available" }.take(160)
+                val body = release.message.ifBlank { if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update" }.take(400)
                 val notification = NotificationCompat.Builder(c, AppCoreNotifications.CHANNEL)
                     .setSmallIcon(R.drawable.exmore_notification_small)
-                    .setContentTitle(if (ar) "تحديث ExMore متاح" else "ExMore update available")
-                    .setContentText(if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update")
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                     .setContentIntent(pending).setAutoCancel(true).build()
-                if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                    androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    android.content.pm.PackageManager.PERMISSION_GRANTED) return@post
+                if (!allowed(c)) return@post
                 try {
                     NotificationManagerCompat.from(c).notify(TAG, ID, notification)
                     p.edit().putInt("seen", version).putInt("posted", version).apply()
@@ -109,6 +114,17 @@ object AppCoreUpdateNotice {
             }
         }
     }
+    // Do not acknowledge a version merely because a different application screen was visible.
+    private fun defer(c: Context, version: Int) {
+        val p = prefs(c)
+        if (version > p.getInt("posted",0)) p.edit().putInt("posted",version).apply()
+    }
+
+    private fun presented(c: Context, version: Int) {
+        val p = prefs(c)
+        if (version > p.getInt("seen",0)) p.edit().putInt("seen",version).apply()
+    }
+
     private fun active(): MainActivity? = foreground?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
     fun pause(activity: MainActivity) {
         if (foreground?.get() === activity) foreground = null
@@ -131,26 +147,43 @@ object AppCoreUpdateNotice {
         val version = intent.getIntExtra(EXTRA, 0)
         intent.removeExtra(EXTRA)
         intent.action = null
-        if (version > BuildConfig.VERSION_CODE && allowed(activity)) verifyAndOpen(activity, version, true)
-        else clear(activity)
+        if (version > BuildConfig.VERSION_CODE && allowed(activity)) {
+            defer(activity,version)
+            verifyAndOpen(activity, version, true)
+        } else clear(activity)
         return true
     }
     private fun verifyAndOpen(activity: MainActivity, version: Int, tapped: Boolean) {
         val c = activity.applicationContext
         if (!verifying.add(version)) return
         checks.execute {
-            val release = policy(c, version)
+            val result = policy(c, version)
             main.post {
+                val release = result.release
                 verifying.remove(version)
                 val current = active() ?: return@post
                 if (!allowed(c)) { clear(c); return@post }
                 val posted=prefs(c).getInt("posted",0)
                 if(posted>version)return@post
-                if (posted == version) clear(c)
-                if (release != null) AppCoreUpdateDialog.show(current, release)
-                else if (tapped) Toast.makeText(current,
-                    if (arabic(c)) "التحديث غير متاح حاليًا" else "Update is no longer available",
-                    Toast.LENGTH_LONG).show()
+                if (release != null) {
+                    if (AppCoreUpdateDialog.show(current,release)) {
+                        if (posted == version) clear(c)
+                        presented(c,version)
+                    }
+                } else {
+                    if (result.authoritative && posted == version) clear(c)
+                    if (tapped) {
+                        val ar = arabic(c)
+                        val message = if (result.authoritative) {
+                            if (ar) "التحديث المطلوب غير متاح حاليًا" else "This update is no longer available"
+                        } else if (ar) "تعذر التحقق من التحديث الآن" else "Could not verify the update right now"
+                        Toast.makeText(current,message,Toast.LENGTH_LONG).show()
+                    } else if (result.authoritative) {
+                        // An obsolete notice must not hide a newer, eligible release.
+                        AppCoreUpdatePrompt.check(current)
+                    }
+                }
+                // A failed lookup may be transient. Recheck on the next foreground, not in a loop.
             }
         }
     }

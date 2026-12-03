@@ -124,6 +124,25 @@ class VaultGateSetupDeviceTest {
                 compose.onNodeWithText("180s").assertIsDisplayed().performClick()
                 compose.onNodeWithTag("vault_center_change_credential").performScrollTo().assertIsEnabled().performClick()
                 compose.onNodeWithTag("vault_kind_PATTERN").assertExists()
+                compose.onNodeWithText("إلغاء").performClick()
+                tap("vault_screenshot_option")
+                compose.onNodeWithTag("vault_screenshot_confirm").performClick()
+                compose.waitUntil(45_000) { compose.onAllNodesWithTag("vault_screenshot_preview").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("vault_screenshot_preview").assertIsDisplayed()
+                val preview = instrument.uiAutomation.takeScreenshot()
+                assertTrue("Android must be able to screenshot the separate sample window",preview!=null)
+                preview?.let { bitmap ->
+                    context.openFileOutput("vault-qa-dashboard-preview.png",0).use { out ->
+                        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,out))
+                    }
+                    bitmap.recycle()
+                }
+                compose.onNodeWithText("معاينة رموز الإعداد").performClick()
+                compose.onNodeWithTag("vault_kind_PATTERN").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("vault_credential_input").assertDoesNotExist()
+                compose.onNodeWithText("إنهاء المعاينة").performClick()
+                compose.waitUntil(45_000) { compose.onAllNodesWithTag("vault_gate_next").fetchSemanticsNodes().isNotEmpty() }
+                scenario.onActivity { activity -> assertTrue(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
             }
         } finally { appearance.save(previous) }
     }

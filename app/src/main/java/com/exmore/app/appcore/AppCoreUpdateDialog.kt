@@ -28,17 +28,21 @@ import com.exmore.app.v11.ui.neoInkOn
 import kotlinx.coroutines.launch
 
 object AppCoreUpdateDialog {
+    private var displayedCode = 0
     private var showing: java.lang.ref.WeakReference<ComponentDialog>? = null
     private fun arabic(context: android.content.Context): Boolean = when(NeoAppearanceStore(context).load().language) {
         NeoLanguage.ARABIC -> true
         NeoLanguage.ENGLISH -> false
         else -> java.util.Locale.getDefault().language == "ar"
     }
-    fun show(activity: Activity, requestedRelease: AppCorePolicyV2.Release) {
-        if(showing?.get()?.isShowing == true) return
+    /** True only when the requested version was presented (or is already on screen). */
+    fun show(activity: Activity, requestedRelease: AppCorePolicyV2.Release): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        if(showing?.get()?.isShowing == true) return displayedCode == requestedRelease.code
         // Keep controls attached to the actual active transfer; an idle manual check can discover a replacement policy.
         val session=AppCoreUpdateSession.state.value
         val release=if(session.busy) session.release ?: requestedRelease else requestedRelease
+        displayedCode = release.code
         val dialog = ComponentDialog(activity); showing = java.lang.ref.WeakReference(dialog)
         val lifecycle=(activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
         val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
@@ -124,8 +128,15 @@ object AppCoreUpdateDialog {
                 }
             }
         } })
-        dialog.show()
+        try {
+            dialog.show()
+        } catch (_: android.view.WindowManager.BadTokenException) {
+            lifecycle?.removeObserver(observer)
+            if (showing?.get() === dialog) showing = null
+            return false
+        }
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        return displayedCode == requestedRelease.code
     }
     fun confirmInstalled(context: android.content.Context) {
         AppCoreUpdateSession.waitingForInstaller()

@@ -10,7 +10,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class ExMoreFirstNotificationPromptTest {
-    @Test fun newInstallPromptsOnceAndRespectsPriorExplicitChoice() {
+    @Test fun newInstallPromptsOnceAndUpgradeKeepsPermissionPromptHistory() {
         val context=RuntimeEnvironment.getApplication()
         val p=context.getSharedPreferences("appcore_notifications_v2",0)
         p.edit().clear().commit()

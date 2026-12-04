@@ -196,12 +196,7 @@ object ToDoShiftReminder {
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         createChannel(context)
-        if (
-            com.exmore.app.v11
-                .NeoSmartStore(context)
-                .snapshot()
-                .optBoolean("notify_shifts", false)
-        ) {
+        if (com.exmore.app.v11.NeoNotificationPolicy.enabled(context, "shifts")) {
             com.exmore.app.v11.neoShiftOccurrences(db).forEach { shift ->
                 val whenMs =
                     shift.start

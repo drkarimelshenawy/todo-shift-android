@@ -82,7 +82,7 @@ fun NeoNotificationControls(db: V11Database) {
     NeoSwitch(neoLabel("تذكيرات الملاحظات","Note reminders"),data.optBoolean("notify_notes",data.optBoolean("notify_events",true))) {save("notify_notes",it)}
     NeoSwitch(
         neoLabel("الشيفتات قبل ٣٠ دقيقة", "Shifts 30 minutes before"),
-        data.optBoolean("notify_shifts", false),
+        data.optBoolean("notify_shifts", true),
     ) {
         save("notify_shifts", it)
     }

@@ -1,13 +1,17 @@
 package com.exmore.app.appcore
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
 import com.exmore.app.R
@@ -27,26 +31,22 @@ object AppCoreNotifications {
 
     enum class Delivery { READY, APP_BLOCKED, CHANNEL_BLOCKED }
 
-    fun requested(c: Context): Boolean = prefs(c).getBoolean("enabled",false)
+    fun missingPermission(c: Context): Boolean = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     fun delivery(c: Context): Delivery {
-        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return Delivery.APP_BLOCKED
+        if (missingPermission(c) || !NotificationManagerCompat.from(c).areNotificationsEnabled()) return Delivery.APP_BLOCKED
         val manager = c.getSystemService(NotificationManager::class.java)
         return if (manager?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
             Delivery.CHANNEL_BLOCKED else Delivery.READY
     }
-    fun enabled(c: Context): Boolean = requested(c) && delivery(c) == Delivery.READY
+    // Managed push is not controlled by a local reminder preference or the retired in-app news switch.
+    fun enabled(c: Context): Boolean = delivery(c) == Delivery.READY
+    // Keep legacy prompt history so an upgrade never re-prompts a user who already answered.
     fun firstPromptNeeded(c: Context)=!prefs(c).getBoolean("firstPromptHandled",false) && !prefs(c).contains("enabled")
     fun markFirstPromptHandled(c: Context): Boolean = prefs(c).edit().putBoolean("firstPromptHandled",true).commit()
     fun channel(c: Context) {
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"ExMore — Updates & News",NotificationManager.IMPORTANCE_DEFAULT))
-    }
-
-    /** Store the user's choice separately from the permission/channel Android currently grants. */
-    fun consent(c: Context,enable: Boolean): Boolean {
-        if (!prefs(c).edit().putBoolean("enabled",enable).putBoolean("firstPromptHandled",true).commit()) return false
-        refresh(c,force = true)
-        return true
     }
 
     @Synchronized fun refresh(c: Context, force: Boolean = false) {

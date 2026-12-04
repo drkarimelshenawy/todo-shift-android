@@ -28,6 +28,17 @@ class ReminderDeliveryPolicyTest {
         } finally {TimeZone.setDefault(previous)}
     }
 
+    @Test fun localRemindersDefaultOnWithoutResettingAnExplicitOffPreference() {
+        val context=RuntimeEnvironment.getApplication()
+        for (category in listOf("tasks", "events", "notes", "shifts")) {
+            assertTrue(category,NeoNotificationPolicy.enabled(context,category))
+        }
+        NeoSmartStore(context).update {it.put("notify_shifts",false)}
+        assertFalse(NeoNotificationPolicy.enabled(context,"shifts"))
+        assertTrue(NeoNotificationPolicy.enabled(context,"tasks"))
+        NeoSmartStore(context).update {it.put("notificationsEnabled",false)}
+        assertFalse(NeoNotificationPolicy.enabled(context,"tasks"))
+    }
     @Test fun quietHoursKeepOriginalRecognitionTime() {
         val context=RuntimeEnvironment.getApplication()
         NeoSmartStore(context).update {it.put("quietHours",true)}

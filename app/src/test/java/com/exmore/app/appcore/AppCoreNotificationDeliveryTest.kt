@@ -7,6 +7,8 @@ import android.os.Looper
 import com.exmore.app.BuildConfig
 import com.exmore.app.cloud.SyncVisibility
 import com.exmore.app.reminders.ToDoShiftReminder
+import com.exmore.app.v11.NeoNotificationPolicy
+import com.exmore.app.v11.NeoSmartStore
 import com.google.firebase.messaging.RemoteMessage
 import org.junit.After
 import org.junit.Assert.*
@@ -32,7 +34,7 @@ class AppCoreNotificationDeliveryTest {
 
     @Before fun prepare() {
         AppCoreUpdateNotice.scheduleRetry = { _,version,time -> retry = version to time }
-        news.edit().clear().putBoolean("enabled",true).commit()
+        news.edit().clear().commit()
         updates.edit().clear().commit()
         manager.cancelAll()
         shadowOf(manager).setNotificationsEnabled(true)
@@ -47,9 +49,8 @@ class AppCoreNotificationDeliveryTest {
         SyncVisibility.setForeground(false)
     }
 
-    @Test fun androidBlockDoesNotEraseConsentAndRestoredPermissionWorks() {
+    @Test fun androidBlockSuppressesManagedPushAndRestoredPermissionWorks() {
         shadowOf(manager).setNotificationsEnabled(false)
-        assertTrue(AppCoreNotifications.requested(context))
         assertEquals(AppCoreNotifications.Delivery.APP_BLOCKED,AppCoreNotifications.delivery(context))
         AppCoreNotifications.receive(context,ordinary("News"))
         assertEquals(0,manager.activeNotifications.size)
@@ -70,15 +71,23 @@ class AppCoreNotificationDeliveryTest {
         assertEquals("News",manager.activeNotifications.single().notification.extras.getCharSequence(Notification.EXTRA_TITLE))
     }
 
-    @Test fun appCoreOptOutDoesNotDisableLocalReminders() {
+    @Test fun retiredInAppSwitchDoesNotBlockManagedNewsOrLocalReminders() {
         news.edit().putBoolean("enabled",false).commit()
         AppCoreNotifications.receive(context,ordinary("News"))
-        assertEquals(0,manager.activeNotifications.size)
+        assertEquals(AppCoreNotifications.CHANNEL,manager.activeNotifications.single().notification.channelId)
         ToDoShiftReminder.show(context,"task-fixture","Task reminder","A local reminder","2026-12-03")
-        assertEquals(ToDoShiftReminder.CHANNEL_ID,manager.activeNotifications.single().notification.channelId)
+        assertEquals(ToDoShiftReminder.CHANNEL_ID,manager.activeNotifications.single { it.tag != "appcore-news:$messageId" }.notification.channelId)
+    }
+
+    @Test fun localReminderOptOutDoesNotBlockManagedNews() {
+        NeoSmartStore(context).update { it.put("notificationsEnabled",false) }
+        assertFalse(NeoNotificationPolicy.enabled(context,"tasks"))
+        AppCoreNotifications.receive(context,ordinary("News"))
+        assertEquals(AppCoreNotifications.CHANNEL,manager.activeNotifications.single().notification.channelId)
     }
 
     @Test fun updateInBackgroundPostsOnlyAfterReleaseVerification() {
+        news.edit().putBoolean("enabled",false).commit() // Legacy UI choice is no longer a push gate.
         sendUpdate() // A transient/unavailable policy cannot produce the notification.
         assertEquals(0,manager.activeNotifications.size)
         assertEquals(0,updates.getInt("seen",0))
@@ -117,11 +126,11 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(updateCode,updates.getInt("seen",0))
     }
 
-    @Test fun consentRevokedBeforeBackgroundDoesNotPostDeferredUpdate() {
+    @Test fun androidPermissionRevokedBeforeBackgroundDoesNotPostDeferredUpdate() {
         SyncVisibility.setForeground(true)
         AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
         sendUpdate()
-        news.edit().putBoolean("enabled",false).commit()
+        shadowOf(manager).setNotificationsEnabled(false)
         SyncVisibility.setForeground(false)
         AppCoreUpdateNotice.appBackgrounded(context)
         assertEquals(0,manager.activeNotifications.size)
@@ -142,13 +151,13 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(updateCode,updates.getInt("seen",0))
     }
 
-    @Test fun expiredOrOptedOutRetryDoesNotFetchOrPost() {
+    @Test fun expiredOrAndroidBlockedRetryDoesNotFetchOrPost() {
         sendUpdate()
         val (version,receivedAt) = requireNotNull(retry)
         var checks = 0
         AppCoreUpdatePrompt.resolvePolicy = { _,_ -> checks++; AppCorePolicyV2.Resolution(release()) }
         assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt-86_400_001L))
-        news.edit().putBoolean("enabled",false).commit()
+        shadowOf(manager).setNotificationsEnabled(false)
         assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0,checks)

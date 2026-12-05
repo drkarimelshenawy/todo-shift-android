@@ -1,15 +1,17 @@
-Google data usage
+Google Account Data Usage
 
-Sign-in and access
-Sign-in is optional. The app uses Credential Manager to select a Google account and stores the selected name, email and available photo URL locally. Sign-in does not grant Drive access.
+Sign-in and Drive permission
+Sign-in is optional. ExMore keeps the selected name, email and any available photo URL locally to show the account. It does not ask for your Google password or request access to Gmail or contacts.
 
-Drive permission
-Drive authorization is requested separately using AuthorizationClient and the drive.appdata scope. The app uses its private app data folder for encrypted backups and sync revisions, not your other Drive files. These files may not appear in the ordinary Drive interface.
+A separate Drive grant is limited to drive.appdata. ExMore uses its private app folder for encrypted backup files and sync revisions and does not access other Drive files. The folder may not be visible in the ordinary Drive interface.
+
+Your account privacy
+Sign-in is optional. We use your email address to identify your account and provide support. ExMore stores the selected name, email and any available profile photo URL locally to display your account. ExMore does not ask for your Google password or access Gmail, contacts or other Drive files. Your personal content, notes, vault, financial records and Drive files are not sent to the restricted account registry.
+
+When the account-sharing option is available and you explicitly select it at sign-in, the same sign-in credential is used to verify your account via Firebase. Verified name and email, a technical account identifier, app, platform, version and first/last registration times are recorded in the developer's restricted account registry. Leave the option unchecked to sign in without sharing while keeping Drive, backup and sync available. Existing linked accounts are not submitted automatically without a fresh choice. A registry failure does not block app sign-in.
 
 Protection and controls
-Access tokens stay in memory and are excluded from backups. The Google profile is not sent to the anonymous installation registry, and planner content is not sent to the administrative directory. You may decline authorization, disconnect, sign out or revoke access through your Google account. Disconnecting does not delete your planner data or cloud files. Backup and sync are explained separately.
+Drive access tokens remain in memory and are excluded from backups. You may decline authorization, sign out or revoke the grant in your Google Account. Disconnecting does not delete device data or saved backup files. Personal content and Drive files are not sent to the account registry.
 
-Google configuration has been registered; real-account operational acceptance and public OAuth policy review remain pending. No Google verification or Play approval is claimed.
-
-Administrative account registration
-When this service is enabled and its privacy policy approved, choosing the disclosed sign-in option that includes administrative registration authorizes verification using the Google credential and submission of verified name and email, Firebase account identifier, app, platform, version and first/last registration times to the ExMore administrative directory (AppCore). Sign-in without administrative registration remains available and does not affect Drive, backup or sync. Previously linked accounts are not submitted without a new affirmative choice. Gmail messages, Drive files, notes and financial content are not submitted. Access is restricted to the authorized owner. Records are kept while needed for account administration, subject to applicable rights and obligations; a limited deletion marker may prevent recreation from old consent. Contact: AppCore.web@gmail.com.
+Support and privacy
+For privacy and support questions: AppCore.web@gmail.com.

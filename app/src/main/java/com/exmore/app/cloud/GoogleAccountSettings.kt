@@ -3,11 +3,14 @@ package com.exmore.app.cloud
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -76,17 +79,51 @@ fun GoogleAccountSettings(arabic: Boolean) {
             finally { account=store.account(); busy = false }
         }
     }
-    if (registrationAvailable) Text(
-        label("بتسجيل الدخول أدناه، توافق على حفظ اسمك وبريدك الموثقين لدى إدارة ExMore لإدارة الحسابات. يمكنك الدخول دون هذا التسجيل.",
-            "By signing in below, you agree to ExMore administration storing your verified name and email for account management. You can sign in without this registration."),
+    var shareAccountForSupport by rememberSaveable(account?.email) { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    var privacyText by remember(arabic) { mutableStateOf<String?>(null) }
+    Text(
+        label("اربط حساب Google لتسهيل النسخ الاحتياطي والمزامنة. يُستخدم بريدك الإلكتروني للتعريف بحسابك وتقديم الدعم الفني.",
+            "Link your Google Account to make backup and sync easier. Your email address is used to identify your account and provide support."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(enabled = canSignIn, onClick = { signIn(registrationAvailable) }) {
-        Text(if (account == null) label("تسجيل الدخول باستخدام Google", "Sign in with Google") else label("تبديل الحساب", "Switch account"))
+    TextButton(onClick = { showPrivacy = !showPrivacy }) {
+        Text(label("سياسة الخصوصية", "Privacy policy"))
     }
-    if (registrationAvailable) TextButton(enabled = canSignIn, onClick = { signIn(false) }) {
-        Text(if(account == null) label("الدخول دون التسجيل الإداري", "Sign in without administrative registration") else label("تبديل دون التسجيل الإداري", "Switch without administrative registration"))
+    if (showPrivacy) {
+        LaunchedEffect(arabic) {
+            privacyText = withContext(Dispatchers.IO) {
+                val lang = if (arabic) "ar" else "en"
+                runCatching { context.assets.open("legal/privacy.$lang.txt").bufferedReader().use { it.readText() } }
+                    .getOrElse { label("المستند غير متاح", "Document unavailable") }
+            }
+        }
+        privacyText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+    if (registrationAvailable) {
+        Row(
+            modifier = Modifier.fillMaxWidth().toggleable(
+                value = shareAccountForSupport,
+                enabled = canSignIn,
+                role = Role.Checkbox,
+                onValueChange = { shareAccountForSupport = it },
+            ).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(checked = shareAccountForSupport, onCheckedChange = null, enabled = canSignIn)
+            Column(Modifier.weight(1f)) {
+                Text(label("مشاركة بيانات التعريف بحسابي لأغراض الدعم (اختياري)",
+                    "Share my account details for support (optional)"), style = MaterialTheme.typography.bodyMedium)
+                Text(label("يشمل الاسم والبريد الموثّق ومعلومات التسجيل فقط. يمكنك المتابعة دون المشاركة.",
+                    "Includes your name, verified email and registration details only. You can continue without sharing."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    Button(enabled = canSignIn, onClick = { signIn(registrationAvailable && shareAccountForSupport) }) {
+        Text(if (account == null) label("تسجيل الدخول باستخدام Google", "Sign in with Google") else label("تبديل الحساب", "Switch account"))
     }
     if (account != null) TextButton(enabled = !busy, onClick = {
         busy = true
@@ -102,7 +139,7 @@ fun GoogleAccountSettings(arabic: Boolean) {
         if(advanced) TextButton(enabled=!busy,onClick={confirmUnlink=true}) {Text(label("إلغاء ارتباط ExMore بحساب Google","Unlink ExMore from Google"),color=MaterialTheme.colorScheme.error)}
     }
     if(confirmUnlink) AlertDialog(onDismissRequest={confirmUnlink=false},title={Text(label("إلغاء ارتباط الحساب؟","Unlink account?"))},
-        text={Text(label("تُسحب صلاحية Drive ويُسجل الخروج. لا تُحذف بيانات الهاتف أو النسخ المحفوظة أو سجل الحساب الإداري.","Drive access is revoked and you are signed out. Local data, saved backups and the administrative account record are not deleted."))},
+        text={Text(label("تُسحب صلاحية Drive ويُسجل الخروج. لا تُحذف بيانات الهاتف أو النسخ المحفوظة.","Drive access is revoked and you are signed out. Local data, and saved backups are not deleted."))},
         confirmButton={TextButton(onClick={confirmUnlink=false;busy=true;scope.launch {
             try { store.revokeDrive();store.signOut();account=null;message=label("تم إلغاء الارتباط","Account unlinked") }
             catch(e:kotlinx.coroutines.CancellationException){throw e}

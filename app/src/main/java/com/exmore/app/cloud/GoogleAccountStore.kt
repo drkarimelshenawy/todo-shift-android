@@ -7,9 +7,18 @@ import androidx.credentials.GetCredentialRequest
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.exmore.app.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
-/** Google sign-in stays local unless the user chooses the disclosed registration sign-in action. */
+/** Optional account registration uses the fresh credential, never a restored local session. */
 class GoogleAccountStore(private val context: Context) {
+    private companion object {
+        // Application lifetime, not the screen's: leaving the account page does not cancel
+        // a fresh authorized submission, and registry latency does not delay local sign-in.
+        val registrationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
     private val prefs = context.getSharedPreferences("exmore_google_profile", Context.MODE_PRIVATE)
     fun account(): CloudAccount? = prefs.getString("email", null)?.let {
         CloudAccount(it, it, prefs.getString("name", null))
@@ -48,24 +57,24 @@ class GoogleAccountStore(private val context: Context) {
             com.exmore.app.vault.VaultSync.setEnabled(context,false)
             markDriveLinked(false)
         }
+        val newSession = java.util.UUID.randomUUID().toString()
         check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
-            .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
+            .putString("photo", google.profilePictureUri?.toString()).putString("session", newSession).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
         val signedIn = requireNotNull(account())
-        val signedInSession = session()
-        // The existing Google credential is sufficient. Do not prompt for Google again
-        // or send identity data from an old local session that has not chosen this action.
+        // Do not persist or retry an identity token. The gateway verifies Google/Firebase
+        // identity and App Check again; this predicate only limits stale local jobs.
         if (registerAccount && BuildConfig.REGISTERED_ACCOUNTS_ENABLED) {
-            try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    if (session() == signedInSession && account()?.email == signedIn.email) {
-                        com.exmore.app.appcore.RegisteredAccountClient.execute(
-                            context, google.idToken, signedIn.email, registrationAuthorized = registerAccount,
-                        )
-                    }
+            val token = google.idToken
+            val selectedEmail = google.id
+            registrationScope.launch {
+                runCatching {
+                    com.exmore.app.appcore.RegisteredAccountClient.execute(
+                        context.applicationContext, token, selectedEmail, registrationAuthorized = registerAccount,
+                        isSessionCurrent = { session() == newSession && account()?.email == selectedEmail },
+                    )
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { /* Registration failure must not undo Google sign-in or local data. */ }
+            }
         }
         return signedIn
     }

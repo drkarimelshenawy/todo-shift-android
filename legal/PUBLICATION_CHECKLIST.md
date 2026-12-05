@@ -1,10 +1,9 @@
-# Before publishing these policy drafts
+# ExMore bilingual policy publication checklist
 
-- Verify the legal operator name and support email; neither was found in the supplied project.
-- Define target jurisdictions, final effective date and enforceable terms with an appropriate reviewer.
-- Host all eight HTML files together at public HTTPS URLs and test the relative links and mobile RTL/LTR.
-- Enter the verified privacy/terms/support URLs in Google Auth Platform and Google Play where required.
-- Recheck every statement against the built application, Android system backup configuration and enabled SDKs.
-- Do not remove the draft marker until missing details, actual behavior and final policies have been reviewed.
-- Before enabling Google, define and implement retention, backup deletion, account disconnection and revocation; update Google data disclosures and any applicable account deletion requirements.
-- No cloud SDK, OAuth credential or archive encryption is implemented by these policy files.
+These public source pages and the in-app policy describe the same account and storage behavior. This commit does not deploy or replace an existing public URL.
+
+- Host all eight pages together at public HTTPS URLs and verify relative links, Arabic RTL and English LTR.
+- Confirm both public privacy URLs before the consolidated build. Use the verified policy/support URLs for Google Auth Platform and store listings where applicable.
+- Compare policy claims to the enabled release features and deployment, including support contact, technical fields, and separate Drive permission.
+- Verify with authorized test accounts: opt-in adds or updates an existing row, opt-out and legacy sessions do not write a row, account switches do not submit a stale session, and Google login/Drive remain usable during a registry outage.
+- No passwords, Gmail/contacts, content, or backup records go to the account registry. Confirm Firebase Auth, App Check, constrained payload, and owner-only registry access.

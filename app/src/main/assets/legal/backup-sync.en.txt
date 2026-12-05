@@ -10,7 +10,7 @@ Automatic backup
 Optional daily, weekly or calendar-month intervals and Wi-Fi restrictions are available. Android may delay work. Automatic retention removes older automatic backups according to your chosen count; manual backups are unaffected. Successful Drive backup is recorded after upload and downloaded-ciphertext checksum verification.
 
 Sync
-Optional record-based sync uses encrypted immutable revisions in your private Drive app data space. Deletions retain markers and concurrent changes require review; related financial records are treated together. Automatic sync runs approximately every eight hours when Android permits and the app is not visible, and defers conflicts and authorization to foreground review. A new device requires your passphrase. Real two-device operational acceptance is still pending.
+Optional record-based sync uses encrypted immutable revisions in your private Drive app data space. Deletions retain markers and concurrent changes require review; related financial records are treated together. Automatic sync runs approximately every eight hours when Android permits and the app is not visible, and defers conflicts and authorization to foreground review. A new device requires your passphrase.
 
 Deleting and disconnecting
 Deleting a Drive backup requires confirmation and is permanent. Signing out disables automatic operations but does not erase planner data or cloud backups. Revoke authorization through your Google account if needed.

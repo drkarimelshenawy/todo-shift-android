@@ -21,8 +21,11 @@ object RegisteredAccountClient {
     private const val ENDPOINT = "https://appcore-poc.dr-karimelshenawy.workers.dev/api/v1/apps/exmore/registered-account"
 
     @Synchronized
-    fun execute(context: Context, googleIdToken: String, expectedEmail: String, registrationAuthorized: Boolean): String {
-        if (!registrationAuthorized) return "not-authorized"
+    fun execute(
+        context: Context, googleIdToken: String, expectedEmail: String,
+        registrationAuthorized: Boolean, isSessionCurrent: () -> Boolean,
+    ): String {
+        if (!registrationAuthorized || !isSessionCurrent()) return "not-authorized"
         if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || context.packageName != "com.exmore.app") return "not-enabled"
         if (googleIdToken.isBlank() || expectedEmail.isBlank()) return "unconfirmed"
         val base = FirebaseApp.getInstance()
@@ -38,6 +41,7 @@ object RegisteredAccountClient {
             // Verify app availability before creating a Firebase user session.
             val appToken = Tasks.await(check.getAppCheckToken(false), 25, TimeUnit.SECONDS).token
             if (appToken.isBlank()) return "unconfirmed"
+            if (!isSessionCurrent()) return "not-authorized"
             // The dedicated session is held until the Firebase task completes, then always signed out.
             val user = Tasks.await(auth.signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null)), 25, TimeUnit.SECONDS).user
                 ?: return "unconfirmed"
@@ -57,6 +61,7 @@ object RegisteredAccountClient {
                 connection.setRequestProperty("X-Firebase-AppCheck", appToken)
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setFixedLengthStreamingMode(body.size)
+                if (!isSessionCurrent()) return "not-authorized"
                 connection.outputStream.use { it.write(body) }
                 val code = connection.responseCode
                 if (code == 403) return "not-enabled"

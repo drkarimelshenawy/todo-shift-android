@@ -8,7 +8,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.exmore.app.BuildConfig
 
-/** Normal Google profile sign-in is local. Account administration is a separate, opt-in flow. */
+/** Google sign-in stays local unless the user chooses the disclosed registration sign-in action. */
 class GoogleAccountStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("exmore_google_profile", Context.MODE_PRIVATE)
     fun account(): CloudAccount? = prefs.getString("email", null)?.let {
@@ -32,7 +32,7 @@ class GoogleAccountStore(private val context: Context) {
         return if (resource == 0) "" else context.getString(resource)
     }
     fun configured() = clientId().endsWith(".apps.googleusercontent.com")
-    suspend fun signIn(activity: android.app.Activity): CloudAccount {
+    suspend fun signIn(activity: android.app.Activity, registerAccount: Boolean = false): CloudAccount {
         check(configured()) { "Google sign-in is not configured" }
         val option = GetSignInWithGoogleOption.Builder(clientId()).build()
         val result = CredentialManager.create(activity).getCredential(activity,
@@ -51,23 +51,23 @@ class GoogleAccountStore(private val context: Context) {
         check(prefs.edit().putString("email", google.id).putString("name", google.displayName)
             .putString("photo", google.profilePictureUri?.toString()).putString("session", java.util.UUID.randomUUID().toString()).commit())
         com.exmore.app.appcore.AppCoreDiagnostics.operationalEvent(context,"google_sign_in_completed")
-        return requireNotNull(account())
-    }
-    /** Reauthenticate the already linked account for a separate, explicitly confirmed registry action. */
-    suspend fun registeredAccountAction(activity: android.app.Activity): String {
-        if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || !configured()) return "not-enabled"
-        val linked = account()?.email ?: return "not-enabled"
-        val option = GetSignInWithGoogleOption.Builder(clientId()).build()
-        val result = CredentialManager.create(activity).getCredential(activity,
-            GetCredentialRequest.Builder().addCredentialOption(option).build())
-        val credential = result.credential
-        require(credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
-        val google = GoogleIdTokenCredential.createFrom(credential.data)
-        if (!linked.equals(google.id, ignoreCase = true) || !linked.equals(account()?.email, ignoreCase = true))
-            return "account-mismatch"
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.exmore.app.appcore.RegisteredAccountClient.execute(context, google.idToken, linked)
+        val signedIn = requireNotNull(account())
+        val signedInSession = session()
+        // The existing Google credential is sufficient. Do not prompt for Google again
+        // or send identity data from an old local session that has not chosen this action.
+        if (registerAccount && BuildConfig.REGISTERED_ACCOUNTS_ENABLED) {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (session() == signedInSession && account()?.email == signedIn.email) {
+                        com.exmore.app.appcore.RegisteredAccountClient.execute(
+                            context, google.idToken, signedIn.email, registrationAuthorized = registerAccount,
+                        )
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { /* Registration failure must not undo Google sign-in or local data. */ }
         }
+        return signedIn
     }
     /** Revoke only the app's Drive scope, not the Google account on the phone or AppCore registry. */
     suspend fun revokeDrive() {

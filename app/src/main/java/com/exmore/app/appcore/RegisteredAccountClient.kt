@@ -13,7 +13,7 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 
-/** Explicit per-action opt-in only. Never use the anonymous installation identity. Call on IO. */
+/** Verified account registration after an authorized sign-in action. Never use anonymous installation identity. Call on IO. */
 object RegisteredAccountClient {
     private const val NAME = "exmore-appcore-account-admin"
     private const val PROJECT = "appcore-2026"
@@ -21,7 +21,8 @@ object RegisteredAccountClient {
     private const val ENDPOINT = "https://appcore-poc.dr-karimelshenawy.workers.dev/api/v1/apps/exmore/registered-account"
 
     @Synchronized
-    fun execute(context: Context, googleIdToken: String, expectedEmail: String): String {
+    fun execute(context: Context, googleIdToken: String, expectedEmail: String, registrationAuthorized: Boolean): String {
+        if (!registrationAuthorized) return "not-authorized"
         if (!BuildConfig.REGISTERED_ACCOUNTS_ENABLED || context.packageName != "com.exmore.app") return "not-enabled"
         if (googleIdToken.isBlank() || expectedEmail.isBlank()) return "unconfirmed"
         val base = FirebaseApp.getInstance()
@@ -38,12 +39,12 @@ object RegisteredAccountClient {
             val appToken = Tasks.await(check.getAppCheckToken(false), 25, TimeUnit.SECONDS).token
             if (appToken.isBlank()) return "unconfirmed"
             // The dedicated session is held until the Firebase task completes, then always signed out.
-            val user = Tasks.await(auth.signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null))).user
+            val user = Tasks.await(auth.signInWithCredential(GoogleAuthProvider.getCredential(googleIdToken, null)), 25, TimeUnit.SECONDS).user
                 ?: return "unconfirmed"
             if (user.isAnonymous || !user.isEmailVerified || !expectedEmail.equals(user.email, ignoreCase = true)) return "account-mismatch"
             if (!user.uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return "unconfirmed"
             val token = Tasks.await(user.getIdToken(false), 20, TimeUnit.SECONDS).token ?: return "unconfirmed"
-            val body = JSONObject().put("versionCode", BuildConfig.VERSION_CODE).put("consent", true).toString().toByteArray(Charsets.UTF_8)
+            val body = JSONObject().put("versionCode", BuildConfig.VERSION_CODE).put("consent", registrationAuthorized).toString().toByteArray(Charsets.UTF_8)
             val connection = URL(ENDPOINT).openConnection() as HttpsURLConnection
             try {
                 connection.requestMethod = "POST"

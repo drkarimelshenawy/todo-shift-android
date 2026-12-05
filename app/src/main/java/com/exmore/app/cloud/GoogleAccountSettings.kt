@@ -65,15 +65,29 @@ fun GoogleAccountSettings(arabic: Boolean) {
             }
         }
     }
-    Button(enabled = !busy && store.configured() && context is android.app.Activity, onClick = {
+    val registrationAvailable = com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED
+    val canSignIn = !busy && store.configured() && context is android.app.Activity
+    fun signIn(registerAccount: Boolean) {
         busy = true; message = ""
         scope.launch {
-            try { account = store.signIn(context as android.app.Activity) }
+            try { account = store.signIn(context as android.app.Activity, registerAccount = registerAccount) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { message = label("لم يكتمل تسجيل الدخول. تحقق من الاتصال أو حاول لاحقًا.", "Sign-in did not complete. Check your connection or try later.") }
             finally { account=store.account(); busy = false }
         }
-    }) { Text(if (account == null) label("تسجيل الدخول باستخدام Google", "Sign in with Google") else label("تبديل الحساب", "Switch account")) }
+    }
+    if (registrationAvailable) Text(
+        label("بتسجيل الدخول أدناه، توافق على حفظ اسمك وبريدك الموثقين لدى إدارة ExMore لإدارة الحسابات. يمكنك الدخول دون هذا التسجيل.",
+            "By signing in below, you agree to ExMore administration storing your verified name and email for account management. You can sign in without this registration."),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(enabled = canSignIn, onClick = { signIn(registrationAvailable) }) {
+        Text(if (account == null) label("تسجيل الدخول باستخدام Google", "Sign in with Google") else label("تبديل الحساب", "Switch account"))
+    }
+    if (registrationAvailable) TextButton(enabled = canSignIn, onClick = { signIn(false) }) {
+        Text(if(account == null) label("الدخول دون التسجيل الإداري", "Sign in without administrative registration") else label("تبديل دون التسجيل الإداري", "Switch without administrative registration"))
+    }
     if (account != null) TextButton(enabled = !busy, onClick = {
         busy = true
         scope.launch {
@@ -88,42 +102,13 @@ fun GoogleAccountSettings(arabic: Boolean) {
         if(advanced) TextButton(enabled=!busy,onClick={confirmUnlink=true}) {Text(label("إلغاء ارتباط ExMore بحساب Google","Unlink ExMore from Google"),color=MaterialTheme.colorScheme.error)}
     }
     if(confirmUnlink) AlertDialog(onDismissRequest={confirmUnlink=false},title={Text(label("إلغاء ارتباط الحساب؟","Unlink account?"))},
-        text={Text(label("تُسحب صلاحية Drive ويُسجل الخروج. لا نطلب حذف بيانات الهاتف أو النسخ أو سجل AppCore.","Drive access is revoked and you are signed out. No deletion of local data, backups or the AppCore record is requested."))},
+        text={Text(label("تُسحب صلاحية Drive ويُسجل الخروج. لا تُحذف بيانات الهاتف أو النسخ المحفوظة أو سجل الحساب الإداري.","Drive access is revoked and you are signed out. Local data, saved backups and the administrative account record are not deleted."))},
         confirmButton={TextButton(onClick={confirmUnlink=false;busy=true;scope.launch {
             try { store.revokeDrive();store.signOut();account=null;message=label("تم إلغاء الارتباط","Account unlinked") }
             catch(e:kotlinx.coroutines.CancellationException){throw e}
             catch(_:Exception){message=label("لم يتأكد إلغاء صلاحية Google؛ حاول مرة أخرى","Google revocation not confirmed; retry")}
             finally{busy=false}
         }}){Text(label("تأكيد","Confirm"))}},dismissButton={TextButton(onClick={confirmUnlink=false}){Text(label("إلغاء","Cancel"))}})
-    if (advanced && com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED && account != null) {
-        var confirmShare by remember { mutableStateOf(false) }
-        Text(label("تسجيل الحساب في AppCore اختياري", "Optional AppCore account registration"), style = MaterialTheme.typography.titleSmall)
-        Text(label(
-            "بموافقتك فقط، يحفظ AppCore اسمك وبريدك الموثقين والتطبيق والمنصة والإصدار وتاريخ أول وآخر تسجيل. لا تُرسل رسائل Gmail أو ملفات Drive أو البيانات المالية والملاحظات. يمكنك رفض المشاركة دون التأثير على استخدام التطبيق.",
-            "Only with your consent, AppCore stores your verified name and email, app, platform, version and first/last registration dates. No Gmail, Drive files, finance or notes are sent. Declining does not affect normal app use."))
-        TextButton(enabled = !busy && context is android.app.Activity, onClick = { confirmShare = true }) { Text(label("الموافقة وتسجيل الحساب", "Consent and register account")) }
-        if (confirmShare) {
-            AlertDialog(onDismissRequest = { confirmShare = false },
-                title = { Text(label("مشاركة الحساب مع AppCore؟", "Share account with AppCore?")) },
-                text = { Text(label("سنطلب التحقق من حساب Google نفسه لتسجيل البيانات الموضحة أعلاه لدى مدير AppCore.", "Reauthenticate the same Google account to register the information described above with the AppCore owner.")) },
-                confirmButton = { TextButton(onClick = {
-                    confirmShare = false; busy = true; message = ""
-                    scope.launch {
-                        try {
-                            message = when (store.registeredAccountAction(context as android.app.Activity)) {
-                                "registered", "already_registered" -> label("تم تسجيل الحساب", "Account registered")
-                                "account-mismatch" -> label("اختر حساب Google المرتبط نفسه", "Select the same linked Google account")
-                                "not-enabled" -> label("خدمة الحسابات غير مفعلة", "Account registration is not enabled")
-                                else -> label("لم يتأكد تنفيذ العملية. بياناتك المحلية لم تتغير.", "Operation not confirmed. Local data is unchanged.")
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (_: Exception) { message = label("تعذر تأكيد العملية", "Operation could not be confirmed") }
-                        finally { busy = false }
-                    }
-                }) { Text(label("تأكيد", "Confirm")) } },
-                dismissButton = { TextButton(onClick = { confirmShare = false }) { Text(label("إلغاء", "Cancel")) } })
-        }
-    }
     if (message.isNotBlank()) Text(message)
     if (!store.configured()) Text(label("تسجيل Google غير مهيأ لهذا الإصدار", "Google sign-in is not configured for this build"))
 }

@@ -133,7 +133,7 @@ object AppCoreNotifications {
         val pending=PendingIntent.getActivity(c,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         channel(c)
         val notification=NotificationCompat.Builder(c,CHANNEL).withExMoreArtwork(c)
-            .setContentTitle(title.take(160)).setContentText(body.take(1000)).setContentIntent(pending).setAutoCancel(true).build()
+            .setContentTitle(title.take(160)).setContentText(body.take(1000)).setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true).build()
         if(!enabled(c)) return
         try {
             // A distinct tag prevents one broadcast (or a local reminder) replacing another.

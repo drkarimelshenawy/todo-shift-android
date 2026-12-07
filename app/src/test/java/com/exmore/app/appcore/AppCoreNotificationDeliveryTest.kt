@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
 import com.exmore.app.BuildConfig
+import com.exmore.app.R
 import com.exmore.app.cloud.SyncVisibility
 import com.exmore.app.reminders.ToDoShiftReminder
 import com.google.firebase.messaging.RemoteMessage
@@ -57,7 +58,9 @@ class AppCoreNotificationDeliveryTest {
         shadowOf(manager).setNotificationsEnabled(true)
         assertEquals(AppCoreNotifications.Delivery.READY,AppCoreNotifications.delivery(context))
         AppCoreNotifications.receive(context,ordinary("News"))
-        assertEquals("News",manager.activeNotifications.single().notification.extras.getCharSequence(Notification.EXTRA_TITLE))
+        val notice = manager.activeNotifications.single().notification
+        assertEquals("News",notice.extras.getCharSequence(Notification.EXTRA_TITLE))
+        verifyExMoreNotificationAppearance(notice)
     }
 
     @Test fun malformedWrongBuildAndDuplicateBroadcastsDoNotSuppressGoodNews() {
@@ -90,7 +93,14 @@ class AppCoreNotificationDeliveryTest {
         assertEquals("appcore-update-v2",notice.tag)
         assertEquals("Update",notice.notification.extras.getCharSequence(Notification.EXTRA_TITLE))
         assertEquals("Details",notice.notification.extras.getCharSequence(Notification.EXTRA_TEXT))
+        verifyExMoreNotificationAppearance(notice.notification)
         assertEquals(updateCode,updates.getInt("seen",0))
+    }
+
+    private fun verifyExMoreNotificationAppearance(notification: Notification) {
+        assertEquals(R.drawable.exmore_notification_small,notification.smallIcon.resId)
+        assertNotNull(notification.getLargeIcon())
+        assertNotEquals(0,notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
     }
 
     @Test fun updateOnAnotherVisibleScreenDefersWithoutMarkingItSeen() {

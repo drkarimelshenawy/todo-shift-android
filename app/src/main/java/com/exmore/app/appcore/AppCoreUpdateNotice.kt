@@ -158,7 +158,7 @@ object AppCoreUpdateNotice {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setContentIntent(pending).setAutoCancel(true).build()
+            .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true).build()
         if (!allowed(c)) return
         try {
             NotificationManagerCompat.from(c).notify(TAG,ID,notification)

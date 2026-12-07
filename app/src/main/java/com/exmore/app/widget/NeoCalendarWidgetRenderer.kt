@@ -19,13 +19,17 @@ import java.util.Locale
 
 /** One paint surface and weighted RemoteViews rows: shared edges cannot drift per cell. IO only. */
 object NeoCalendarWidgetRenderer {
+    // These images carry paint only. RemoteViews text and touch targets keep host resolution.
+    internal fun rasterWidth(widthDp: Int): Int = widthDp.coerceIn(140, 160) * 2
+    internal fun rasterHeight(heightDp: Int): Int = heightDp.coerceIn(100, 192) * 2
+
     fun build(context: Context, id: Int, month: YearMonth, db: V11Database?, width: Int, height: Int): RemoteViews {
         val settings=Neo4WidgetSettings(context,id);settings.initialize(Neo4WidgetKind.CALENDAR);val options=settings.load(Neo4WidgetKind.CALENDAR)
         val p=NeoAppearanceStore(context).load();val skin=settings.skin(Neo4WidgetKind.CALENDAR)
         val english=settings.english();val locale=if(english) Locale.ENGLISH else Locale.forLanguageTag("ar")
         val rtl=settings.calendarRtl(p);val direction=if(rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         val views=RemoteViews(context.packageName,R.layout.widget_calendar_v2)
-        views.setImageViewBitmap(R.id.widget_panel,Neo4WidgetPainter.panel(skin.panelColor,skin.accent,options.backgroundOpacity,(width*2).coerceIn(280,640),(height*2).coerceIn(280,900)))
+        views.setImageViewBitmap(R.id.widget_panel,Neo4WidgetPainter.panel(skin.panelColor,skin.accent,options.backgroundOpacity,rasterWidth(width),rasterHeight(height)))
         views.setTextViewText(R.id.widget_title,month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy",locale)))
         listOf(R.id.widget_title,R.id.widget_prev,R.id.widget_next).forEach { views.setTextColor(it,skin.text) }
         views.setViewVisibility(R.id.widget_summary,if(db==null) View.VISIBLE else View.GONE)
@@ -54,18 +58,26 @@ object NeoCalendarWidgetRenderer {
             val colors=places.associate { it.id to runCatching { Color.parseColor(it.colorHex) }.getOrDefault(Color.GRAY) } + places.flatMap {p->p.shiftColors.map {(kind,hex)-> "${p.id}|$kind" to runCatching {Color.parseColor(hex)}.getOrDefault(Color.GRAY)}}.toMap()
             val dates=NeoMonthGrid.dates(month,p.firstWeekday);val rows=dates.size/7
             val gridHeight=(height-80).coerceAtLeast(rows*22);val cellHeight=gridHeight/rows
-            views.setImageViewBitmap(R.id.widget_month_paint,Neo4WidgetPainter.monthGrid(db,colors,p,month,rtl,skin.accent,(width*2).coerceIn(280,640),(gridHeight*2).coerceIn(200,900)))
+            views.setImageViewBitmap(R.id.widget_month_paint,Neo4WidgetPainter.monthGrid(db,colors,p,month,rtl,skin.accent,rasterWidth(width),rasterHeight(gridHeight)))
             val indexed=NeoWidgetContentModel.indexedSegments(db)
             val visible=db.calendars.filter { it.visible }.map { it.id }.toSet()
+            val protectNotes = runCatching { V11SecurityStore(context).load().protectNotes }.getOrDefault(true)
+            val notesByDate = db.days.filter { it.calendarId in visible }.groupBy({ it.date }, { it.note })
+            val linkedNotesByDate = if (protectNotes) emptyMap() else db.dayItems.filter {
+                it.type == DayItemTypeV11.NOTE && it.noteCalendarLinked && it.noteVisible && !it.notePrivate &&
+                    (it.calendarId == null || it.calendarId in visible)
+            }.groupBy({ it.date }, { it.title })
+            val workplaceNames = places.associate { it.id to it.name }
             dates.chunked(7).forEach { week ->
                 val row=RemoteViews(context.packageName,R.layout.widget_calendar_row)
                 row.setInt(R.id.widget_week_row,"setLayoutDirection",direction)
                 week.forEach { date ->
                     val cell=RemoteViews(context.packageName,R.layout.widget_calendar_cell)
-                    val segments=indexed[date.toString()].orEmpty()
-                    val names=segments.map { s -> places.firstOrNull { it.id==s.workplaceId }?.name ?: NeoWidgetContentModel.shiftLabel(s.kind,english) }.distinct().joinToString(" / ")
-                    val notes=(db.days.filter { it.date==date.toString() && it.calendarId in visible }.map { it.note } +
-                        db.dayItems.filter { it.date==date.toString() && !com.exmore.app.v11.V11SecurityStore(context).load().protectNotes && it.type==DayItemTypeV11.NOTE && it.noteCalendarLinked && it.noteVisible && !it.notePrivate && (it.calendarId==null || it.calendarId in visible) }.map { it.title }).filter { it.isNotBlank() }.joinToString(" • ")
+                    val dateKey = date.toString()
+                    val segments=indexed[dateKey].orEmpty()
+                    val names=segments.map { s -> workplaceNames[s.workplaceId] ?: NeoWidgetContentModel.shiftLabel(s.kind,english) }.distinct().joinToString(" / ")
+                    val notes = (notesByDate[dateKey].orEmpty() + linkedNotesByDate[dateKey].orEmpty())
+                        .filter { it.isNotBlank() }.joinToString(" • ")
                     val ink=segments.firstOrNull()?.let { segment ->
                         val custom=p.shiftPaints[segment.kind]?.takeIf { p.showShiftPaint && it.mode!=NeoPaintMode.INHERIT }?.first
                         val background=colors["${segment.workplaceId}|${segment.kind.name}"] ?: custom?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: colors[segment.workplaceId]

@@ -72,8 +72,11 @@ class ToDoShiftWidget :
             val maxWidth=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,minWidth).coerceAtLeast(minWidth)
             val maxHeight=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,minHeight).coerceAtLeast(minHeight)
             val portrait=NeoCalendarWidgetRenderer.build(context,widgetId,month,db,minWidth,maxHeight)
-            val landscape=NeoCalendarWidgetRenderer.build(context,widgetId,month,db,maxWidth,minHeight)
-            manager.updateAppWidget(widgetId,RemoteViews(landscape,portrait))
+            val views = if (minWidth == maxWidth && minHeight == maxHeight) portrait else {
+                val landscape = NeoCalendarWidgetRenderer.build(context, widgetId, month, db, maxWidth, minHeight)
+                RemoteViews(landscape, portrait)
+            }
+            manager.updateAppWidget(widgetId, views)
         }
     }
 
@@ -85,7 +88,7 @@ class ToDoShiftWidget :
             try {
                 ids.forEach { id -> runCatching { updateWidget(context.applicationContext, manager, id) } }
             } finally {
-                result.finish()
+                result?.finish()
             }
         }
     }

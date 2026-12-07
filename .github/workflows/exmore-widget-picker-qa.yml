@@ -1,0 +1,25 @@
+name: Verify ExMore widget picker and live layout
+on:
+  push:
+    branches: [fix/exmore-widget-picker-20261207]
+    paths: [".github/workflows/exmore-widget-picker-qa.yml", "app/src/main/res/**", "app/src/main/java/com/exmore/app/widget/**", "app/src/test/java/com/exmore/app/v11/WidgetPickerSafetyTest.kt"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon -I tools/premium_qa.init.gradle -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true testDebugUnitTest --tests com.exmore.app.v11.WidgetPickerSafetyTest --tests com.exmore.app.v11.CalendarWidgetLayoutTest --tests com.exmore.app.v11.WidgetPresentationSafetyTest --tests com.exmore.app.v11.NeoWidgetIntegrationTest

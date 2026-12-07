@@ -6,7 +6,7 @@
     android:minResizeWidth="180dp"
     android:minResizeHeight="110dp"
     android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget_tasks"
+    android:previewImage="@drawable/widget_tasks_preview" android:initialLayout="@layout/widget_tasks"
     android:description="@string/tasks_widget_description"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />

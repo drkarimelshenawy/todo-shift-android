@@ -115,7 +115,7 @@ abstract class Neo4SummaryWidgetProvider : AppWidgetProvider() {
                     }
                 }
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }

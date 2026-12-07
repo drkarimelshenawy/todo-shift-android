@@ -6,7 +6,7 @@
     android:minResizeWidth="180dp"
     android:minResizeHeight="140dp"
     android:updatePeriodMillis="1800000"
-    android:initialLayout="@layout/widget_calendar_v2"
+    android:previewImage="@drawable/widget_calendar_preview" android:initialLayout="@layout/widget_calendar_v2"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:description="@string/widget_description" />

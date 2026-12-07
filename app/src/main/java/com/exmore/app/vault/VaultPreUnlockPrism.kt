@@ -20,8 +20,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -32,9 +34,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntSize
 import com.exmore.app.R
 import kotlin.math.hypot
 import kotlin.math.min
@@ -76,6 +81,19 @@ internal fun VaultPreUnlockPrism(
     val brand = painterResource(R.drawable.exmore_header_icon)
     val scene = remember(entry) { VaultPrismScene(entry) }
     val paints = remember { VaultPrismPaints() }
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    // Generate one small artwork-only buffer once. Each moving shard draws this synthetic
+    // plate, avoiding hundreds of vector/text calls per frame. Never capture a live UI.
+    val originArtwork = remember(scene, paints, notesDark, glyph, brand, density, direction) {
+        val art = ImageBitmap(360, 780)
+        CanvasDrawScope().draw(density, direction, androidx.compose.ui.graphics.Canvas(art), Size(360f, 780f)) {
+            withTransform({ scale(.5f, .5f, Offset.Zero) }) {
+                drawPrismOrigin(scene, paints, notesDark, glyph, brand, 1f)
+            }
+        }
+        art
+    }
 
     BackHandler(onBack = onBack)
     LaunchedEffect(progress) {
@@ -104,7 +122,7 @@ internal fun VaultPreUnlockPrism(
         val ms = progress.value
         drawRect(Brush.verticalGradient(listOf(PrismHighlight, PrismNavy)))
         withTransform({ scale(x, y, Offset.Zero) }) {
-            drawPrismScene(scene, paints, ms, notesDark, glyph, brand)
+            drawPrismScene(scene, paints, ms, originArtwork)
         }
         // The final emblem remains square even on a horizontal tablet/phone.
         val arrival = VaultPrismTimeline.ease(ms, 1_070, 1_340)
@@ -195,9 +213,7 @@ private fun DrawScope.drawPrismScene(
     scene: VaultPrismScene,
     paints: VaultPrismPaints,
     ms: Float,
-    notesDark: Boolean,
-    glyph: Painter,
-    brand: Painter,
+    originArtwork: ImageBitmap,
 ) {
     val opacity = VaultPrismTimeline.codesOpacity(ms)
     if (opacity > 0f) {
@@ -234,7 +250,7 @@ private fun DrawScope.drawPrismScene(
     }
     if (!VaultPrismTimeline.showsFragments(ms)) return
     if (ms < 65) {
-        drawPrismOrigin(scene, paints, notesDark, glyph, brand, 1f)
+        drawImage(originArtwork, dstSize = IntSize(720, 1_560))
         val rim = 38f + VaultPrismTimeline.ease(ms, 0, 65) * 11f
         drawCircle(PrismGold, rim, scene.origin, style = Stroke(3f))
         return
@@ -250,7 +266,7 @@ private fun DrawScope.drawPrismScene(
             scale(1 - .13f * drift, 1 - .13f * drift, tile.center)
         }) {
             clipPath(tile.contour) {
-                drawPrismOrigin(scene, paints, notesDark, glyph, brand, solid)
+                drawImage(originArtwork, dstSize = IntSize(720, 1_560), alpha = solid)
             }
             val edge = VaultPrismTimeline.ease(ms, 65 + (30 * n).toInt(), 160) * solid
             if (edge > 0f) drawPath(tile.contour, PrismGold.copy(alpha = edge * .78f), style = Stroke(3f))

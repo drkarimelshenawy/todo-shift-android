@@ -28,7 +28,12 @@ class ExMoreLaunchTransitionTest {
         ui.mainClock.advanceTimeBy(1700)
         cover.assertExists()
         ui.runOnIdle { ready.value = true }
-        ui.mainClock.advanceTimeBy(1000)
+        // Let Compose process the new readiness state and run the finite exit tween.
+        // A single manual time jump may precede the Android recomposition on Robolectric.
+        ui.mainClock.autoAdvance = true
+        ui.waitUntil(timeoutMillis = 5000) {
+            ui.onAllNodesWithTag("exmore-launch-cover", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
         cover.assertDoesNotExist()
         ui.onNodeWithText("Calendar ready").assertExists()
     }

@@ -71,7 +71,7 @@ fun Neo4CompactHeader(
                 androidx.compose.foundation.Image(
                     painter = androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_header_icon),
                     contentDescription = null,
-                    modifier = Modifier.size(if (constrained) 26.dp else 32.dp),
+                    modifier = Modifier.size(if (constrained) 26.dp else 32.dp).exMoreLaunchLogoAnchor(),
                 )
                 Spacer(Modifier.width(8.dp))
             }

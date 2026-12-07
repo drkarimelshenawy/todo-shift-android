@@ -126,9 +126,14 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState?.getBoolean("neo_entry_consumed") != true) {
             incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
         }
+        val showOpening = savedInstanceState == null &&
+            incoming == null && intent?.action == android.content.Intent.ACTION_MAIN &&
+            intent?.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) == true
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF213555), secondary = Color(0xFF4F709C), background = Color(0xFFF7F8FA), surface = Color.White)) {
-                V11Home(entry = incoming, onEntryConsumed = { incoming = null })
+                com.exmore.app.v11.ui.ExMoreLaunchFrame(enabled = showOpening && incoming == null) {
+                    V11Home(entry = incoming, onEntryConsumed = { incoming = null })
+                }
             }
         }
     }

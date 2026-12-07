@@ -1354,7 +1354,7 @@ private fun V11GlobalHeader(
             androidx.compose.foundation.Image(
                 painter = painterResource(R.drawable.exmore_header_icon),
                 contentDescription = "ExMore",
-                modifier = Modifier.size(40.dp).clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.size(40.dp).exMoreLaunchLogoAnchor().clip(MaterialTheme.shapes.medium),
             )
 
             Spacer(Modifier.width(10.dp))

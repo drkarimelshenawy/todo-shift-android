@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 95,
-  "versionName": "4.4.16",
-  "branch": "feat/exmore-vault-record-view-4416",
-  "baseline": "b934feafa4aed0d6fcecc8e0931a598edffd09ea",
-  "classification": "Original-key Vault reader QA candidate; AppCore discovery only; physical acceptance pending"
+  "versionCode": 96,
+  "versionName": "4.4.2",
+  "branch": "release/exmore-4.4.2-vc96-appcore",
+  "baseline": "ad50a6e1f84cb460db177716b63973b17b15c328",
+  "classification": "Original-key ExMore candidate for AppCore discovery; no distribution or live registry activation"
 }

@@ -455,11 +455,13 @@ fun <T> NeoChoice(
                         is NeoDensity -> Icons.Rounded.Tune
                         else -> Icons.Rounded.Tune
                     }
+                    val optionLabel = label(option)
                     DropdownMenuItem(
+                        modifier = Modifier.testTag("studio-option-$title-$optionLabel"),
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (option is NeoPalette) PaletteSwatch(option)
-                                Text(label(option))
+                                Text(optionLabel)
                             }
                         },
                         leadingIcon = if (option is NeoPalette) null else {

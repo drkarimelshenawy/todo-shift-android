@@ -177,7 +177,7 @@ object NeoFeatureCatalog {
                 "Settings",
                 "SECURITY",
             ),
-            NeoFeature("LAUNCH", "القسم الافتراضي في بداية التطبيق", "Default app start section", "Settings", "APPEARANCE"),
+            NeoFeature("LAUNCH", "القسم الافتراضي في بداية التطبيق", "Default app start section", "Settings", "APPEARANCE", "شاشة بداية التطبيق شاشة البداية الافتراضية Default start screen landing tab"),
             NeoFeature("PERFORMANCE", "وضع الأداء", "Performance mode", "Settings", "ADVANCED"),
             NeoFeature("FOCUS", "التركيز المؤقت", "Temporary focus", "Tasks"),
             NeoFeature(

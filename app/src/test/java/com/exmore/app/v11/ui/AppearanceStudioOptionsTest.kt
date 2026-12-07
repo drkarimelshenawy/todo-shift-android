@@ -38,12 +38,14 @@ class AppearanceStudioOptionsTest {
     }
 
     private fun click(text: String) {
-        ui.onNodeWithText(text).performScrollTo().performClick()
+        val target = ui.onNodeWithText(text)
+        if (text !in setOf("Apply", "Discard", "Hide preview")) target.performScrollTo()
+        target.performClick()
     }
 
     private fun choose(control: String, option: String) {
         ui.onNodeWithTag("studio-choice-$control").performScrollTo().performClick()
-        ui.onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
+        ui.onNodeWithTag("studio-option-$control-$option").performScrollTo().performClick()
     }
 
     private fun slider(control: String, value: Float) {

@@ -30,7 +30,17 @@ jobs:
           gradle-version: '8.9'
       - name: Verify saved Classic preference migration and NeoLuxury screens
         run: |
-          gradle --no-daemon -I tools/premium_qa.init.gradle testDebugUnitTest \
+          cat > "$RUNNER_TEMP/exmore-test-output.gradle" <<'GROOVY'
+          allprojects {
+              tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+                  testLogging {
+                      events "failed"
+                      exceptionFormat "full"
+                  }
+              }
+          }
+          GROOVY
+          gradle --no-daemon -I tools/premium_qa.init.gradle -I "$RUNNER_TEMP/exmore-test-output.gradle" testDebugUnitTest \
             --tests com.exmore.app.v11.NeoRescueIntegrityTest \
             --tests com.exmore.app.v11.ui.NeoRescueUiTest \
             --tests com.exmore.app.v11.ui.PremiumSettingsUiTest \

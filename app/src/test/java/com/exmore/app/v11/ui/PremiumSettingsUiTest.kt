@@ -107,16 +107,19 @@ class PremiumSettingsUiTest {
             }
         }
         compose.onNodeWithText("Live preview").assertExists()
+        compose.onNodeWithContentDescription("Manage calendars").assertExists()
+        compose.onNodeWithTag("studio-choice-Component").performClick()
+        compose.onNodeWithText("Calendar").performClick()
         compose
             .onNodeWithContentDescription(java.time.LocalDate.now().toString(), substring = true)
             .assertExists()
-        compose.onNodeWithText("Calendar").performClick()
+        compose.onNodeWithTag("studio-choice-Component").performClick()
         compose.onNodeWithText("Task").performClick()
         compose.onNodeWithText("Review schedule").assertExists()
         compose.onNodeWithText("Task").performClick()
         compose.onNodeWithText("Header").performClick()
         compose.onNodeWithContentDescription("Manage calendars").performClick()
-        compose.onNodeWithText("Header").performClick()
+        compose.onNodeWithTag("studio-choice-Component").performClick()
         compose.onNodeWithText("Navigation").performClick()
         compose.onNodeWithText("Tasks").performClick()
         compose.onNode(hasText("Calendar") and isSelected()).assertExists()
@@ -185,6 +188,8 @@ class PremiumSettingsUiTest {
                 )
             }
         }
+        compose.onNodeWithTag("studio-choice-Component").performClick()
+        compose.onNodeWithText("Calendar").performClick()
         val date =
             compose
                 .onNodeWithText(

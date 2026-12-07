@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.exmore.app.v11.*
 
@@ -433,7 +434,7 @@ fun <T> NeoChoice(
             style = MaterialTheme.typography.bodyMedium,
         )
         Box(Modifier.widthIn(max = 180.dp)) {
-            TextButton(onClick = { expanded = true }) {
+            TextButton(onClick = { expanded = true }, modifier = Modifier.testTag("studio-choice-$title")) {
                 if (selected is NeoPalette) PaletteSwatch(selected)
                 Text(label(selected), maxLines = 2)
                 Icon(Icons.Rounded.KeyboardArrowDown, null)
@@ -511,7 +512,7 @@ private fun NeoSlider(
 ) {
     Column {
         Text(title, style = MaterialTheme.typography.labelLarge)
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.testTag("studio-slider-$title"))
     }
 }
 
@@ -598,10 +599,10 @@ fun neoEnumLabel(value: Any): String =
 
 internal fun resetStudioSection(p:NeoAppearance,section:NeoStudioSection):NeoAppearance {
     val keys=when(section) {
-        NeoStudioSection.THEMES->listOf("brightness","palette","showBrand")
+        NeoStudioSection.THEMES->listOf("brightness","palette")
         NeoStudioSection.COLORS->listOf("palette","accentHex","intensity")
-        NeoStudioSection.BACKGROUND->listOf("background","imageTheme","customImageFile","imagePositionX","imagePositionY","imageDim","cardOpacity","glass","glassStrength")
-        NeoStudioSection.TYPE->listOf("layoutPreset","typeface","fontScale","density","cardStyle","cornerRadius","iconStyle","glow","showEffects","showOptionalInfo","showSecondaryIndicators","showDescriptions")
+        NeoStudioSection.BACKGROUND->listOf("background","imageTheme","customImageFile","imagePositionX","imagePositionY","imageDim","cardOpacity","glassStrength")
+        NeoStudioSection.TYPE->listOf("layoutPreset","typeface","fontScale","density","cardStyle","cornerRadius","iconStyle","glass","glow","showEffects","showDescriptions","showBrand")
         NeoStudioSection.MOTION->listOf("transition","transitionSpeed","motion","reduceMotion","optionalTransitions")
         else->emptyList()
     }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -222,6 +223,8 @@ fun Neo4ThemePreview(draft: NeoAppearance, rootFontScale: Float) {
 fun Neo4BackgroundControls(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val latestAppearance by rememberUpdatedState(p)
+    val latestUpdate by rememberUpdatedState(update)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val picker =
@@ -236,8 +239,8 @@ fun Neo4BackgroundControls(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
                             }
                         }
                         .onSuccess {
-                            update(
-                                p.copy(
+                            latestUpdate(
+                                latestAppearance.copy(
                                     customImageFile = it,
                                     imageTheme = NeoImageTheme.PERSONAL,
                                     background = NeoBackground.IMAGE,
@@ -583,7 +586,7 @@ private fun Neo4Slider(
     onChange: (Float) -> Unit,
 ) {
     Text(title, style = MaterialTheme.typography.labelLarge)
-    Slider(value, onChange, valueRange = range)
+    Slider(value, onChange, valueRange = range, modifier = Modifier.testTag("studio-slider-$title"))
 }
 
 @Composable

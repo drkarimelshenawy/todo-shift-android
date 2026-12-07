@@ -2,6 +2,14 @@ package com.exmore.app.v11.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import com.exmore.app.v11.NeoLaunchPreferences
 
@@ -87,10 +95,28 @@ fun NeoLandingPreferencesUi() {
     val store=remember {NeoLaunchPreferences(context)}
     var landing by remember {mutableIntStateOf(store.landingTab)}
     var failure by remember {mutableStateOf(false)}
-    NeoChoice(neoLabel("قسم بداية التطبيق","Default app start section"),listOf(0,4,2,1,3),landing,
-        {when(it){0->neoLabel("التقويم","Calendar");4->neoLabel("المهام","Tasks");
-            2->neoLabel("الملاحظات","Notes");1->neoLabel("الإدارة المالية","Cash Book");
-            else->neoLabel("الإعدادات","Settings")}},
-        {value->runCatching{store.landingTab=value}.onSuccess{landing=value;failure=false}.onFailure{failure=true}})
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        listOf(
+            0 to neoLabel("التقويم", "Calendar"),
+            4 to neoLabel("المهام", "Tasks"),
+            2 to neoLabel("الملاحظات", "Notes"),
+            1 to neoLabel("الإدارة المالية", "Cash Book"),
+            3 to neoLabel("الإعدادات", "Settings"),
+        ).forEach { (destination, label) ->
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .selectable(selected = landing == destination, role = Role.RadioButton, onClick = {
+                        runCatching { store.landingTab = destination }
+                            .onSuccess { landing = destination; failure = false }
+                            .onFailure { failure = true }
+                    }),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                RadioButton(selected = landing == destination, onClick = null)
+                Text(label)
+            }
+        }
+    }
     if(failure) Text(neoLabel("تعذر حفظ التفضيل؛ أعد المحاولة","Preference could not be saved; retry"))
 }

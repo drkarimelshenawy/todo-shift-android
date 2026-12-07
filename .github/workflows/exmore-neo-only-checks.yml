@@ -1,4 +1,4 @@
-name: ExMore NeoLuxury-only regressions
+name: ExMore appearance and NeoLuxury functional verification
 on:
   push:
     branches: [fix/exmore-retire-classic-mode]
@@ -36,4 +36,8 @@ jobs:
             --tests com.exmore.app.v11.ui.PremiumSettingsUiTest \
             --tests com.exmore.app.v11.ui.PremiumNavigationActivityTest \
             --tests com.exmore.app.v11.ui.CalendarUiRegressionTest \
-            --tests com.exmore.app.storage.SafePersistenceTest
+            --tests com.exmore.app.storage.SafePersistenceTest \
+            --tests com.exmore.app.v11.ui.AppearanceStudioOptionsTest \
+            --tests com.exmore.app.v11.ui.NeoThemeReviewTest \
+            --tests com.exmore.app.v11.ui.ProfilesAsyncUiTest \
+            --tests com.exmore.app.v11.ui.NeoSettingsHierarchyTest

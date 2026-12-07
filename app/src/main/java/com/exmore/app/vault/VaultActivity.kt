@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +48,24 @@ import org.json.JSONObject
 
 /** Isolated opt-in QA preview. Never saves plaintext to instance state. */
 class VaultActivity : FragmentActivity() {
-    companion object { const val EXTRA_OPEN_SETTINGS = "com.exmore.app.vault.OPEN_SETTINGS" }
+    companion object {
+        const val EXTRA_OPEN_SETTINGS = "com.exmore.app.vault.OPEN_SETTINGS"
+        internal const val EXTRA_NOTES_GLYPH_ENTRY = "com.exmore.app.vault.NOTES_GLYPH_ENTRY"
+    }
+    private data class PrismRun(val id: Int, val entry: VaultPrismEntry)
+    private var prismRun by mutableStateOf<PrismRun?>(null)
+    private var prismId = 0
+
+    private fun choosePrism(intent: Intent, restored: Boolean) {
+        prismRun = vaultPrismEntry(
+            restored = restored,
+            settings = settingsEntry,
+            noteTransfer = moveToken != null,
+            notesTap = intent.getBooleanExtra(EXTRA_NOTES_GLYPH_ENTRY, false),
+            shortcutTap = intent.action == Intent.ACTION_VIEW,
+        )?.let { PrismRun(++prismId, it) }
+    }
+
     private var settingsEntry by mutableStateOf(false)
     private var session by mutableStateOf<ByteArray?>(null)
     private var generation by mutableIntStateOf(0)
@@ -178,6 +196,11 @@ class VaultActivity : FragmentActivity() {
         if(!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){finish();return}
         settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false)
         moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)}
+        choosePrism(intent, restored = savedInstanceState != null)
+        if (prismRun != null) {
+            // The transition owns this Window only; never show a light fill between activities.
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF081524.toInt()))
+        }
         setContent {
             val prefs=uiPrefs
             var theme by remember{mutableStateOf(prefs.getString("theme","dark") ?: "dark")}
@@ -185,12 +208,20 @@ class VaultActivity : FragmentActivity() {
             val appAppearance=remember{com.exmore.app.v11.V11UiSettingsStore(applicationContext).load()}
             val dark=theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
             val navy=VaultDeep;val gold=VaultGold
+            val motionAllowed = vaultPrismMotionAllowed()
+            val visiblePrism = prismRun?.takeIf { showVaultPrism(it.entry, session != null, motionAllowed) }
+            val darkBars = dark || visiblePrism != null
+            val notesDark = when (appAppearance.premiumBrightness.name) {
+                "DARK" -> true
+                "LIGHT" -> false
+                else -> systemDark
+            }
             SideEffect {
-                window.statusBarColor=if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
+                window.statusBarColor=if(visiblePrism != null)0xFF081524.toInt() else if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
                 window.navigationBarColor=window.statusBarColor
                 androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
-                    isAppearanceLightStatusBars=!dark
-                    isAppearanceLightNavigationBars=!dark
+                    isAppearanceLightStatusBars=!darkBars
+                    isAppearanceLightNavigationBars=!darkBars
                 }
             }
             MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF10283E),surfaceVariant=Color(0xFF1B3448),onSurface=Color(0xFFF4F6FA),onSurfaceVariant=Color(0xFFBCC9D6),outline=Color(0xFF54738A),outlineVariant=Color(0xFF38566E)) else lightColorScheme(primary=VaultNavy,secondary=Color(0xFF987039),background=Color(0xFFF2F6FC),surface=Color.White)){
@@ -203,7 +234,16 @@ class VaultActivity : FragmentActivity() {
                     if(rtl)androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
                     VaultTimedClipboard(::copySecret) {
                         Surface(Modifier.fillMaxSize()){
-                            key(generation){val unlocked=session
+                            if (visiblePrism != null) {
+                                key(visiblePrism.id) {
+                                    VaultPreUnlockPrism(
+                                        entry = visiblePrism.entry,
+                                        notesDark = notesDark,
+                                        onBack = { finish() },
+                                        onFinished = { if (prismRun?.id == visiblePrism.id) prismRun = null },
+                                    )
+                                }
+                            } else key(generation){val unlocked=session
                                 if(unlocked==null) Gate() else VaultUnlockedEntrance(
                                     skip = settingsEntry || moveToken != null || attachmentHandoff != null,
                                     subtitle = l("خزنتك الآمنة للبيانات الحساسة", "Your secure vault for sensitive data"),
@@ -217,9 +257,18 @@ class VaultActivity : FragmentActivity() {
             }
         }
     }
-    override fun onNewIntent(intent:android.content.Intent){super.onNewIntent(intent);clearAttachmentHandoff();lock();settingsEntry=intent.getBooleanExtra(EXTRA_OPEN_SETTINGS,false);VaultNoteMove.cancel(moveToken);moveToken=intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf{VaultNoteMove.valid(it)};setIntent(intent)}
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        clearAttachmentHandoff()
+        lock()
+        settingsEntry = intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)
+        VaultNoteMove.cancel(moveToken)
+        moveToken = intent.getStringExtra(VaultNoteMove.EXTRA)?.takeIf { VaultNoteMove.valid(it) }
+        setIntent(intent)
+        choosePrism(intent, restored = false)
+    }
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
-    override fun onPause(){active=false;lock();super.onPause()}
+    override fun onPause(){active=false;prismRun=null;lock();super.onPause()}
     override fun onDestroy(){clearAttachmentHandoff();lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(arabic())ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean,setup:Boolean=false,pinLength:Int=32){

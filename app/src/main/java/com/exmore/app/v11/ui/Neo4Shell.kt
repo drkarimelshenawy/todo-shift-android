@@ -127,7 +127,12 @@ fun Neo4CompactHeader(
                     prefs.registerOnSharedPreferenceChangeListener(listener)
                     onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
                 }
-                if(!hidden) IconButton(onClick={context.startActivity(android.content.Intent(context,com.exmore.app.vault.VaultActivity::class.java))},modifier=Modifier.size(48.dp)) {
+                if(!hidden) IconButton(onClick={
+                    val intent = android.content.Intent(context, com.exmore.app.vault.VaultActivity::class.java)
+                        .putExtra(com.exmore.app.vault.VaultActivity.EXTRA_NOTES_GLYPH_ENTRY, true)
+                    val options = android.app.ActivityOptions.makeCustomAnimation(context, 0, 0)
+                    context.startActivity(intent, options.toBundle())
+                },modifier=Modifier.size(48.dp)) {
                     Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),
                         neoLabel("الخزنة السرية","ExMore Vault"),Modifier.size(32.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
                 }

@@ -11,7 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.exmore.app.MainActivity
-import com.exmore.app.R
+import com.exmore.app.system.withExMoreArtwork
 import com.exmore.app.v11.DayItemV11
 import com.exmore.app.v11.TaskStatusV11
 import com.exmore.app.v11.TaskV11
@@ -278,7 +278,7 @@ object ToDoShiftReminder {
 
         val publicNotification =
             NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(R.drawable.exmore_notification_small)
+                .withExMoreArtwork(context)
                 .setContentTitle("ExMore")
                 .setContentText("افتح التطبيق للتفاصيل / Open the app for details")
                 .setContentIntent(contentIntent)
@@ -289,8 +289,7 @@ object ToDoShiftReminder {
             NotificationCompat.Builder(context, channelId)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicNotification)
-                .setSmallIcon(R.drawable.exmore_notification_small)
-                .setLargeIcon(android.graphics.BitmapFactory.decodeResource(context.resources,R.drawable.exmore_header_icon))
+                .withExMoreArtwork(context)
                 .setContentTitle(safeTitle.ifBlank { "تذكير ExMore" })
                 .setContentText(safeDetails.ifBlank { date })
                 .setStyle(

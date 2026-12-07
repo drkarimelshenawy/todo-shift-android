@@ -25,7 +25,7 @@ class ExMoreLaunchTransitionTest {
         ui.setContent { ExMoreLaunchTransition(true, ready.value, true) { Text("Calendar ready") } }
         val cover = ui.onNodeWithTag("exmore-launch-cover", useUnmergedTree = true)
         cover.assertExists()
-        ui.mainClock.advanceTimeBy(1700)
+        ui.mainClock.advanceTimeBy(ExMoreBrandMotionMs.toLong() + 700)
         cover.assertExists()
         ui.runOnIdle { ready.value = true }
         // Let Compose process the new readiness state and run the finite exit tween.
@@ -48,6 +48,14 @@ class ExMoreLaunchTransitionTest {
         ui.onNodeWithText("Destination").assertExists()
         ui.runOnIdle { enabled.value = false; allowed.value = true }
         ui.onNodeWithTag("exmore-launch-cover", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun theRingClosesFullyAndTheEntireAnimationUsesTheApprovedSlowerTimeline() {
+        assertEquals(0f, exMoreOpeningRingSweep(0f), .001f)
+        org.junit.Assert.assertTrue(exMoreOpeningRingSweep(.35f) in 1f..359f)
+        assertEquals(360f, exMoreOpeningRingSweep(.81f), .001f)
+        assertEquals(2120, ExMoreBrandMotionMs)
+        assertEquals(520, ExMorePanelExitMs)
     }
 
     @Test @Config(sdk = [31])

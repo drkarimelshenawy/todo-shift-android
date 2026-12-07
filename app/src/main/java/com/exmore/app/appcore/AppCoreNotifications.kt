@@ -10,7 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
-import com.exmore.app.R
+import com.exmore.app.system.withExMoreArtwork
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -132,8 +132,7 @@ object AppCoreNotifications {
             .putExtra("projectId","exmore").putExtra("appcoreNotificationId",id)
         val pending=PendingIntent.getActivity(c,id.hashCode(),intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         channel(c)
-        val notification=NotificationCompat.Builder(c,CHANNEL).setSmallIcon(R.drawable.exmore_notification_small)
-            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(c.resources,R.drawable.exmore_header_icon))
+        val notification=NotificationCompat.Builder(c,CHANNEL).withExMoreArtwork(c)
             .setContentTitle(title.take(160)).setContentText(body.take(1000)).setContentIntent(pending).setAutoCancel(true).build()
         if(!enabled(c)) return
         try {

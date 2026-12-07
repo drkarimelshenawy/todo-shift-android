@@ -20,7 +20,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
-import com.exmore.app.R
+import com.exmore.app.system.withExMoreArtwork
 import com.exmore.app.cloud.SyncVisibility
 import com.exmore.app.v11.NeoAppearanceStore
 import com.exmore.app.v11.NeoLanguage
@@ -154,7 +154,7 @@ object AppCoreUpdateNotice {
         val title = release.title.ifBlank { if (ar) "تحديث ExMore متاح" else "ExMore update available" }.take(160)
         val body = release.message.ifBlank { if (ar) "اضغط للتحقق من التحديث" else "Tap to check for the update" }.take(400)
         val notification = NotificationCompat.Builder(c,AppCoreNotifications.CHANNEL)
-            .setSmallIcon(R.drawable.exmore_notification_small)
+            .withExMoreArtwork(c)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp" android:height="128dp"
+    android:viewportWidth="128" android:viewportHeight="128">
+    <path android:fillColor="#795322" android:strokeColor="#DC9D48" android:strokeWidth="2" android:pathData="M17,22 Q18,13 30,12 L77,15 Q85,16 89,24 L94,97 Q93,105 83,109 L31,118 Q15,119 13,105 L10,41 Q10,29 17,22 Z"/>
+    <path android:fillColor="#1D3A55" android:strokeColor="#FFF0AF" android:strokeWidth="2.5" android:pathData="M28,15 L79,19 Q90,20 92,32 L97,96 Q98,105 88,108 L36,116 Q25,117 23,107 L18,30 Q17,17 28,15 Z"/>
+    <path android:fillColor="#0B1B30" android:strokeColor="#527590" android:strokeWidth="2" android:pathData="M32,26 L76,29 Q82,29 83,36 L87,92 Q88,98 81,99 L38,105 Q32,106 31,98 L26,36 Q25,27 32,26 Z"/>
+    <path android:fillColor="#304D6B" android:pathData="M32,28 L77,31 Q81,32 81,40 L83,54 L30,60 L28,37 Q28,31 32,28 Z"/>
+    <path android:fillColor="#F9CE70" android:pathData="M20,44 L31,44 L32,56 L21,57 Z M23,79 L33,78 L34,90 L24,92 Z"/>
+    <path android:fillColor="#986331" android:pathData="M22,48 L30,48 L31,57 L23,57 Z M25,83 L33,82 L34,90 L26,91 Z"/>
+    <path android:fillColor="#0D2339" android:strokeColor="#F6BF58" android:strokeWidth="4" android:pathData="M59,46 A19,19 0,1 1,58.99 46 Z"/>
+    <path android:fillColor="#FFDB80" android:pathData="M59,59 A6,6 0,1 1,58.99 59 Z"/>
+    <path android:fillColor="#071C33" android:strokeColor="#FAD06F" android:strokeWidth="3" android:pathData="M100,65 Q110,72 121,72 L119,90 Q116,104 102,112 Q87,105 84,91 L82,73 Q92,72 100,65 Z"/>
+    <path android:fillColor="#24496A" android:pathData="M100,71 Q109,77 116,77 L114,89 Q112,100 102,106 Q91,100 89,89 L87,77 Q94,76 100,71 Z"/>
+    <path android:strokeColor="#FFE5A0" android:strokeWidth="2.8" android:pathData="M97,85 L97,82 A4,4 0,0 1,105 82 L105,85"/>
+    <path android:fillColor="#F4C363" android:pathData="M95,85 L107,85 L107,96 L95,96 Z"/>
+    <path android:fillColor="#142D46" android:pathData="M100,88 L103,88 L102,94 L100,94 Z"/>
+</vector>

@@ -11,6 +11,20 @@ jobs:
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
+      - name: Verify the animation uses the original vector paths
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=Path('app/src/main/res/drawable')
+          art=lambda suffix: ET.parse(root/f'exmore_vault_hero{suffix}.xml').getroot()
+          hero,body,wheel=(art(suffix) for suffix in ('','_motion_body','_motion_wheel'))
+          assert hero.attrib==body.attrib==wheel.attrib
+          assert len(wheel)==1
+          spokes=wheel[0].attrib
+          assert 'M59,51 L59,79' in next(v for k,v in spokes.items() if k.endswith('pathData'))
+          assert [p.attrib for p in hero if p.attrib!=spokes]==[p.attrib for p in body]
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

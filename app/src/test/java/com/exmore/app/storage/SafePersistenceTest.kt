@@ -162,13 +162,20 @@ class SafePersistenceTest {
         assertEquals(legacy().shifts, AppStorage(old.prefs).load().shifts)
         assertEquals(dates, runtime(old, current).start().days.map { it.date })
     }
-    @Test fun firstInstallPersistsWorkplaceIdsBeforeMigrationAndRestart() {
+    @Test fun firstInstallPersistsAnEmptyWorkplaceListAcrossMigrationAndRestart() {
         val old = MemoryPrefs(); val current = MemoryPrefs()
-        val first = runtime(old, current).start(); val places = AppStorage(old.prefs).load().workplaces
-        assertTrue(places.isNotEmpty()); assertTrue(first.days.isEmpty())
+        val storage = AppStorage(old.prefs)
+        val first = runtime(old, current).start()
+        assertTrue(storage.load().workplaces.isEmpty()); assertTrue(first.days.isEmpty())
+        assertEquals(0, JSONObject(old.values["database"] as String).getJSONArray("workplaces").length())
         assertEquals(first, runtime(old, current).start())
-        assertEquals(places, AppStorage(old.prefs).load().workplaces)
+        assertTrue(storage.load().workplaces.isEmpty())
         assertEquals(1, old.writes); assertEquals(1, current.writes)
+
+        val place = Workplace(id = "user-owned", name = "My workplace", colorHex = "#123456")
+        storage.save(storage.load().copy(workplaces = listOf(place)))
+        runtime(old, current).start()
+        assertEquals(listOf(place), AppStorage(old.prefs).load().workplaces)
     }
     @Test fun missingPreviouslyMigratedDatabaseIsNotRecreated() {
         val current = MemoryPrefs().apply { values["migrated_from_rc1"] = true }; val old = MemoryPrefs()

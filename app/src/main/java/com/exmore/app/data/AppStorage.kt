@@ -27,9 +27,9 @@ class AppStorage internal constructor(private val prefs: SharedPreferences) {
     /** Runtime must first verify that neither V11 data nor its migration marker exists. */
     internal fun initializeFirstInstall(): AppData {
         check(prefs.all.isEmpty()) { "Legacy preferences exist without a database" }
-        val fresh = defaultData()
+        val fresh = AppData(workplaces = emptyList(), shifts = emptyList(), payments = emptyList())
         check(prefs.edit().putString(KEY_DATABASE, toJson(fresh).toString()).commit()) {
-            "Unable to persist initial workplace IDs"
+            "Unable to persist the new empty legacy database"
         }
         return fresh
     }
@@ -55,37 +55,6 @@ class AppStorage internal constructor(private val prefs: SharedPreferences) {
         // Explicit, validated user import may repair a failed store; ordinary saves may not.
         writeValidated(data)
         return data
-    }
-
-    private fun defaultData(): AppData {
-        return AppData(
-            workplaces = listOf(
-                Workplace(
-                    id = UUID.randomUUID().toString(),
-                    name = "مطامير",
-                    colorHex = "#9DD8AE"
-                ),
-                Workplace(
-                    id = UUID.randomUUID().toString(),
-                    name = "الشاملة",
-                    colorHex = "#FFE28A"
-                ),
-                Workplace(
-                    id = UUID.randomUUID().toString(),
-                    name = "البنا",
-                    colorHex = "#D7ACE8"
-                ),
-                Workplace(
-                    id = UUID.randomUUID().toString(),
-                    name = "الماستر",
-                    colorHex = "#91C1EE"
-                )
-            ),
-            shifts = emptyList(),
-            payments = emptyList(),
-            dayDetails = emptyList(),
-            templates = emptyList()
-        )
     }
 
     private fun toJson(data: AppData): JSONObject {

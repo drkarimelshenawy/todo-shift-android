@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.exmore.app.v11.*
 
@@ -73,6 +74,15 @@ fun NeoCalendarPreferences(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
 
 @Composable
 fun NeoTodayPreferences(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                NeoTodayDecoration(p.todayStyle != NeoTodayStyle.NONE, false, p)
+                Text(java.time.LocalDate.now().dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        Text(neoLabel("معاينة تمييز اليوم", "Today highlight preview"))
+    }
     NeoChoice(
         neoLabel("تمييز اليوم", "Today highlight"),
         NeoTodayStyle.entries,
@@ -92,13 +102,17 @@ fun NeoTodayPreferences(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
     )
     Text(neoLabel("قوة التمييز", "Highlight intensity"))
     Slider(p.todayIntensity, { update(p.copy(todayIntensity = it)) })
-    NeoChoice(
-        neoLabel("سرعة النبض", "Pulse speed"),
-        NeoSpeed.entries,
-        p.todaySpeed,
-        { neoEnumLabel(it) },
-        { update(p.copy(todaySpeed = it)) },
-    )
+    if (p.todayStyle == NeoTodayStyle.PULSE) {
+        NeoChoice(
+            neoLabel("سرعة النبض", "Pulse speed"),
+            NeoSpeed.entries,
+            p.todaySpeed,
+            { neoEnumLabel(it) },
+            { update(p.copy(todaySpeed = it)) },
+        )
+        if (!neoTodayPulseEnabled(p, LocalNeoRuntimeReduced.current, LocalNeoFocus.current))
+            Text(neoLabel("التمييز ثابت بسبب إعدادات الحركة أو الأداء.", "Highlight is steady due to motion or performance settings."))
+    }
 }
 
 @Composable

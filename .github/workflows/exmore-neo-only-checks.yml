@@ -40,4 +40,5 @@ jobs:
             --tests com.exmore.app.v11.ui.AppearanceStudioOptionsTest \
             --tests com.exmore.app.v11.ui.NeoThemeReviewTest \
             --tests com.exmore.app.v11.ui.ProfilesAsyncUiTest \
-            --tests com.exmore.app.v11.ui.NeoSettingsHierarchyTest
+            --tests com.exmore.app.v11.ui.NeoSettingsHierarchyTest \
+            --tests com.exmore.app.v11.ui.NeoTodayPulseRenderingTest

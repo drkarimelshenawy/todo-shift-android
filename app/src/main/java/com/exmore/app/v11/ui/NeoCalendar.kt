@@ -733,6 +733,7 @@ internal fun NeoCalendarCell(
     // fixed-height calendar cell (and outside the appearance preview).
     val scaledDateHeight = measured.dateHeight + 6.dp
     val today = date == LocalDate.now() && p.todayStyle != NeoTodayStyle.NONE
+    val staticTodayBorder = today && p.todayStyle != NeoTodayStyle.PULSE
     val segments = remember(entries) { entries.flatMap { it.segments } }
     val names = segments.map { neoShiftLabel(it.kind) }.distinct().joinToString(" / ")
     val description =
@@ -757,9 +758,11 @@ internal fun NeoCalendarCell(
             color=c.surface.copy(alpha=if (c.background.luminance()<.12f)
                 p.cardOpacity.coerceAtLeast(.94f) else p.cardOpacity),
             shape=RoundedCornerShape(9.dp),
-            border=BorderStroke(if(chosen||today||painting) 2.dp else .5.dp,
-                if(chosen) c.secondary else if(today) neoHexColor(p.todayColor) else c.outlineVariant)
+            border=BorderStroke(if(chosen||staticTodayBorder||painting) 2.dp else .5.dp,
+                if(chosen) c.secondary else if(staticTodayBorder) neoHexColor(p.todayColor) else c.outlineVariant)
         ) {
+            Box(Modifier.fillMaxSize()) {
+            NeoTodayDecoration(today, date == LocalDate.now().plusDays(1), p)
             Column(
                 Modifier.fillMaxSize()
                     .verticalScroll(rememberScrollState())
@@ -804,6 +807,7 @@ internal fun NeoCalendarCell(
                     Text(neoLabel("المواعيد: $events","Events: $events"),Modifier.padding(if(roomy) 12.dp else 4.dp),style=cardText)
                 }
             }
+            }
         }
         return
     }
@@ -826,11 +830,11 @@ internal fun NeoCalendarCell(
         shape = RoundedCornerShape(9.dp),
         border =
             BorderStroke(
-                if (today || chosen || painting) 2.dp else 0.85.dp,
+                if (staticTodayBorder || chosen || painting) 2.dp else 0.85.dp,
                 when {
                     painting -> c.tertiary
                     chosen -> c.secondary
-                    today -> neoHexColor(p.todayColor)
+                    staticTodayBorder -> neoHexColor(p.todayColor)
                     else -> c.outlineVariant
                 },
             ),

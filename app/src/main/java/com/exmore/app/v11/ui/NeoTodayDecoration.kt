@@ -4,7 +4,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +19,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import com.exmore.app.v11.*
+
+internal val NeoTodayPulseAlpha = SemanticsPropertyKey<Float>("NeoTodayPulseAlpha")
+internal fun neoPulseHalfCycleMillis(speed: NeoSpeed): Int =
+    when (speed) {
+        NeoSpeed.SLOW -> 1800
+        NeoSpeed.NORMAL -> 1100
+        NeoSpeed.FAST -> 700
+    }
 
 @Composable
 fun BoxScope.NeoTodayDecoration(today: Boolean, tomorrow: Boolean, p: NeoAppearance) {
@@ -29,13 +40,7 @@ fun BoxScope.NeoTodayDecoration(today: Boolean, tomorrow: Boolean, p: NeoAppeara
                         .25f,
                         .85f,
                         infiniteRepeatable(
-                            tween(
-                                when (p.todaySpeed) {
-                                    NeoSpeed.SLOW -> 1800
-                                    NeoSpeed.NORMAL -> 1100
-                                    NeoSpeed.FAST -> 700
-                                }
-                            ),
+                            tween(neoPulseHalfCycleMillis(p.todaySpeed)),
                             RepeatMode.Reverse,
                         ),
                         label = "pulseAlpha",
@@ -61,15 +66,19 @@ fun BoxScope.NeoTodayDecoration(today: Boolean, tomorrow: Boolean, p: NeoAppeara
                             style = Stroke((.65f + 1.6f * kotlin.math.sin(t * Math.PI).toFloat()).dp.toPx(), cap = StrokeCap.Round))
                     }
                 }
-            NeoTodayStyle.GLOW,
-            NeoTodayStyle.PULSE ->
+            NeoTodayStyle.GLOW ->
+                Box(Modifier.fillMaxSize().border(3.dp, color.copy(alpha = .65f * p.todayIntensity)))
+            NeoTodayStyle.PULSE -> {
+                val pulseAlpha = alpha * p.todayIntensity
+                // Keep the animated stroke inside the cell. The selection or container
+                // outline can remain visible without painting over the moving highlight.
                 Box(
-                    Modifier.fillMaxSize()
-                        .border(
-                            if (p.todayStyle == NeoTodayStyle.GLOW) 3.dp else 2.dp,
-                            color.copy(alpha = alpha * p.todayIntensity),
-                        )
+                    Modifier.fillMaxSize().padding(3.dp)
+                        .border(2.5.dp, color.copy(alpha = pulseAlpha), RoundedCornerShape(6.dp))
+                        .testTag("today-pulse")
+                        .semantics { this[NeoTodayPulseAlpha] = pulseAlpha }
                 )
+            }
             NeoTodayStyle.BACKGROUND ->
                 Box(
                     Modifier.fillMaxSize()

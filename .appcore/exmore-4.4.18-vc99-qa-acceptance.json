@@ -1,0 +1,12 @@
+{
+  "applicationId": "com.exmore.app",
+  "versionCode": 99,
+  "versionName": "4.4.18",
+  "branch": "release/exmore-4.4.18-vc99-appcore",
+  "baseline": "ca905145cf8dbc451ed810eca5a3e8bb3bcc51ee",
+  "classification": "Original-key ExMore candidate for AppCore discovery; no distribution or live registry activation",
+  "ownerApprovedDiscovery": true,
+  "distributionApproved": false,
+  "physicalAcceptance": "PENDING",
+  "qaPreview": true
+}

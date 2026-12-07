@@ -1,6 +1,7 @@
 package com.exmore.app.appcore
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
@@ -33,7 +34,7 @@ class AppCoreNotificationDeliveryTest {
 
     @Before fun prepare() {
         AppCoreUpdateNotice.scheduleRetry = { _,version,time -> retry = version to time }
-        news.edit().clear().putBoolean("enabled",true).commit()
+        news.edit().clear().commit()
         updates.edit().clear().commit()
         manager.cancelAll()
         shadowOf(manager).setNotificationsEnabled(true)
@@ -48,9 +49,8 @@ class AppCoreNotificationDeliveryTest {
         SyncVisibility.setForeground(false)
     }
 
-    @Test fun androidBlockDoesNotEraseConsentAndRestoredPermissionWorks() {
+    @Test fun androidBlockPreventsDeliveryAndRestoredPermissionWorks() {
         shadowOf(manager).setNotificationsEnabled(false)
-        assertTrue(AppCoreNotifications.requested(context))
         assertEquals(AppCoreNotifications.Delivery.APP_BLOCKED,AppCoreNotifications.delivery(context))
         AppCoreNotifications.receive(context,ordinary("News"))
         assertEquals(0,manager.activeNotifications.size)
@@ -73,8 +73,19 @@ class AppCoreNotificationDeliveryTest {
         assertEquals("News",manager.activeNotifications.single().notification.extras.getCharSequence(Notification.EXTRA_TITLE))
     }
 
-    @Test fun appCoreOptOutDoesNotDisableLocalReminders() {
-        news.edit().putBoolean("enabled",false).commit()
+    @Test fun priorUnsetOrDisabledAppCorePreferenceDoesNotGateNewsAndUpdates() {
+        news.edit().putBoolean("enabled",false).putBoolean("firstPromptHandled",true).commit()
+        AppCoreNotifications.receive(context,ordinary("News"))
+        AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
+        sendUpdate()
+        assertEquals(setOf("appcore-news:$messageId","appcore-update-v2"),manager.activeNotifications.map { it.tag }.toSet())
+    }
+
+    @Test fun appCoreChannelBlockDoesNotDisableIndependentLocalReminders() {
+        manager.deleteNotificationChannel(AppCoreNotifications.CHANNEL)
+        manager.createNotificationChannel(NotificationChannel(AppCoreNotifications.CHANNEL,
+            "ExMore — Updates & News",NotificationManager.IMPORTANCE_NONE))
+        assertEquals(AppCoreNotifications.Delivery.CHANNEL_BLOCKED,AppCoreNotifications.delivery(context))
         AppCoreNotifications.receive(context,ordinary("News"))
         assertEquals(0,manager.activeNotifications.size)
         ToDoShiftReminder.show(context,"task-fixture","Task reminder","A local reminder","2026-12-03")
@@ -127,11 +138,11 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(updateCode,updates.getInt("seen",0))
     }
 
-    @Test fun consentRevokedBeforeBackgroundDoesNotPostDeferredUpdate() {
+    @Test fun androidPermissionRevokedBeforeBackgroundDoesNotPostDeferredUpdate() {
         SyncVisibility.setForeground(true)
         AppCoreUpdatePrompt.resolvePolicy = { _,_ -> AppCorePolicyV2.Resolution(release()) }
         sendUpdate()
-        news.edit().putBoolean("enabled",false).commit()
+        shadowOf(manager).setNotificationsEnabled(false)
         SyncVisibility.setForeground(false)
         AppCoreUpdateNotice.appBackgrounded(context)
         assertEquals(0,manager.activeNotifications.size)
@@ -152,13 +163,13 @@ class AppCoreNotificationDeliveryTest {
         assertEquals(updateCode,updates.getInt("seen",0))
     }
 
-    @Test fun expiredOrOptedOutRetryDoesNotFetchOrPost() {
+    @Test fun expiredOrAndroidBlockedRetryDoesNotFetchOrPost() {
         sendUpdate()
         val (version,receivedAt) = requireNotNull(retry)
         var checks = 0
         AppCoreUpdatePrompt.resolvePolicy = { _,_ -> checks++; AppCorePolicyV2.Resolution(release()) }
         assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt-86_400_001L))
-        news.edit().putBoolean("enabled",false).commit()
+        shadowOf(manager).setNotificationsEnabled(false)
         assertTrue(AppCoreUpdateNotice.verifyDelivery(context,version,receivedAt))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0,checks)

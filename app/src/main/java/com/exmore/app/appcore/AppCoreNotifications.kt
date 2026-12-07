@@ -1,13 +1,17 @@
 package com.exmore.app.appcore
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
+import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.exmore.app.BuildConfig
 import com.exmore.app.MainActivity
 import com.exmore.app.system.withExMoreArtwork
@@ -27,26 +31,26 @@ object AppCoreNotifications {
 
     enum class Delivery { READY, APP_BLOCKED, CHANNEL_BLOCKED }
 
-    fun requested(c: Context): Boolean = prefs(c).getBoolean("enabled",false)
+    fun runtimePermissionMissing(c: Context): Boolean = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     fun delivery(c: Context): Delivery {
-        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return Delivery.APP_BLOCKED
+        if (runtimePermissionMissing(c) || !NotificationManagerCompat.from(c).areNotificationsEnabled()) return Delivery.APP_BLOCKED
         val manager = c.getSystemService(NotificationManager::class.java)
         return if (manager?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE)
             Delivery.CHANNEL_BLOCKED else Delivery.READY
     }
-    fun enabled(c: Context): Boolean = requested(c) && delivery(c) == Delivery.READY
-    fun firstPromptNeeded(c: Context)=!prefs(c).getBoolean("firstPromptHandled",false) && !prefs(c).contains("enabled")
+    // Android app permission and this notification channel are the only delivery gates.
+    // In particular the retired "enabled" preference must not block upgraded installs.
+    fun enabled(c: Context): Boolean = delivery(c) == Delivery.READY
+
+    // The old flags are read solely so an existing install isn't prompted again.
+    fun firstPromptNeeded(c: Context): Boolean = runtimePermissionMissing(c) &&
+        !prefs(c).getBoolean("firstPromptHandled",false) && !prefs(c).contains("enabled")
     fun markFirstPromptHandled(c: Context): Boolean = prefs(c).edit().putBoolean("firstPromptHandled",true).commit()
+
     fun channel(c: Context) {
         val manager=c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"ExMore — Updates & News",NotificationManager.IMPORTANCE_DEFAULT))
-    }
-
-    /** Store the user's choice separately from the permission/channel Android currently grants. */
-    fun consent(c: Context,enable: Boolean): Boolean {
-        if (!prefs(c).edit().putBoolean("enabled",enable).putBoolean("firstPromptHandled",true).commit()) return false
-        refresh(c,force = true)
-        return true
     }
 
     @Synchronized fun refresh(c: Context, force: Boolean = false) {

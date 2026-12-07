@@ -744,7 +744,7 @@ fun V11Home(
                 val standaloneInfo = navigation.featureOpen && navigation.feature in setOf("ABOUT", "LEGAL")
                 val notificationPromptAllowed = accountsUnlocked || !securitySettings.anyProtection ||
                     (securitySettings.mode == V11LockMode.NONE && !securitySettings.biometricEnabled)
-                if (notificationPromptAllowed) com.exmore.app.appcore.ExMoreFirstNotificationPrompt(arabic = !LocalNeoEnglish.current)
+                if (notificationPromptAllowed) com.exmore.app.appcore.ExMoreFirstNotificationPrompt()
                 if ((securitySettings.protectApplication ||
                     (navigation.tab==0 && securitySettings.protectCalendar) ||
                     (navigation.tab==2 && securitySettings.protectNotes) ||

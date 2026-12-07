@@ -59,7 +59,7 @@ class NeoThemeDeviceTest {
             uiDirection = if (arabic) NeoDirection.RTL else NeoDirection.LTR,
             reduceMotion = true
         )
-        val name = if (arabic) "يشم النيل" else "Nile Jade"
+        val name = if (arabic) "راحة العين" else "Eye Comfort"
         val settings = if (arabic) "الإعدادات" else "Settings"
         val language = if (arabic) "ar" else "en"
         fun tab(title: String) = rule.onNode(hasText(title) and
@@ -72,7 +72,7 @@ class NeoThemeDeviceTest {
             rule.onNodeWithText(if (arabic) "المظهر والتصميم" else "Appearance & Design").performScrollTo().performClick()
             rule.onNodeWithText(if (arabic) "إخفاء المعاينة" else "Hide preview").performScrollTo().performClick()
             val selector = if (brightness == NeoBrightness.DARK) {
-                if (arabic) "داكن" else "Dark"
+                "Dark Blue"
             } else "Neo Luxury"
             rule.onAllNodesWithText(selector).onFirst().performScrollTo().performClick()
             rule.onNodeWithText(name).performClick()

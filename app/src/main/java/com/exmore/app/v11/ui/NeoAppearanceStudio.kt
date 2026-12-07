@@ -163,7 +163,7 @@ fun NeoAppearanceStudio(
                                                 "NILE_JADE" -> neoEnumLabel(NeoPalette.NILE_JADE)
                                                 "NEO" -> "Neo Luxury"
                                                 "MINIMAL" -> "Minimal Light"
-                                                "DARK" -> neoLabel("داكن", "Dark")
+                                                "DARK" -> "Dark Blue"
                                                 else -> "AMOLED"
                                             }
                                         },
@@ -592,7 +592,7 @@ fun neoEnumLabel(value: Any): String =
         NeoPalette.SUNSET_COPPER -> neoLabel("نحاس الغروب", "Sunset Copper")
         NeoPalette.MONOCHROME -> neoLabel("أحادي اللون", "Monochrome")
         NeoPalette.CASHBOOK_BLUE -> neoLabel("كاش بوك • أزرق هادئ", "Cash Book • Calm Blue")
-        NeoPalette.NILE_JADE -> neoLabel("يشم النيل", "Nile Jade")
+        NeoPalette.NILE_JADE -> neoLabel("راحة العين", "Eye Comfort")
         else -> value.toString()
     }
 

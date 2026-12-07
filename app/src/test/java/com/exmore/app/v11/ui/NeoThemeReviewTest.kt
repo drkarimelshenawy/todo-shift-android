@@ -71,7 +71,7 @@ class NeoThemeReviewTest {
         val scheme = neoColorScheme(selected, false)
         assertEquals(scheme.surface.toArgb(), skin.panelColor)
         assertEquals(scheme.primary.toArgb(), skin.accent)
-        for (term in listOf("يشم النيل", "Nile Jade")) {
+        for (term in listOf("يشم النيل", "Nile Jade", "راحة العين", "Eye Comfort", "Dark Blue")) {
             assertTrue(NeoSettingsSearch.search(term).any { it.destination == "APPEARANCE" })
         }
     }

@@ -17,20 +17,21 @@ class VaultPrismTimelineTest {
         assertNull(start(shortcut = true, transfer = true))
     }
 
-    @Test fun quickFractureLeavesAFullReadablyTimedGlyphField() {
-        assertTrue(VaultPrismTimeline.showsFragments(200f))
-        assertFalse(VaultPrismTimeline.showsFragments(285f))
+    @Test fun symbolsEaseInAndOutWithAReadableHold() {
         assertEquals(0f, VaultPrismTimeline.codesOpacity(0f), .001f)
-        assertEquals(1f, VaultPrismTimeline.codesOpacity(300f), .001f)
-        assertEquals(1f, VaultPrismTimeline.codesOpacity(1_040f), .001f)
-        assertEquals(0f, VaultPrismTimeline.codesOpacity(1_290f), .001f)
-        assertTrue(VaultPrismTimeline.END_MS > 1_290)
+        assertTrue(VaultPrismTimeline.codesOpacity(260f) in 0.1f..0.9f)
+        assertEquals(1f, VaultPrismTimeline.codesOpacity(480f), .001f)
+        assertEquals(1f, VaultPrismTimeline.codesOpacity(970f), .001f)
+        assertTrue(VaultPrismTimeline.codesOpacity(1_200f) in 0.1f..0.9f)
+        assertEquals(0f, VaultPrismTimeline.codesOpacity(1_430f), .001f)
+        assertEquals(0f, VaultPrismTimeline.backdropOpacity(VaultPrismTimeline.END_MS.toFloat()), .001f)
+        assertTrue(VaultPrismTimeline.GATE_FADE_IN_MS >= 300)
     }
 
     @Test fun reducedMotionAndCompletedTimeNeverHoldTheGate() {
         assertFalse(VaultPrismTimeline.isPlaying(0f, motionAllowed = false))
         assertTrue(VaultPrismTimeline.isPlaying(1_140f, motionAllowed = true))
-        assertFalse(VaultPrismTimeline.isPlaying(1_510f, motionAllowed = true))
+        assertFalse(VaultPrismTimeline.isPlaying(VaultPrismTimeline.END_MS.toFloat(), motionAllowed = true))
     }
 
     @Test fun prismCannotAppearInPlaceOfThePostAuthenticationEntrance() {

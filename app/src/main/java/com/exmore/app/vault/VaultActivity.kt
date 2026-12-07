@@ -13,6 +13,10 @@ import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,8 +59,10 @@ class VaultActivity : FragmentActivity() {
     private data class PrismRun(val id: Int, val entry: VaultPrismEntry)
     private var prismRun by mutableStateOf<PrismRun?>(null)
     private var prismId = 0
+    private var fadeGateIn by mutableStateOf(false)
 
     private fun choosePrism(intent: Intent, restored: Boolean) {
+        fadeGateIn = false
         prismRun = vaultPrismEntry(
             restored = restored,
             settings = settingsEntry,
@@ -211,10 +217,8 @@ class VaultActivity : FragmentActivity() {
             val motionAllowed = vaultPrismMotionAllowed()
             val visiblePrism = prismRun?.takeIf { showVaultPrism(it.entry, session != null, motionAllowed) }
             val darkBars = dark || visiblePrism != null
-            val notesDark = when (appAppearance.premiumBrightness.name) {
-                "DARK" -> true
-                "LIGHT" -> false
-                else -> systemDark
+            val gateVisibility = remember(fadeGateIn) {
+                MutableTransitionState(!fadeGateIn).apply { targetState = true }
             }
             SideEffect {
                 window.statusBarColor=if(visiblePrism != null)0xFF081524.toInt() else if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
@@ -237,14 +241,26 @@ class VaultActivity : FragmentActivity() {
                             if (visiblePrism != null) {
                                 key(visiblePrism.id) {
                                     VaultPreUnlockPrism(
-                                        entry = visiblePrism.entry,
-                                        notesDark = notesDark,
+                                        gateBackground = MaterialTheme.colorScheme.background,
                                         onBack = { finish() },
-                                        onFinished = { if (prismRun?.id == visiblePrism.id) prismRun = null },
+                                        onFinished = {
+                                            if (prismRun?.id == visiblePrism.id) {
+                                                fadeGateIn = true
+                                                prismRun = null
+                                            }
+                                        },
                                     )
                                 }
                             } else key(generation){val unlocked=session
-                                if(unlocked==null) Gate() else VaultUnlockedEntrance(
+                                if (unlocked == null) {
+                                    if (fadeGateIn && motionAllowed) {
+                                        AnimatedVisibility(
+                                            visibleState = gateVisibility,
+                                            modifier = Modifier.fillMaxSize(),
+                                            enter = fadeIn(tween(VaultPrismTimeline.GATE_FADE_IN_MS)),
+                                        ) { Gate() }
+                                    } else Gate()
+                                } else VaultUnlockedEntrance(
                                     skip = settingsEntry || moveToken != null || attachmentHandoff != null,
                                     subtitle = l("خزنتك الآمنة للبيانات الحساسة", "Your secure vault for sensitive data"),
                                 ){
@@ -268,7 +284,7 @@ class VaultActivity : FragmentActivity() {
         choosePrism(intent, restored = false)
     }
     override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
-    override fun onPause(){active=false;prismRun=null;lock();super.onPause()}
+    override fun onPause(){active=false;prismRun=null;fadeGateIn=false;lock();super.onPause()}
     override fun onDestroy(){clearAttachmentHandoff();lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(arabic())ar else en
     @Composable private fun CredentialInput(kind:VaultCredential,value:String,change:(String)->Unit,title:String,enabled:Boolean,setup:Boolean=false,pinLength:Int=32){

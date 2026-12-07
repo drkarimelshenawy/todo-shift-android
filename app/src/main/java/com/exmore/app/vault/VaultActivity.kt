@@ -204,7 +204,12 @@ class VaultActivity : FragmentActivity() {
                     VaultTimedClipboard(::copySecret) {
                         Surface(Modifier.fillMaxSize()){
                             key(generation){val unlocked=session
-                                if(unlocked==null) Gate() else Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                                if(unlocked==null) Gate() else VaultUnlockedEntrance(
+                                    skip = settingsEntry || moveToken != null || attachmentHandoff != null,
+                                    label = l("خزنة ExMore", "ExMore Vault"),
+                                ){
+                                    Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
+                                }
                             }
                         }
                     }

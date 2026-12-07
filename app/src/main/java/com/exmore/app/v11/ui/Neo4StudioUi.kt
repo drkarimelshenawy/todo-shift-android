@@ -28,7 +28,7 @@ fun Neo4ThemePreview(draft: NeoAppearance, rootFontScale: Float) {
                 androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language != "ar"
         }
     var component by
-        androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("CALENDAR") }
+        androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("HEADER") }
     CompositionLocalProvider(
         LocalNeoAppearance provides draft,
         LocalNeoEnglish provides english,
@@ -61,12 +61,12 @@ fun Neo4ThemePreview(draft: NeoAppearance, rootFontScale: Float) {
                             )
                             NeoChoice(
                                 neoLabel("المكوّن", "Component"),
-                                listOf("CALENDAR", "HEADER", "NAVIGATION", "TASK"),
+                                listOf("HEADER", "CALENDAR", "NAVIGATION", "TASK"),
                                 component,
                                 {
                                     when (it) {
                                         "CALENDAR" -> neoLabel("التقويم", "Calendar")
-                                        "HEADER" -> neoLabel("الرأس", "Header")
+                                        "HEADER" -> neoLabel("الهيدر", "Header")
                                         "NAVIGATION" -> neoLabel("التنقل", "Navigation")
                                         else -> neoLabel("مهمة", "Task")
                                     }

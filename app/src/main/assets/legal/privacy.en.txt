@@ -1,21 +1,20 @@
-Privacy policy — ExMore Life Planner
+Privacy Policy
 
-Your planner data
-Your notes, tasks, shifts, financial records and attachments are stored locally. Core features work without an account or network. The developer does not operate central storage for this content.
+Data ownership, storage and privacy
+Your personal data and content belong to you and are kept using the storage method you choose. ExMore does not provide its own cloud storage for your content or backups and does not keep copies on its servers.
 
-Google and backup
-Google sign-in is optional. Your selected name, email and available photo URL are stored locally to show the account. Drive authorization is separate. If you connect Drive, encrypted backups and sync revisions are stored in your own Google account's private app data folder, not a developer database. Access tokens are kept in memory and excluded from backups. Signing out or switching accounts stops automatic Drive backup and sync without deleting local planner data or saved cloud files.
+Local data is kept on your device. If you choose Google Drive, encrypted backups and sync revisions are stored in the app's private data folder in your Google Account, under a separate permission that you grant. ExMore manages backup, restoration and sync using your storage. File availability and continued access are subject to Google Drive and its policies.
 
-Application operation
-Anonymous installation registration sends an anonymous installation ID, Android platform, version and last connection. You may disable registration in Privacy & policies. When you enable app news and update notifications, a delivery token may be stored in the restricted notification registry. Disabling news notifications does not disable local reminders. The registry does not receive your Google account information or planner content. No usage, crash, performance or notification-open analytics are collected by this integration.
+Your account privacy
+Sign-in is optional. We use your email address to identify your account and provide support. ExMore stores the selected name, email and any available profile photo URL locally to display your account. ExMore does not ask for your Google password or access Gmail, contacts or other Drive files. Your personal content, notes, vault, financial records and Drive files are not sent to the restricted account registry.
 
-Your choices
-You choose files through Android's document picker and manage exported files at their destination. You can delete your local records, remove cloud backup files after confirmation, disable automatic backup or sync, sign out and revoke Google authorization in your Google account. Uninstalling the app may remove local data but does not remove independent exports or Drive backups. Keep your backup passphrase safe.
+When support registration is available, the Google sign-in screen explains the normal and no-sharing choices before you continue. If you choose the normal Google sign-in, the same credential is used to verify your account through Firebase. The developer's restricted support registry records the verified name and email, a technical account identifier, app, platform, version and first/last registration times. You may choose “Sign in without sharing support details” and still use Google Drive, backup and sync. Existing linked accounts are not submitted in the background without a new sign-in choice. A registry failure does not block sign-in.
 
-Device protection
-PIN, pattern and biometric controls protect app access locally; they do not themselves encrypt every local record. Backup encryption is described in Backup & sync. Widgets may show selected information outside the app; use widget privacy settings to hide sensitive content.
+App operation and notifications
+If installation registration is enabled, an installation ID that does not include your name, platform, version and last connection are used. A delivery token may be kept for notifications. Installation registration is separate from your Google Account. Android settings govern system notification permission and delivery; local reminders are separate.
 
-Developer: K.A.
+Control and retention
+You can sign out, revoke Google authorization or delete saved Drive backups with the available controls. Signing out does not delete device data or independent backup files. Account registry records are retained while needed for service and support. For privacy or deletion requests, contact support.
 
-Optional AppCore account registration
-Once this service and its privacy policy are approved and enabled, with separate affirmative user consent, the app may report the verified Google name and email, Firebase account identifier, app, platform, version and first/last registration times to AppCore for central account administration. Gmail messages, Drive files and work content are not included in the registry. Normal Google sign-in alone does not share these details; declining does not affect local use or backups. The administrative directory is limited to the authorized owner. Legally required privacy requests are handled separately by the operator, not by an AppCore registry deletion feature inside the app. Records are retained while necessary for the administrative purpose, without a fixed automatic deletion period, subject to applicable obligations and requests. A minimal deletion marker may be retained to prevent an old consent from recreating a deleted record. For support and privacy requests contact AppCore.web@gmail.com.
+Support and privacy
+For privacy and support questions: AppCore.web@gmail.com.

@@ -2,7 +2,7 @@ name: ExMore 4.4.3 original-key QA + AppCore discovery
 on:
   push:
     branches: [release/exmore-4.4.3-vc97-appcore]
-    paths: ['.github/workflows/exmore-443-vc97-appcore-qa.yml']
+    paths: ['.github/workflows/exmore-443-vc97-appcore-qa.yml', 'app/src/main/res/values/themes.xml', 'app/src/main/res/values-v27/themes.xml']
   workflow_dispatch:
 permissions:
   contents: read

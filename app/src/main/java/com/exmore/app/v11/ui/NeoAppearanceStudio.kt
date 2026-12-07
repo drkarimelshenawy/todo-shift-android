@@ -606,7 +606,8 @@ internal fun resetStudioSection(p:NeoAppearance,section:NeoStudioSection):NeoApp
         NeoStudioSection.MOTION->listOf("transition","transitionSpeed","motion","reduceMotion","optionalTransitions")
         else->emptyList()
     }
-    val result=Neo4AppearanceCodec.encode(p);val defaults=Neo4AppearanceCodec.encode(NeoAppearance())
+    val baseline = if (section == NeoStudioSection.TYPE) p.withPreset(NeoAppearance().layoutPreset) else p
+    val result=Neo4AppearanceCodec.encode(baseline);val defaults=Neo4AppearanceCodec.encode(NeoAppearance())
     keys.forEach {result.put(it,defaults.get(it))}
     return Neo4AppearanceCodec.decode(result,p)
 }

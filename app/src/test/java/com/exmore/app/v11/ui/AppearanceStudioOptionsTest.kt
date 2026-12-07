@@ -43,7 +43,7 @@ class AppearanceStudioOptionsTest {
 
     private fun choose(control: String, option: String) {
         ui.onNodeWithTag("studio-choice-$control").performScrollTo().performClick()
-        ui.onNodeWithText(option).performClick()
+        ui.onNode(hasText(option) and hasAnyAncestor(isPopup())).performClick()
     }
 
     private fun slider(control: String, value: Float) {
@@ -86,7 +86,7 @@ class AppearanceStudioOptionsTest {
         val store = open(NeoStudioSection.BACKGROUND)
         choose("Background", "Gradient")
         choose("Background", "Image")
-        choose("Illustration theme", "Abstract Waves")
+        choose("Illustration theme", "Forest Mist")
         ui.onNodeWithText("Choose personal photo").assertExists()
         slider("Horizontal crop", .7f)
         slider("Vertical crop", .3f)
@@ -96,6 +96,7 @@ class AppearanceStudioOptionsTest {
         click("Apply")
         val a = store.load()
         assertEquals(NeoBackground.IMAGE, a.background)
+        assertEquals(NeoImageTheme.FOREST_MIST, a.imageTheme)
         assertEquals(.7f, a.imagePositionX, .01f)
         assertEquals(.3f, a.imagePositionY, .01f)
         assertEquals(.34f, a.imageDim, .01f)

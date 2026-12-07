@@ -76,6 +76,16 @@ class NeoThemeReviewTest {
         }
     }
 
+    @Test fun freshTodayHighlightUsesGoldBackgroundButPreservesSavedCircle() {
+        val fresh = Neo4AppearanceCodec.decode(org.json.JSONObject())
+        assertEquals(NeoTodayStyle.BACKGROUND, fresh.todayStyle)
+        assertEquals("#D8AD55", fresh.todayColor)
+        assertEquals(.6f, fresh.todayIntensity, .001f)
+        assertEquals(NeoSpeed.NORMAL, fresh.todaySpeed)
+        val existing = fresh.copy(todayStyle = NeoTodayStyle.CIRCLE, todayColor = "#123456")
+        assertEquals(existing, Neo4AppearanceCodec.decode(Neo4AppearanceCodec.encode(existing)))
+    }
+
     @Test fun customNoteAndShiftFillsKeepReadableInk() {
         for (channel in 0..255) {
             val fill = Color(channel, channel, channel)

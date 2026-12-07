@@ -246,7 +246,7 @@ data class NeoAppearance(
     val showShiftNames: Boolean = false,
     val showWorkplaceNames: Boolean = true,
     val showTaskIndicators: Boolean = true,
-    val todayStyle: NeoTodayStyle = NeoTodayStyle.CIRCLE,
+    val todayStyle: NeoTodayStyle = NeoTodayStyle.BACKGROUND,
     val todayColor: String = "#D8AD55",
     val todayIntensity: Float = 0.6f,
     val todaySpeed: NeoSpeed = NeoSpeed.NORMAL,

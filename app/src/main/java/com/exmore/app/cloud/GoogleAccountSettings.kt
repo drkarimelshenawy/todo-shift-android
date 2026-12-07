@@ -79,26 +79,8 @@ fun GoogleAccountSettings(arabic: Boolean) {
     }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var privacyText by remember(arabic) { mutableStateOf<String?>(null) }
-    Text(
-        label("اربط حساب Google لتسهيل النسخ الاحتياطي والمزامنة. يُستخدم بريدك الإلكتروني للتعريف بحسابك وتقديم الدعم الفني.",
-            "Link your Google Account to make backup and sync easier. Your email address is used to identify your account and provide support."),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    TextButton(onClick = { showPrivacy = !showPrivacy }) {
-        Text(label("سياسة الخصوصية", "Privacy policy"))
-    }
-    if (showPrivacy) {
-        LaunchedEffect(arabic) {
-            privacyText = withContext(Dispatchers.IO) {
-                val lang = if (arabic) "ar" else "en"
-                runCatching { context.assets.open("legal/privacy.$lang.txt").bufferedReader().use { it.readText() } }
-                    .getOrElse { label("المستند غير متاح", "Document unavailable") }
-            }
-        }
-        privacyText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    }
-    GoogleSupportSignInActions(arabic, account != null, registrationAvailable, canSignIn, ::signIn)
+    GoogleSupportSignInActions(arabic, account != null, registrationAvailable, canSignIn, onSignIn = ::signIn)
+    GoogleAccountPrivacyLink(arabic)
     if (account != null) TextButton(enabled = !busy, onClick = {
         busy = true
         scope.launch {
@@ -125,23 +107,47 @@ fun GoogleAccountSettings(arabic: Boolean) {
 }
 
 @Composable
+internal fun GoogleAccountPrivacyLink(arabic: Boolean) {
+    val context = LocalContext.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var policy by remember(arabic) { mutableStateOf<String?>(null) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (arabic) "سياسة الخصوصية" else "Privacy policy")
+    }
+    if (expanded) {
+        LaunchedEffect(arabic) {
+            policy = withContext(Dispatchers.IO) {
+                val lang = if (arabic) "ar" else "en"
+                runCatching { context.assets.open("legal/privacy.$lang.txt").bufferedReader().use { it.readText() } }
+                    .getOrElse { if (arabic) "المستند غير متاح" else "Document unavailable" }
+            }
+        }
+        policy?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
 internal fun GoogleSupportSignInActions(
-    arabic: Boolean, accountLinked: Boolean, registrationAvailable: Boolean, enabled: Boolean,
+    arabic: Boolean,
+    accountLinked: Boolean,
+    registrationAvailable: Boolean,
+    enabled: Boolean,
+    forDrive: Boolean = false,
     onSignIn: (Boolean) -> Unit,
 ) {
     fun label(ar: String, en: String) = if (arabic) ar else en
     if (registrationAvailable) Text(
-        label(
-            "مع تسجيل Google، نستخدم الاسم والبريد الموثّق وبيانات التسجيل للتعريف بحسابك والدعم. تقدر تسجّل دون مشاركة بيانات الدعم.",
-            "Google sign-in shares your verified name, email and registration details for account identification and support. You can sign in without sharing these support details.",
-        ),
+        label("نستخدم اسمك وبريدك للتعريف بحساب ExMore وتقديم الدعم.", "We use your name and email to identify your ExMore account and provide support."),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Button(enabled = enabled, onClick = { onSignIn(registrationAvailable) }) {
-        Text(if (accountLinked) label("تبديل الحساب", "Switch account") else label("تسجيل الدخول باستخدام Google", "Sign in with Google"))
-    }
-    if (registrationAvailable) TextButton(enabled = enabled, onClick = { onSignIn(false) }) {
-        Text(label("تسجيل الدخول دون مشاركة بيانات الدعم", "Sign in without sharing support details"))
+        Text(when {
+            registrationAvailable && forDrive -> label("إنشاء حساب ExMore ومتابعة ربط Drive", "Create an ExMore account and continue to Drive")
+            registrationAvailable && accountLinked -> label("تبديل حساب ExMore باستخدام Google", "Switch ExMore account with Google")
+            registrationAvailable -> label("إنشاء حساب ExMore باستخدام Google", "Create an ExMore account with Google")
+            accountLinked -> label("تبديل حساب Google", "Switch Google account")
+            else -> label("تسجيل الدخول باستخدام Google", "Sign in with Google")
+        })
     }
 }

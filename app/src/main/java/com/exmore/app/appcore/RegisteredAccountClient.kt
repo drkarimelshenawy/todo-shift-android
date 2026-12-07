@@ -20,6 +20,10 @@ object RegisteredAccountClient {
     private const val APP_ID = "1:316863421809:android:65ce4eb0f7ea7bd34f2ad0"
     private const val ENDPOINT = "https://appcore-poc.dr-karimelshenawy.workers.dev/api/v1/apps/exmore/registered-account"
 
+    internal fun accountSignInPayload(versionCode: Int): JSONObject = JSONObject()
+        .put("versionCode", versionCode)
+        .put("registrationAction", "app-account-sign-in")
+
     @Synchronized
     fun execute(
         context: Context, googleIdToken: String, expectedEmail: String,
@@ -48,7 +52,7 @@ object RegisteredAccountClient {
             if (user.isAnonymous || !user.isEmailVerified || !expectedEmail.equals(user.email, ignoreCase = true)) return "account-mismatch"
             if (!user.uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))) return "unconfirmed"
             val token = Tasks.await(user.getIdToken(false), 20, TimeUnit.SECONDS).token ?: return "unconfirmed"
-            val body = JSONObject().put("versionCode", BuildConfig.VERSION_CODE).put("consent", registrationAuthorized).toString().toByteArray(Charsets.UTF_8)
+            val body = accountSignInPayload(BuildConfig.VERSION_CODE).toString().toByteArray(Charsets.UTF_8)
             val connection = URL(ENDPOINT).openConnection() as HttpsURLConnection
             try {
                 connection.requestMethod = "POST"

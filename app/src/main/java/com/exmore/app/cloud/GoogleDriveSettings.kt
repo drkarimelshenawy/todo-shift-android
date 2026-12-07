@@ -161,8 +161,33 @@ fun GoogleDriveSettings(db: V11Database, onImport: (android.net.Uri) -> Unit, ar
         }.addOnFailureListener { busy = false; message = label("تعذر الاتصال بـDrive؛ تحقق من الاتصال والصلاحية", "Unable to connect to Drive; check connection and authorization") }
     }
     LaunchedEffect(profileSession) { if (store.driveLinked() && !busy) connect(false) }
-    if(token==null) Button(enabled = !busy, onClick = { connect(true) },modifier=Modifier.fillMaxWidth()) {
-        Text(label("الاتصال بحسابي على Drive", "Connect my Drive account"))
+    if (token == null && profileSession == null) {
+        GoogleSupportSignInActions(
+            arabic = arabic,
+            accountLinked = false,
+            registrationAvailable = com.exmore.app.BuildConfig.REGISTERED_ACCOUNTS_ENABLED,
+            enabled = !busy && store.configured() && context is android.app.Activity,
+            forDrive = true,
+        ) { registerAccount ->
+            busy = true
+            message = ""
+            scope.launch {
+                try {
+                    store.signIn(context as android.app.Activity, registerAccount = registerAccount)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    busy = false
+                    throw e
+                } catch (_: Exception) {
+                    busy = false
+                    message = label("لم يكتمل تسجيل الدخول. حاول مرة أخرى.", "Sign-in did not complete. Try again.")
+                    return@launch
+                }
+                connect(true)
+            }
+        }
+        GoogleAccountPrivacyLink(arabic)
+    } else if (token == null) Button(enabled = !busy, onClick = { connect(true) }, modifier = Modifier.fillMaxWidth()) {
+        Text(label("ربط Google Drive", "Connect Google Drive"))
     }
     if (token != null) {
         Text(label("متصل بحساب Google Drive", "Google Drive connected"), color = MaterialTheme.colorScheme.primary)

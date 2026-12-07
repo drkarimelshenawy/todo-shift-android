@@ -1,7 +1,7 @@
 Backup & sync
 
 Backup
-Choose a local document destination or connect your own Google Drive account. Encrypted backups use password-based authenticated AES-GCM encryption. Keep your recovery passphrase; the developer cannot recover it. Automatic backup uses a device-protected copy of the passphrase through Android Keystore. PINs, biometric credentials, Google access tokens and device keys are excluded from exports.
+Save a backup on your device or grant separate permission to connect Google Drive after signing in. Your backups are not sent to the ExMore account directory. Encrypted backups use password-based authenticated AES-GCM encryption. Keep your recovery passphrase; the developer cannot recover it. Automatic backup uses a device-protected copy of the passphrase through Android Keystore. PINs, biometric credentials, Google access tokens and device keys are excluded from exports.
 
 Restore
 The app validates supported formats and integrity before displaying a restore preview. Review selected sections and confirm replacement. Unsupported formats and damaged or incorrectly decrypted archives are rejected.

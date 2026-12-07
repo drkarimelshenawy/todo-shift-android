@@ -2,7 +2,7 @@ name: Verify one-step ExMore Google sign-in
 on:
   push:
     branches: [fix/exmore-google-account-inline-registration]
-    paths: ['.github/workflows/exmore-google-account-inline-qa.yml']
+    paths: [".github/workflows/exmore-google-account-inline-qa.yml", "app/src/main/java/com/exmore/app/cloud/Google*Settings.kt", "app/src/test/java/com/exmore/app/cloud/GoogleSupportSignInActionsTest.kt", "app/src/main/assets/legal/**", "legal/**"]
 permissions:
   contents: read
 jobs:

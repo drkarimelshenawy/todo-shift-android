@@ -1,14 +1,14 @@
 Google Account Data Usage
 
 Sign-in and Drive permission
-Sign-in is optional. ExMore keeps the selected name, email and any available photo URL locally to show the account. It does not ask for your Google password or request access to Gmail or contacts.
+ExMore keeps your account name, email, and photo URL, if available, on your device to display your profile.
 
 A separate Drive grant is limited to drive.appdata. ExMore uses its private app folder for encrypted backup files and sync revisions and does not access other Drive files. The folder may not be visible in the ordinary Drive interface.
 
 Your account privacy
-Sign-in is optional. We use your email address to identify your account and provide support. ExMore stores the selected name, email and any available profile photo URL locally to display your account. ExMore does not ask for your Google password or access Gmail, contacts or other Drive files. Your personal content, notes, vault, financial records and Drive files are not sent to the restricted account registry.
+When you create or switch an ExMore account with Google, we use your verified name and email to identify your account and provide support. ExMore’s restricted account directory stores your name, email, account identifier, app, platform, version, and first and most recent registration dates. Previously linked accounts are not added in the background. You can use ExMore locally without an account, and an unavailable account directory does not block sign-in.
 
-When support registration is available, the Google sign-in screen explains the normal and no-sharing choices before you continue. If you choose the normal Google sign-in, the same credential is used to verify your account through Firebase. The developer's restricted support registry records the verified name and email, a technical account identifier, app, platform, version and first/last registration times. You may choose “Sign in without sharing support details” and still use Google Drive, backup and sync. Existing linked accounts are not submitted in the background without a new sign-in choice. A registry failure does not block sign-in.
+We do not ask for your Google password or access Gmail or contacts. Drive requires separate permission and only gives ExMore access to its own app data folder. The account directory does not contain Drive files, backups, notes, financial records, or vault contents.
 
 Protection and controls
 Drive access tokens remain in memory and are excluded from backups. You may decline authorization, sign out or revoke the grant in your Google Account. Disconnecting does not delete device data or saved backup files. Personal content and Drive files are not sent to the account registry.

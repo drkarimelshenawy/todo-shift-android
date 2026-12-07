@@ -206,7 +206,7 @@ class VaultActivity : FragmentActivity() {
                             key(generation){val unlocked=session
                                 if(unlocked==null) Gate() else VaultUnlockedEntrance(
                                     skip = settingsEntry || moveToken != null || attachmentHandoff != null,
-                                    label = l("خزنة ExMore", "ExMore Vault"),
+                                    subtitle = l("خزنتك الآمنة للبيانات الحساسة", "Your secure vault for sensitive data"),
                                 ){
                                     Records(unlocked,theme){theme=it;prefs.edit().putString("theme",it).apply()}
                                 }

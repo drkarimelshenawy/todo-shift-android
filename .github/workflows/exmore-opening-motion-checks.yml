@@ -1,4 +1,4 @@
-name: ExMore opening motion source verification
+name: Verify both ExMore opening animations
 on:
   push:
     branches: [feat/exmore-animated-opening]
@@ -22,4 +22,4 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon -I tools/premium_qa.init.gradle testDebugUnitTest --tests com.exmore.app.storage.SafePersistenceTest
+      - run: gradle --no-daemon -I tools/premium_qa.init.gradle testDebugUnitTest --tests com.exmore.app.storage.SafePersistenceTest --tests com.exmore.app.vault.VaultSetupFlowTest --tests com.exmore.app.vault.VaultCryptoTest

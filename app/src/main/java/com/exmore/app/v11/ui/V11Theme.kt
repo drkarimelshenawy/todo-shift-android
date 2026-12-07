@@ -24,7 +24,7 @@ fun V11AppThemeProvider(
     val systemDark = isSystemInDarkTheme()
     val colors = androidx.compose.runtime.remember(p, systemDark) { neoColorScheme(p, systemDark) }
     val activity = LocalActivity.current
-    if (applySystemBars) DisposableEffect(activity, colors.primaryContainer, colors.surface) {
+    if (applySystemBars && !LocalExMoreOpeningActive.current) DisposableEffect(activity, colors.primaryContainer, colors.surface) {
         val window = activity?.window
         val legacyBars = window != null && android.os.Build.VERSION.SDK_INT < 35
         val oldStatusColor = window?.statusBarColor

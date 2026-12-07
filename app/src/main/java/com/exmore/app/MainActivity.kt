@@ -122,6 +122,11 @@ class MainActivity : FragmentActivity() {
     private var incoming by mutableStateOf<com.exmore.app.v11.ui.NeoEntry?>(null)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // The system starting surface and the first Compose frame share the same navy;
+            // don't apply Android's separate icon exit animation over the brand motion.
+            splashScreen.setOnExitAnimationListener { it.remove() }
+        }
         ToDoShiftReminder.createChannel(applicationContext)
         if (savedInstanceState?.getBoolean("neo_entry_consumed") != true) {
             incoming = com.exmore.app.v11.ui.NeoEntry.routed(intent, System.nanoTime())
@@ -131,8 +136,13 @@ class MainActivity : FragmentActivity() {
             intent?.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) == true
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF213555), secondary = Color(0xFF4F709C), background = Color(0xFFF7F8FA), surface = Color.White)) {
-                com.exmore.app.v11.ui.ExMoreLaunchFrame(enabled = showOpening && incoming == null) {
-                    V11Home(entry = incoming, onEntryConsumed = { incoming = null })
+                var bootResolved by remember { mutableStateOf(false) }
+                com.exmore.app.v11.ui.ExMoreLaunchFrame(enabled = showOpening && incoming == null, bootResolved = bootResolved) {
+                    V11Home(
+                        entry = incoming,
+                        onEntryConsumed = { incoming = null },
+                        onBootResolved = { bootResolved = it },
+                    )
                 }
             }
         }

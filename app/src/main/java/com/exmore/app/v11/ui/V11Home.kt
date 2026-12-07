@@ -54,6 +54,7 @@ fun V11Home(
     initialTaskId: String? = null,
     entry: NeoEntry? = null,
     onEntryConsumed: () -> Unit = {},
+    onBootResolved: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -174,6 +175,7 @@ fun V11Home(
         }
     }
     val loaded = boot
+    SideEffect { onBootResolved(loaded != null || bootFailure) }
     if (loaded == null) {
         Surface(Modifier.fillMaxSize()) {
             Box(contentAlignment = Alignment.Center) {
@@ -190,9 +192,9 @@ fun V11Home(
                         }
                     }
                 else {
-                    // Display the approved brand artwork only while essential data loads.
-                    // No artificial startup delay; recovery/error actions above stay usable.
-                    ExMoreBootSplash()
+                    // Same artwork as the opening's hold frame, not a second loading screen.
+                    // The main opening paints it already; draw a static fallback for shortcuts/reduced motion.
+                    if (!LocalExMoreOpeningActive.current) ExMoreBootSplash()
                 }
             }
         }

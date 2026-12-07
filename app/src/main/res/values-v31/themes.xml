@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.ToDoShift.Splash" parent="Theme.ToDoShift">
-        <item name="android:windowSplashScreenBackground">#FCFBF8</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/exmore_splash_center</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#FCFBF8</item>
+        <item name="android:windowBackground">@color/exmore_launch_navy</item>
+        <item name="android:statusBarColor">@color/exmore_launch_navy</item>
+        <item name="android:navigationBarColor">@color/exmore_launch_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/exmore_launch_navy</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/exmore_starting_no_icon</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

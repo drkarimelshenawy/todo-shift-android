@@ -144,7 +144,7 @@ class PremiumSettingsUiTest {
                                 done = ack
                             },
                     ) {
-                        NeoAppearanceStudio({}, {})
+                        NeoAppearanceStudio({})
                     }
                 }
             }

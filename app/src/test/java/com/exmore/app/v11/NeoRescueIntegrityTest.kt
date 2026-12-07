@@ -96,11 +96,19 @@ class NeoRescueIntegrityTest {
     }
 
     @Test
-    fun newInstallUsesNeoButExplicitClassicIsPreserved() {
+    fun newInstallAndFormerClassicUseNeoWithoutLosingSharedPreferences() {
         val store = V11UiSettingsStore(context)
         assertEquals(V11Experience.PREMIUM, store.load().experience)
-        store.save(V11UiSettings(experience = V11Experience.CLASSIC))
-        assertEquals(V11Experience.CLASSIC, store.load().experience)
+        val prefs = context.getSharedPreferences("todo_shift_v11_ui", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putString("experience", "CLASSIC").putBoolean("showWorkplaceNames", true).commit()
+        val upgraded = store.load()
+        assertEquals(V11Experience.PREMIUM, upgraded.experience)
+        assertTrue(upgraded.showWorkplaceNames)
+        assertFalse(prefs.contains("experience"))
+        assertTrue(com.exmore.app.v11.ui.NeoSettingsSearch.search("Saved Classic style").none { it.destination == "LEGACY" })
+        assertFalse("LEGACY" in com.exmore.app.v11.ui.NeoSettingsHierarchy.children("ADVANCED"))
+        store.save(upgraded)
+        assertTrue(store.load().showWorkplaceNames)
         assertEquals(NeoBackground.CLASSIC, NeoAppearance().background)
     }
 

@@ -6,6 +6,8 @@ class V11UiSettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("todo_shift_v11_ui", Context.MODE_PRIVATE)
 
     fun load(): V11UiSettings {
+        // Retire only the old mode selector; the rest of this file is shared with NeoLuxury.
+        if (prefs.contains("experience")) prefs.edit().remove("experience").apply()
 
         val highlight =
             enumValue(key = "todayHighlightStyle", default = TodayHighlightStyle.BORDER_TINT)
@@ -26,7 +28,6 @@ class V11UiSettingsStore(context: Context) {
             appTheme = appTheme,
             calendarStyle = calendarStyle,
             widgetTheme = widgetTheme,
-            experience = enumValue("experience", V11Experience.PREMIUM),
             premiumBrightness = enumValue("premiumBrightness", V11PremiumBrightness.SYSTEM),
         )
     }
@@ -42,7 +43,7 @@ class V11UiSettingsStore(context: Context) {
                 .putString("appTheme", settings.appTheme.name)
                 .putString("calendarStyle", settings.calendarStyle.name)
                 .putString("widgetTheme", settings.widgetTheme.name)
-                .putString("experience", settings.experience.name)
+                .remove("experience")
                 .putString("premiumBrightness", settings.premiumBrightness.name)
         check(editor.commit()) { "Unable to save UI settings" }
     }

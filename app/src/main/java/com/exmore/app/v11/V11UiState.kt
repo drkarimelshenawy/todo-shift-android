@@ -30,7 +30,6 @@ enum class V11CalendarStyle {
 }
 
 enum class V11Experience {
-    CLASSIC,
     PREMIUM,
 }
 

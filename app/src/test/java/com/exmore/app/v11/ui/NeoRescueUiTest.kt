@@ -60,7 +60,7 @@ class NeoRescueUiTest {
             ) {
                 V11AppThemeProvider(V11AppTheme.TODO_SHIFT, V11Experience.PREMIUM) {
                     CompositionLocalProvider(LocalV11NeoEnabled provides true) {
-                        NeoAppearanceStudio({}, {})
+                        NeoAppearanceStudio({})
                     }
                 }
             }
@@ -278,7 +278,7 @@ class NeoRescueUiTest {
 
     @Test
     fun appearanceHasVerticalSectionsAndCompactRealPreview() {
-        render { NeoAppearanceStudio({}, {}) }
+        render { NeoAppearanceStudio({}) }
         compose.onNodeWithText("Live preview").assertExists()
         compose.onNodeWithText("Type").assertExists()
         compose.onNodeWithText("Only what you need").assertDoesNotExist()

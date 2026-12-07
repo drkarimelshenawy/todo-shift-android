@@ -356,7 +356,6 @@ fun V11Home(
 
     LaunchedEffect(
         navigation.tab,
-        uiSettings.experience,
         neoAppearance.motion,
         neoAppearance.reduceMotion,
         neoAppearance.palette,
@@ -369,8 +368,7 @@ fun V11Home(
         temporaryFocus,
     ) {
         if (
-            uiSettings.experience == V11Experience.PREMIUM &&
-                neoAppearance.motionMillis > 0 &&
+            neoAppearance.motionMillis > 0 &&
                 !temporaryFocus &&
                 !(neoAppearance.performance == NeoPerformance.AUTO &&
                     (context.getSystemService(android.content.Context.ACTIVITY_SERVICE)
@@ -645,42 +643,18 @@ fun V11Home(
 
     BackHandler(enabled = navigation.canBack) { go { navigation.back() } }
 
-    val sectionTitle =
-        if (uiSettings.experience == V11Experience.PREMIUM) {
-            when {
-                navigation.workplacesOpen -> stringResource(R.string.premium_title_workplaces)
-                navigation.tab == 0 -> stringResource(R.string.premium_nav_calendar)
-                navigation.tab == 1 -> stringResource(R.string.premium_nav_schedules)
-                navigation.tab == 2 -> neoLabel("الملاحظات", "Notes")
-                navigation.tab == 3 -> stringResource(R.string.premium_nav_settings)
-                navigation.tab == 4 -> stringResource(R.string.premium_nav_tasks)
-                else -> stringResource(R.string.premium_nav_calendar)
-            }
-        } else {
-            when {
-                navigation.workplacesOpen -> "أماكن العمل"
-                navigation.tab == 0 -> "التقويم"
-                navigation.tab == 1 -> neoLabel("الإدارة المالية", "Cash Book")
-                navigation.tab == 2 -> neoLabel("الملاحظات", "Notes")
-                navigation.tab == 3 -> "الإعدادات"
-                navigation.tab == 4 -> neoLabel("المهام والملاحظات", "Tasks & Notes")
-                else -> "التقويم"
-            }
-        }
-
     NeoEnvironment(
         appearance = neoAppearance,
-        enabled = uiSettings.experience == V11Experience.PREMIUM,
+        enabled = true,
         onChange = { value -> saveAppearance(value) },
     ) {
         V11AppThemeProvider(
             theme = uiSettings.appTheme,
-            experience = uiSettings.experience,
             premiumBrightness = uiSettings.premiumBrightness,
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalNeoShellPageHeader provides
-                    (uiSettings.experience == V11Experience.PREMIUM && navigation.featureOpen && navigation.feature !in setOf("ABOUT", "LEGAL")),
+                    (navigation.featureOpen && navigation.feature !in setOf("ABOUT", "LEGAL")),
                 LocalNeoLeaveGate provides leaveGate,
                 LocalNeoAppearanceCommit provides { value, done -> saveAppearance(value, done) },
                 LocalNeoOpenNoteTask provides {taskId -> pendingTaskAction="open";pendingTaskId=taskId;navigation.selectTab(4)},
@@ -702,7 +676,7 @@ fun V11Home(
                         saveDb(next, completed = completed)
                     },
                 LocalNeoEditorWriteState provides NeoEditorWriteState(writeBusy, writeFailure, showWriteProgress),
-                LocalV11NeoEnabled provides (uiSettings.experience == V11Experience.PREMIUM),
+                LocalV11NeoEnabled provides true,
                 LocalNeoFeatures provides
                     NeoFeatureNavigator { id, owner ->
                         go {
@@ -809,7 +783,6 @@ fun V11Home(
                                             else -> "Settings"
                                         },
                                 title =
-                                    if (uiSettings.experience == V11Experience.PREMIUM)
                                         when {
                                             navigation.featureOpen ->
                                                 NeoFeatureCatalog.get(navigation.feature)?.let {
@@ -822,8 +795,7 @@ fun V11Home(
                                             navigation.tab == 2 -> neoLabel("الملاحظات", "Notes")
                                             navigation.tab == 3 -> neoLabel("الإعدادات", "Settings")
                                             else -> neoLabel("المهام", "Tasks")
-                                        }
-                                    else sectionTitle,
+                                        },
                                 showMoneyAction =
                                     navigation.tab == 1 && navigation.isRoot && accountsUnlocked,
                                 moneyVisible = moneyVisible,
@@ -834,7 +806,6 @@ fun V11Home(
                     bottomBar = {
                         if (!standaloneInfo) Column {
                             if (showWriteProgress) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                        if (uiSettings.experience == V11Experience.PREMIUM) {
                             V11PremiumBottomBar(
                                 selectedTab = navigation.tab,
                                 onSelectTab = { destination ->
@@ -847,20 +818,6 @@ fun V11Home(
                                     }
                                 },
                             )
-                        } else {
-                            V11HeroBottomBar(
-                                selectedTab = navigation.tab,
-                                onSelectTab = { destination ->
-                                    go {
-                                        pendingTaskAction = null
-                                        pendingTaskId = null
-                                        calendarAction = null
-                                        requestedFinanceSection = null
-                                        navigation.selectTab(destination)
-                                    }
-                                },
-                            )
-                        }
                         }
                     },
                 ) { padding ->
@@ -869,8 +826,7 @@ fun V11Home(
                             Modifier.fillMaxSize()
                                 .padding(padding)
                                 .then(
-                                    if (uiSettings.experience == V11Experience.PREMIUM)
-                                        Modifier.graphicsLayer {
+                                    Modifier.graphicsLayer {
                                             alpha = navigationFrame.alpha
                                             translationX = navigationFrame.x * size.width
                                             translationY = navigationFrame.y * size.height
@@ -879,11 +835,9 @@ fun V11Home(
                                             rotationY = navigationFrame.rotationY
                                             cameraDistance = 12f * density
                                         }
-                                    else Modifier
                                 )
                     ) {
-                        if (uiSettings.experience == V11Experience.PREMIUM)
-                            Neo4Atmosphere(Modifier.matchParentSize())
+                        Neo4Atmosphere(Modifier.matchParentSize())
                         routeState.SaveableStateProvider(navigation.stateKey) {
                             if (navigation.featureOpen) {
                                 BackHandler { navigation.back() }
@@ -1058,17 +1012,15 @@ fun V11Home(
                                         )
 
                                     3 ->
-                                        V11MoreScreen(
-                                            workplaces = oldData.workplaces,
+                                        NeoRescueSettings(
                                             financeAuthorized = financialAccess,
                                             onAccountsUnlocked = { accountsUnlocked = true },
                                             onNeoRestored = { state -> adoptRestore(state) },
                                             db = db,
                                             uiSettings = uiSettings,
-                                            moneyVisible = moneyVisible,
                                             securitySettings = securitySettings,
                                             securityStore = securityStore,
-                                            onSecuritySettingsChange = {
+                                            onSecurityChange = {
                                                 securitySettings = it
 
                                                 moneyVisible = !it.hideAmounts
@@ -1078,10 +1030,7 @@ fun V11Home(
                                                         (it.mode == V11LockMode.NONE &&
                                                             !it.biometricEnabled)
                                             },
-                                            onDatabaseRestored = { saveDb(it) },
-                                            onUiSettingsChange = { saveUi(it) },
-                                            onToggleMoney = { moneyVisible = !moneyVisible },
-                                            onOpenWorkplaces = { navigation.openWorkplaces() },
+                                            onUiChange = { saveUi(it) },
                                         )
 
                                     4 ->
@@ -1153,157 +1102,6 @@ fun V11Home(
 }
 
 @Composable
-private fun V11HeroBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
-    // Keep the approved five destinations at stable physical positions.
-    // Arabic text remains shaped by its own content; language alone never
-    // reverses where Calendar, Tasks, Salary, Cash Book and Settings sit.
-    CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalLayoutDirection provides
-            androidx.compose.ui.unit.LayoutDirection.Ltr
-    ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 8.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .navigationBarsPadding()
-                    .height(82.dp)
-                    .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            V11BottomDestination(
-                modifier = Modifier.weight(1f),
-                label = neoLiteral("الإدارة المالية", "Cash Book"),
-                selected = selectedTab == 1,
-                onClick = { onSelectTab(1) },
-                icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
-            )
-
-            V11BottomDestination(
-                modifier = Modifier.weight(1f),
-                label = neoLiteral("المهام", "Tasks"),
-                selected = selectedTab == 4,
-                onClick = { onSelectTab(4) },
-                icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
-            )
-
-            V11CalendarHeroDestination(
-                modifier = Modifier.weight(1.15f),
-                selected = selectedTab == 0,
-                onClick = { onSelectTab(0) },
-            )
-
-            V11BottomDestination(
-                modifier = Modifier.weight(1f),
-                label = neoLiteral("الملاحظات", "Notes"),
-                selected = selectedTab == 2,
-                onClick = { onSelectTab(2) },
-                icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-            )
-
-            V11BottomDestination(
-                modifier = Modifier.weight(1f),
-                label = neoLiteral("الإعدادات", "Settings"),
-                selected = selectedTab == 3,
-                onClick = { onSelectTab(3) },
-                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-            )
-        }
-    }
-    }
-}
-
-@Composable
-private fun V11BottomDestination(
-    modifier: Modifier = Modifier,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-) {
-    val color =
-        if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant
-
-    TextButton(
-        modifier = modifier.fillMaxHeight(),
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            CompositionLocalProvider(LocalContentColor provides color) {
-                Box(modifier = Modifier.size(25.dp), contentAlignment = Alignment.Center) { icon() }
-            }
-
-            Spacer(Modifier.height(3.dp))
-
-            Text(
-                text = label,
-                color = color,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun V11CalendarHeroDestination(
-    modifier: Modifier = Modifier,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    TextButton(
-        modifier = modifier.fillMaxHeight(),
-        onClick = onClick,
-        contentPadding = PaddingValues(0.dp),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Surface(
-                modifier = Modifier.size(if (selected) 54.dp else 50.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-                color =
-                    if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.primaryContainer,
-                shadowElevation = if (selected) 7.dp else 3.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.CalendarMonth,
-                        contentDescription = neoLiteral("التقويم", "Calendar"),
-                        modifier = Modifier.size(28.dp),
-                        tint =
-                            if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(2.dp))
-
-            Text(
-                neoLiteral("التقويم", "Calendar"),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 private fun V11GlobalHeader(
     title: String,
     showMoneyAction: Boolean = false,
@@ -1317,78 +1115,21 @@ private fun V11GlobalHeader(
     featureDestination: String = "",
     onBack: (() -> Unit)? = null,
 ) {
-    if (LocalV11NeoEnabled.current) {
-        val p = LocalNeoAppearance.current
-        Neo4CompactHeader(
-            title,
-            calendarActions,
-            showMoneyAction,
-            moneyVisible,
-            onToggleMoney,
-            onToday,
-            onAdd,
-            onManage,
-            false,
-            onOverview,
-            featureDestination,
-            onBack,
-        )
-        return
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-        shadowElevation = 1.dp,
-    ) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .then(
-                        if (LocalV11NeoEnabled.current) Modifier.heightIn(min = 64.dp)
-                        else Modifier.height(64.dp)
-                    )
-                    .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.foundation.Image(
-                painter = painterResource(R.drawable.exmore_header_icon),
-                contentDescription = "ExMore",
-                modifier = Modifier.size(40.dp).exMoreLaunchLogoAnchor().clip(MaterialTheme.shapes.medium),
-            )
+    Neo4CompactHeader(
+        title,
+        calendarActions,
+        showMoneyAction,
+        moneyVisible,
+        onToggleMoney,
+        onToday,
+        onAdd,
+        onManage,
+        false,
+        onOverview,
+        featureDestination,
+        onBack,
+    )
 
-            Spacer(Modifier.width(10.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "ExMore — Life Planner",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 1,
-                )
-
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-
-            if (showMoneyAction) {
-                IconButton(onClick = onToggleMoney) {
-                    Icon(
-                        imageVector =
-                            if (moneyVisible) Icons.Default.Visibility
-                            else Icons.Default.VisibilityOff,
-                        contentDescription =
-                            if (moneyVisible) neoLiteral("إخفاء المبالغ", "Hide amounts")
-                            else neoLiteral("إظهار المبالغ", "Show amounts"),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

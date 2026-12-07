@@ -34,7 +34,6 @@ enum class NeoStudioSection {
 @Composable
 fun NeoAppearanceStudio(
     onBack: () -> Unit,
-    onClassic: () -> Unit,
     initialSection: NeoStudioSection = NeoStudioSection.THEMES,
 ) {
     val saved = LocalNeoAppearance.current

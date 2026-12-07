@@ -113,14 +113,16 @@ private fun NeoRescueSettingsContent(
     initialPage: String = "HOME",
     onBack: () -> Unit = {},
 ) {
-    var page by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
+    var savedPage by rememberSaveable(initialPage) { mutableStateOf(initialPage) }
+    // A restored navigation state may still reference the removed settings screen.
+    val page = if (savedPage == "LEGACY") "ADVANCED_GROUP" else savedPage
     var query by rememberSaveable { mutableStateOf("") }
     val nav = LocalNeoFeatures.current
     val p = LocalNeoAppearance.current
     val update = LocalNeoOnChange.current
     fun back() {
         if (initialPage == "HOME" && page != "HOME") {
-            page = if(page == "SHORTCUTS") "HOME" else NeoSettingsHierarchy.parent(page)
+            savedPage = if(page == "SHORTCUTS") "HOME" else NeoSettingsHierarchy.parent(page)
         } else onBack()
     }
     BackHandler(page != "HOME") { back() }
@@ -140,10 +142,6 @@ private fun NeoRescueSettingsContent(
         "APPEARANCE" -> {
             NeoAppearanceStudio(
                 onBack = { back() },
-                onClassic = {
-                    onUiChange(uiSettings.copy(experience = V11Experience.CLASSIC))
-                    back()
-                },
             )
             return
         }
@@ -259,9 +257,9 @@ private fun NeoRescueSettingsContent(
                     }
                     NeoSettingsCompactTile(id, neoLabel(ar, en), summaries[index], icons[index]) {
                         when (id) {
-                            "SHORTCUTS" -> page = id
+                            "SHORTCUTS" -> savedPage = id
                             "NOTIFICATIONS", "WIDGETS", "SECURITY", "VAULT_SETTINGS", "ABOUT" -> nav.open(id)
-                            else -> page = "${id}_GROUP"
+                            else -> savedPage = "${id}_GROUP"
                         }
                     }
                 }
@@ -279,7 +277,7 @@ private fun NeoRescueSettingsContent(
                     val groupNames = neoSettingsGroupNames(result.group)
                     Column(
                         Modifier.fillMaxWidth()
-                            .clickable { if(result.destination == "SHORTCUTS") page = "SHORTCUTS" else nav.open(result.destination) }
+                            .clickable { if(result.destination == "SHORTCUTS") savedPage = "SHORTCUTS" else nav.open(result.destination) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -308,7 +306,7 @@ private fun NeoRescueSettingsContent(
             if (page == "SECTIONS_GROUP") {
                 NeoSettingsHierarchy.sectionGroups.forEach { id ->
                     val names = neoSettingsGroupNames(id)
-                    NeoSettingsRow(neoLabel(names.first, names.second)) { page = "${id}_GROUP" }
+                    NeoSettingsRow(neoLabel(names.first, names.second)) { savedPage = "${id}_GROUP" }
                 }
             } else if (page.endsWith("_GROUP")) {
                 if (groupId == "CASHBOOK") Text(
@@ -326,7 +324,7 @@ private fun NeoRescueSettingsContent(
                  NeoSettingsHierarchy.children(groupId).forEach { id ->
                     val row = NeoFeatureCatalog.get(id)
                     if (row != null) NeoSettingsRow(neoLabel(row.ar, row.en)) {
-                        if (id in NeoSettingsHierarchy.inlinePages) page = id
+                        if (id in NeoSettingsHierarchy.inlinePages) savedPage = id
                         else nav.open(id)
                     }
                 }
@@ -431,22 +429,6 @@ private fun NeoRescueSettingsContent(
                                     )
                                 )
                             }
-                        }
-                    }
-                    "LEGACY" -> {
-                        Text(
-                            neoLabel(
-                                "تُحفظ إعدادات Classic بشكل مستقل",
-                                "Classic preferences remain stored independently",
-                            )
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                onUiChange(uiSettings.copy(experience = V11Experience.CLASSIC))
-                                back()
-                            }
-                        ) {
-                            Text(neoLabel("فتح Classic", "Open Classic"))
                         }
                     }
 

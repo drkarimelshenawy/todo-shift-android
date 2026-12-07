@@ -86,7 +86,6 @@ object NeoSettingsSearch {
         hit("الورق المسطر", "Ruled note paper", "NOTES_PREFERENCES", "NOTES", "سطور مستند"),
         hit("سلة مهملات الملاحظات", "Notes trash retention", "NOTES_PREFERENCES", "NOTES", "الحذف التلقائي"),
         hit("شاشة بداية التطبيق", "Default start screen", "LAUNCH", "APPEARANCE", "البداية"),
-        hit("المظهر الكلاسيكي المحفوظ", "Saved Classic style", "LEGACY", "ADVANCED", "classic original"),
         hit("الترحيب في المهام", "Greeting in tasks", "TASK_OVERVIEW", "TASKS", "welcome"),
         hit("فتح ملخص المهام تلقائيا", "Expand task overview", "TASK_OVERVIEW", "TASKS", "dashboard")
     )

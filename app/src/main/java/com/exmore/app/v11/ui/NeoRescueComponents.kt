@@ -210,13 +210,6 @@ object NeoFeatureCatalog {
                 "NOTES",
                 "الخطوط الخلفيات الورق المسطر حذف سلة المهملات notes fonts background trash",
             ),
-            NeoFeature(
-                "LEGACY",
-                "المظهر الكلاسيكي المحفوظ",
-                "Saved Classic preferences",
-                "Settings",
-                "ADVANCED",
-            ),
         )
 
     fun search(query: String) =
@@ -257,7 +250,7 @@ object NeoSettingsHierarchy {
     val inlinePages = setOf(
         "CALENDAR_DISPLAY", "FIRST_WEEKDAY", "TODAY_STYLE", "PAINT_STYLE",
         "TASK_OVERVIEW", "NOTES_PREFERENCES", "FINANCE_DISPLAY",
-        "LAUNCH", "PERFORMANCE", "LEGACY", "ABOUT",
+        "LAUNCH", "PERFORMANCE", "ABOUT",
     )
 
     fun children(group: String): List<String> = when (group) {
@@ -269,7 +262,7 @@ object NeoSettingsHierarchy {
         "CASHBOOK" -> listOf("FINANCE_DISPLAY")
         "DATA" -> listOf("BACKUP", "HEALTH", "STORAGE")
         "SECURITY" -> listOf("LEGAL")
-        "ADVANCED" -> listOf("PERFORMANCE", "USAGE", "LEGACY")
+        "ADVANCED" -> listOf("PERFORMANCE", "USAGE")
         else -> emptyList()
     }
 
@@ -280,7 +273,7 @@ object NeoSettingsHierarchy {
         "TASK_NOTES", "NOTES_PREFERENCES" -> "NOTES_GROUP"
         "FINANCE_DISPLAY" -> "CASHBOOK_GROUP"
         "LAUNCH" -> "APPEARANCE_GROUP"
-        "PERFORMANCE", "LEGACY" -> "ADVANCED_GROUP"
+        "PERFORMANCE" -> "ADVANCED_GROUP"
         "ABOUT" -> "HOME"
         else -> "HOME"
     }

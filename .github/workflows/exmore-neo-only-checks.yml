@@ -1,0 +1,39 @@
+name: ExMore NeoLuxury-only regressions
+on:
+  push:
+    branches: [fix/exmore-retire-classic-mode]
+    paths: ['.github/workflows/exmore-neo-only-checks.yml', 'app/src/**']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the Classic-only entry points and preserve shared storage
+        run: |
+          ! git grep -nE 'V11Experience\.CLASSIC|Open Classic|Saved Classic preferences|premium_settings_classic|V11MoreScreen' -- app/src/main
+          git diff --exit-code 0ccf158ba8e24b3153c1073d160be89176706a33 HEAD -- app/src/main/java/com/exmore/app/data app/src/main/java/com/exmore/app/backup app/src/main/java/com/exmore/app/vault
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify saved Classic preference migration and NeoLuxury screens
+        run: |
+          gradle --no-daemon -I tools/premium_qa.init.gradle testDebugUnitTest \
+            --tests com.exmore.app.v11.NeoRescueIntegrityTest \
+            --tests com.exmore.app.v11.ui.NeoRescueUiTest \
+            --tests com.exmore.app.v11.ui.PremiumSettingsUiTest \
+            --tests com.exmore.app.v11.ui.PremiumNavigationActivityTest \
+            --tests com.exmore.app.v11.ui.CalendarUiRegressionTest \
+            --tests com.exmore.app.storage.SafePersistenceTest

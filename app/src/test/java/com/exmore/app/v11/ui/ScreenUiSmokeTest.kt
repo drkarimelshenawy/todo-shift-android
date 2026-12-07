@@ -52,7 +52,7 @@ class ScreenUiSmokeTest {
         val context = RuntimeEnvironment.getApplication()
         val store = NeoAppearanceStore(context)
         val before = store.load()
-        render { NeoAppearanceStudio({}, {}) }
+        render { NeoAppearanceStudio({}) }
         compose.onNodeWithText("Preview default appearance").performScrollTo().performClick()
         compose.onNodeWithText("Discard").performClick()
         assertEquals(before, store.load())

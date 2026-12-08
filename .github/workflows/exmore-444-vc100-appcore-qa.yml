@@ -97,7 +97,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
           grep -q "package: name='com.exmore.app' versionCode='100' versionName='4.4.4'" delivery/APK-BADGING.txt
           grep -q "application-label:'ExMore - Life Planner'" delivery/APK-BADGING.txt
-          cp "$APK" delivery/ExMore-4.4.4-vc100-APPCORE-QA-CANDIDATE.apk
+          cp "$APK" delivery/ExMore.apk
           sha256sum delivery/*.apk > delivery/SHA256SUMS
           git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
           cp "$RUNNER_TEMP/original-certificate.txt" delivery/ORIGINAL-CERTIFICATE.txt
@@ -162,13 +162,13 @@ jobs:
           grep -Fx "$GITHUB_SHA" delivery/SOURCE-COMMIT.txt
           # SHA256SUMS contains delivery/ prefixes; verify from workspace, not inside delivery.
           sha256sum -c delivery/SHA256SUMS
-          apk=delivery/ExMore-4.4.4-vc100-APPCORE-QA-CANDIDATE.apk
+          apk=delivery/ExMore.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" > delivery/STAGE-SIGNATURE.txt
           grep -qi "$SIGNER" delivery/STAGE-SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > delivery/STAGE-BADGING.txt
           grep -q "package: name='com.exmore.app' versionCode='100' versionName='4.4.4'" delivery/STAGE-BADGING.txt
           grep -q "application-label:'ExMore - Life Planner'" delivery/STAGE-BADGING.txt
-          (cd delivery && sha256sum ExMore-4.4.4-vc100-APPCORE-QA-CANDIDATE.apk > APK-SHA256SUMS)
+          (cd delivery && sha256sum ExMore.apk > APK-SHA256SUMS)
       - name: Stage public QA release for AppCore discovery only
         shell: bash
         run: |
@@ -178,8 +178,8 @@ jobs:
             exit 1
           fi
           cd delivery
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false --title "ExMore 4.4.4 (100) — APPCORE QA ONLY" --notes "Original-key signed QA candidate from verified run $GITHUB_RUN_ID / $GITHUB_SHA. Combines Lighting & Colors and fixes folder rows in list/details view. AppCore discovery only; physical acceptance pending; no distribution or live registry activation."
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ExMore-4.4.4-vc100-APPCORE-QA-CANDIDATE.apk APK-SHA256SUMS SOURCE-COMMIT.txt STAGE-SIGNATURE.txt STAGE-BADGING.txt
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false --title "ExMore 4.4.4 (100) — APPCORE QA ONLY" --notes "Original-key signed QA candidate from verified run $GITHUB_RUN_ID / $GITHUB_SHA. Combines Lighting & Colors and fixes folder rows in list/details view. Latest GitHub upload for inspection only. AppCore discovery only; physical acceptance pending; no AppCore rollout or live registry activation."
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ExMore.apk APK-SHA256SUMS SOURCE-COMMIT.txt STAGE-SIGNATURE.txt STAGE-BADGING.txt
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
           hash=$(cut -d' ' -f1 APK-SHA256SUMS)
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg digest "sha256:$hash" '.draft==false and .prerelease==false and any(.assets[]; .name=="ExMore-4.4.4-vc100-APPCORE-QA-CANDIDATE.apk" and .state=="uploaded" and .digest==$digest)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg digest "sha256:$hash" '.draft==false and .prerelease==false and any(.assets[]; .name=="ExMore.apk" and .state=="uploaded" and .digest==$digest)' >/dev/null

@@ -3,7 +3,7 @@ name: ExMore 4.4.4 original-key QA + AppCore discovery
 on:
   push:
     branches: [release/exmore-4.4.4-vc100-appcore]
-    paths: ['.github/workflows/exmore-4418-vc100-appcore-qa.yml']
+    paths: ['.github/workflows/exmore-444-vc100-appcore-qa.yml']
   workflow_dispatch:
 permissions:
   contents: read

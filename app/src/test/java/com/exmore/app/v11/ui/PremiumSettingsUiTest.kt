@@ -152,25 +152,23 @@ class PremiumSettingsUiTest {
                 }
             }
         }
-        compose.onNodeWithText("Colors").performClick()
-        compose
-            .onNodeWithText("Custom accent #RRGGBB")
-            .performScrollTo()
-            .performTextInput("#123456")
+        compose.onNodeWithTag("studio-choice-Lighting").performScrollTo().performClick()
+        compose.onNodeWithTag("studio-option-Lighting-AMOLED Black").performScrollTo().performClick()
         compose.runOnIdle { gate.request { navigated++ } }
         compose.onNodeWithText("Apply and leave").performClick()
         compose.runOnIdle {
             assertEquals(0, navigated)
-            assertEquals("", store.load().accentHex)
+            assertEquals(NeoBrightness.SYSTEM, store.load().brightness)
+            assertEquals(NeoBrightness.AMOLED, requested?.brightness)
         }
-        compose.onNodeWithText("#123456").assertExists()
+        compose.onNodeWithText("AMOLED Black").assertExists()
         compose.runOnIdle {
             store.save(requested!!)
             p.value = requested!!
             done!!()
         }
         assertEquals(1, navigated)
-        assertEquals("#123456", store.load().accentHex)
+        assertEquals(NeoBrightness.AMOLED, store.load().brightness)
     }
 
     @Test

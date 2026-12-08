@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.platform.app.InstrumentationRegistry
 import com.exmore.app.MainActivity
@@ -111,27 +114,29 @@ class PremiumNavigationActivityTest {
     }
 
     @Test
-    fun invalidRawAccentIsGuardedOnTabSwitchAndDiscardActuallyLeavesStudio() {
+    fun lightingDraftSurvivesRecreationAndDiscardActuallyLeavesStudio() {
         ui.click("Settings")
         ui.click("Appearance & Design")
         ui.click("Appearance Studio")
         compose.onAllNodesWithText("Appearance Studio").assertCountEquals(1)
         compose.onAllNodesWithContentDescription("Back").assertCountEquals(1)
-        ui.click("Colors")
-        ui.input("Custom accent #RRGGBB", "#12")
+        ui.await("Lighting & Colors")
+        compose.onNodeWithTag("studio-choice-Lighting").performScrollTo().performClick()
+        compose.onNodeWithTag("studio-option-Lighting-AMOLED Black").performScrollTo().performClick()
         compose.activityRule.scenario.recreate()
-        ui.await("#12")
+        ui.await("AMOLED Black")
         ui.click("Tasks")
         ui.await("Discard preview changes?")
         assertTrue(ui.selected("Settings"))
         ui.click("Keep editing")
-        assertTrue(ui.has("#12"))
+        assertTrue(ui.has("AMOLED Black"))
         ui.click("Tasks")
         ui.await("Discard preview changes?")
         ui.click("Discard")
         ui.until { ui.selected("Tasks") }
         ui.await("Add task")
         assertFalse(ui.has("Appearance Studio"))
+        assertEquals(NeoBrightness.SYSTEM, NeoAppearanceStore(RuntimeEnvironment.getApplication()).load().brightness)
     }
 
     @Test

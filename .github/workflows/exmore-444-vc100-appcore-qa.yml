@@ -1,4 +1,4 @@
-# Validate the synchronized 4.4.4 candidate manifest against the packaged identity.
+# Sign the consolidated ExMore 4.4.4 build 100; stage for discovery, not rollout.
 name: ExMore 4.4.4 original-key QA + AppCore discovery
 on:
   push:

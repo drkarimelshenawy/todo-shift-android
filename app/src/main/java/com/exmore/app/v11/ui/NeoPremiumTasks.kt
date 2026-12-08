@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.exmore.app.data.Workplace
@@ -1194,7 +1195,8 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                                         deleteFolderId=entry.value.id
                                     else pendingUnlockFolder=entry.value.id
                                 },
-                                modifier=Modifier.fillMaxWidth()
+                                modifier=Modifier.fillMaxWidth(),
+                                asRow=true
                             )
                         } else {
                         val note=(entry as NeoNoteLibraryEntry.Note).value
@@ -1643,7 +1645,7 @@ private fun NeoNoteCardMenu(
 }
 
 @Composable
-private fun NeoNoteFolderCard(
+internal fun NeoNoteFolderCard(
     folder:NeoSmartStore.NoteFolder,
     count:Int,
     onOpen:()->Unit,
@@ -1651,7 +1653,8 @@ private fun NeoNoteFolderCard(
     onChild:()->Unit,
     onMove:()->Unit,
     onDelete:()->Unit,
-    modifier:Modifier=Modifier
+    modifier:Modifier=Modifier,
+    asRow:Boolean=false
 ) {
     var menu by remember {mutableStateOf(false)}
     val accent=remember(folder.color) {
@@ -1660,6 +1663,62 @@ private fun NeoNoteFolderCard(
     // Keep the folder tab on the leading edge in both Arabic and English.
     // Avoid a tall, saturated block: a subtle paper-like body lets the title lead.
     val folderSurface=MaterialTheme.colorScheme.surfaceContainerLow
+    val folderIcon=if(folder.locked) Icons.Rounded.Lock else Icons.Rounded.Folder
+    val subtitle=if(count<0) neoLabel("مقفول","Locked") else neoLabel("$count عنصر","$count items")
+    val options: @Composable (Modifier) -> Unit = { buttonModifier ->
+        Box {
+            IconButton(onClick={menu=true},modifier=buttonModifier) {
+                Icon(Icons.Rounded.MoreVert,neoLabel("خيارات المجلد","Folder options"),
+                    tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            NeoLocalizedMenu(expanded=menu,onDismissRequest={menu=false}) {
+                DropdownMenuItem(text={Text(neoLabel("فتح","Open"))},
+                    leadingIcon={Icon(Icons.Rounded.FolderOpen,contentDescription=null)},
+                    onClick={menu=false;onOpen()})
+                DropdownMenuItem(text={Text(neoLabel("تعديل الاسم واللون والقفل",
+                    "Edit name, color and lock"))},
+                    leadingIcon={Icon(Icons.Rounded.Edit,contentDescription=null)},
+                    onClick={menu=false;onEdit()})
+                DropdownMenuItem(text={Text(neoLabel("مجلد فرعي جديد","New subfolder"))},
+                    leadingIcon={Icon(Icons.Rounded.CreateNewFolder,contentDescription=null)},
+                    onClick={menu=false;onChild()})
+                DropdownMenuItem(text={Text(neoLabel("نقل المجلد","Move folder"))},
+                    leadingIcon={Icon(Icons.Rounded.DriveFileMove,contentDescription=null)},
+                    onClick={menu=false;onMove()})
+                HorizontalDivider()
+                DropdownMenuItem(text={Text(neoLabel("حذف المجلد (مع حفظ المحتوى)",
+                    "Delete folder (keep contents)"))},
+                    leadingIcon={Icon(Icons.Rounded.DeleteOutline,contentDescription=null)},
+                    onClick={menu=false;onDelete()})
+            }
+        }
+    }
+    if(asRow) {
+        // LazyColumn rows are measured with unbounded height: size the row to
+        // its content, rather than using the grid card's vertical weight.
+        Surface(
+            modifier=modifier.fillMaxWidth(),
+            color=folderSurface,contentColor=MaterialTheme.colorScheme.onSurface,
+            shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=0.65f)),
+            shadowElevation=1.dp,onClick=onOpen
+        ) {
+            Row(Modifier.fillMaxWidth().heightIn(min=68.dp)
+                .padding(start=12.dp,end=6.dp,top=8.dp,bottom=8.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Icon(folderIcon,contentDescription=null,modifier=Modifier.size(22.dp),tint=accent)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text(folder.name,maxLines=2,overflow=TextOverflow.Ellipsis,
+                        style=MaterialTheme.typography.titleSmall)
+                    Text(subtitle,style=MaterialTheme.typography.labelSmall,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                options(Modifier.size(48.dp))
+            }
+        }
+        return
+    }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(0.dp)) {
         Surface(
             modifier=Modifier.padding(start=12.dp).width(48.dp).height(8.dp),
@@ -1677,41 +1736,14 @@ private fun NeoNoteFolderCard(
             Column(Modifier.fillMaxSize().padding(12.dp),
                 verticalArrangement=Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                    Icon(if(folder.locked) Icons.Rounded.Lock else Icons.Rounded.Folder,
-                        contentDescription=null,modifier=Modifier.size(20.dp),tint=accent)
+                    Icon(folderIcon,contentDescription=null,modifier=Modifier.size(20.dp),tint=accent)
                     Spacer(Modifier.weight(1f))
-                    Box {
-                        IconButton(onClick={menu=true},modifier=Modifier.size(36.dp)) {
-                            Icon(Icons.Rounded.MoreVert,neoLabel("خيارات المجلد","Folder options"),
-                                tint=MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        NeoLocalizedMenu(expanded=menu,onDismissRequest={menu=false}) {
-                            DropdownMenuItem(text={Text(neoLabel("فتح","Open"))},
-                                leadingIcon={Icon(Icons.Rounded.FolderOpen,contentDescription=null)},
-                                onClick={menu=false;onOpen()})
-                            DropdownMenuItem(text={Text(neoLabel("تعديل الاسم واللون والقفل",
-                                "Edit name, color and lock"))},
-                                leadingIcon={Icon(Icons.Rounded.Edit,contentDescription=null)},
-                                onClick={menu=false;onEdit()})
-                            DropdownMenuItem(text={Text(neoLabel("مجلد فرعي جديد","New subfolder"))},
-                                leadingIcon={Icon(Icons.Rounded.CreateNewFolder,contentDescription=null)},
-                                onClick={menu=false;onChild()})
-                            DropdownMenuItem(text={Text(neoLabel("نقل المجلد","Move folder"))},
-                                leadingIcon={Icon(Icons.Rounded.DriveFileMove,contentDescription=null)},
-                                onClick={menu=false;onMove()})
-                            HorizontalDivider()
-                            DropdownMenuItem(text={Text(neoLabel("حذف المجلد (مع حفظ المحتوى)",
-                                "Delete folder (keep contents)"))},
-                                leadingIcon={Icon(Icons.Rounded.DeleteOutline,contentDescription=null)},
-                                onClick={menu=false;onDelete()})
-                        }
-                    }
+                    options(Modifier.size(36.dp))
                 }
                 Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
                     Text(folder.name,maxLines=2,
                         style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurface)
-                    Text(if(count<0) neoLabel("مقفول","Locked")
-                        else neoLabel("$count عنصر","$count items"),
+                    Text(subtitle,
                         style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

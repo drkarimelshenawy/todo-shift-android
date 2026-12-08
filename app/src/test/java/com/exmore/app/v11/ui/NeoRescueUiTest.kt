@@ -65,9 +65,9 @@ class NeoRescueUiTest {
                 }
             }
         }
-        compose.onAllNodesWithText("Identity")[0].performClick()
-        compose.onNodeWithText("Follow system").performScrollTo().performClick()
-        compose.onNodeWithText("Dark").performClick()
+        compose.onAllNodesWithText("Lighting & Colors")[0].performClick()
+        compose.onNodeWithText("Auto").performScrollTo().performClick()
+        compose.onNodeWithText("Dark Blue").performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.runOnIdle { assertNull(applied) }
         compose.onNodeWithText("Apply").performClick()
@@ -282,8 +282,8 @@ class NeoRescueUiTest {
         compose.onNodeWithText("Live preview").assertExists()
         compose.onNodeWithText("Type").assertExists()
         compose.onNodeWithText("Only what you need").assertDoesNotExist()
-        compose.onAllNodesWithText("Identity")[0].performClick()
-        compose.onNodeWithText("Brightness").assertExists()
+        compose.onAllNodesWithText("Lighting & Colors")[0].performClick()
+        compose.onNodeWithText("Lighting").assertExists()
     }
 
     @Test

@@ -48,13 +48,15 @@ fun neoContrastAccent(raw: Color, dark: Boolean): Color {
 internal fun neoInkOn(fill: Color): Color =
     if (fill.luminance() > 0.17913f) Color.Black else Color.White
 
-fun neoColorScheme(p: NeoAppearance, systemDark: Boolean): ColorScheme {
+fun neoColorScheme(appearance: NeoAppearance, systemDark: Boolean): ColorScheme {
     val dark =
-        when (p.brightness) {
+        when (appearance.brightness) {
             NeoBrightness.SYSTEM -> systemDark
             NeoBrightness.LIGHT -> false
             else -> true
         }
+    // Keep the saved light variant for the next switch to light mode.
+    val p = if (dark) appearance.copy(palette = NeoPalette.CHAMPAGNE_GOLD, accentHex = "", intensity = NeoAppearance().intensity) else appearance
     // True AMOLED black remains the canvas; foreground surfaces must never blend into it.
     val amoled = p.brightness == NeoBrightness.AMOLED
     val jade = p.palette == NeoPalette.NILE_JADE

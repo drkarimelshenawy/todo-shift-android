@@ -71,11 +71,24 @@ class NeoThemeDeviceTest {
             tab(settings).performClick()
             rule.onNodeWithText(if (arabic) "المظهر والتصميم" else "Appearance & Design").performScrollTo().performClick()
             rule.onNodeWithText(if (arabic) "إخفاء المعاينة" else "Hide preview").performScrollTo().performClick()
-            val selector = if (brightness == NeoBrightness.DARK) {
-                "Dark Blue"
-            } else "Neo Luxury"
-            rule.onAllNodesWithText(selector).onFirst().performScrollTo().performClick()
-            rule.onNodeWithText(name).performClick()
+            val selector = when (brightness) {
+                NeoBrightness.DARK -> "Dark Blue"
+                NeoBrightness.AMOLED -> "AMOLED Black"
+                NeoBrightness.SYSTEM -> "Auto"
+                NeoBrightness.LIGHT -> "Light"
+            }
+            fun brightnessButton(label: String) =
+                rule.onAllNodesWithText(label, substring = arabic).onFirst()
+            if (brightness != NeoBrightness.LIGHT) {
+                brightnessButton(selector).performScrollTo().performClick()
+                rule.onNodeWithText(if (arabic) "فاتح" else "Light", substring = arabic).performClick()
+            }
+            rule.onNodeWithText("NeoLuxury", substring = arabic).performScrollTo().performClick()
+            rule.onNodeWithText(name, substring = arabic).performClick()
+            if (brightness != NeoBrightness.LIGHT) {
+                brightnessButton("Light").performScrollTo().performClick()
+                rule.onNodeWithText(selector, substring = arabic).performClick()
+            }
             assertEquals(initial, store.load())
             rule.onNodeWithText(if (arabic) "تطبيق" else "Apply").performClick()
             rule.waitUntil(20_000) { store.load().palette == NeoPalette.NILE_JADE }

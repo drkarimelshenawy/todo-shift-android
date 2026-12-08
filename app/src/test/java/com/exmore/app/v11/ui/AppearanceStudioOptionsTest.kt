@@ -20,10 +20,10 @@ import org.robolectric.annotation.LooperMode
 class AppearanceStudioOptionsTest {
     @get:Rule val ui = createComposeRule()
 
-    private fun open(section: NeoStudioSection): NeoAppearanceStore {
+    private fun open(section: NeoStudioSection, language: NeoLanguage = NeoLanguage.ENGLISH): NeoAppearanceStore {
         val context = RuntimeEnvironment.getApplication()
         val store = NeoAppearanceStore(context)
-        val initial = NeoAppearance(language = NeoLanguage.ENGLISH, reduceMotion = true)
+        val initial = NeoAppearance(language = language, reduceMotion = true)
         store.save(initial)
         val state = mutableStateOf(initial)
         ui.setContent {
@@ -33,7 +33,7 @@ class AppearanceStudioOptionsTest {
                 }
             }
         }
-        click("Hide preview")
+        if (language == NeoLanguage.ARABIC) ui.onNodeWithText("إخفاء المعاينة").performClick() else click("Hide preview")
         return store
     }
 
@@ -53,35 +53,58 @@ class AppearanceStudioOptionsTest {
             .performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
     }
 
-    @Test fun identityBrightnessApplyDiscardAndSectionReset() {
+    @Test fun lightingModesAndLightColorsAreOneSectionAndPersistIndependently() {
         val store = open(NeoStudioSection.THEMES)
         val initial = store.load()
-        for (name in listOf("Eye Comfort", "Minimal Light", "AMOLED", "Neo Luxury", "Dark Blue")) {
-            choose("Identity", name)
-        }
+        ui.onNodeWithText("Lighting & Colors").assertExists()
+        ui.onNodeWithText("Colors").assertDoesNotExist()
+        ui.onNodeWithText("Light colors").assertDoesNotExist()
+        choose("Lighting", "Light")
+        choose("Light colors", "Minimal Light")
+        choose("Light colors", "NeoLuxury")
+        choose("Light colors", "Eye Comfort")
+        choose("Lighting", "Dark Blue")
+        ui.onNodeWithText("Light colors").assertDoesNotExist()
+        choose("Lighting", "AMOLED Black")
+        ui.onNodeWithText("Light colors").assertDoesNotExist()
         assertEquals(initial, store.load())
         click("Apply")
-        assertEquals(NeoBrightness.DARK, store.load().brightness)
-        choose("Brightness", "Light")
+        assertEquals(NeoBrightness.AMOLED, store.load().brightness)
+        assertEquals(NeoPalette.NILE_JADE, store.load().palette)
+        choose("Lighting", "Light")
+        ui.onNodeWithText("Eye Comfort").assertExists()
         click("Discard")
-        assertEquals(NeoBrightness.DARK, store.load().brightness)
+        assertEquals(NeoBrightness.AMOLED, store.load().brightness)
         click("Reset this section")
         click("Apply")
         assertEquals(NeoBrightness.SYSTEM, store.load().brightness)
         assertEquals(NeoLanguage.ENGLISH, store.load().language)
     }
 
-    @Test fun colorProfileCustomHexAndIntensityPersistAndInvalidHexCannotApply() {
-        val store = open(NeoStudioSection.COLORS)
-        choose("Color profile", "Ocean Depth")
-        ui.onNodeWithText("Custom accent #RRGGBB").performScrollTo().performTextReplacement("#123")
-        ui.onNodeWithText("Apply").assertIsNotEnabled()
-        ui.onNodeWithText("Custom accent #RRGGBB").performTextReplacement("#123456")
-        slider("Color intensity", .45f)
-        click("Apply")
-        assertEquals(NeoPalette.OCEAN_DEPTH, store.load().palette)
-        assertEquals("#123456", store.load().accentHex)
-        assertEquals(.45f, store.load().intensity, .01f)
+    @Test fun legacyColorSectionOpensCombinedArabicAndEnglishLabels() {
+        open(NeoStudioSection.COLORS, NeoLanguage.ARABIC)
+        ui.onNodeWithText("الإضاءة والألوان", substring = true).assertExists()
+        ui.onNodeWithText("Lighting & Colors", substring = true).assertExists()
+        ui.onNodeWithText("Auto", substring = true).performScrollTo().performClick()
+        ui.onNodeWithText("Dark Blue", substring = true).assertExists()
+        ui.onNodeWithText("أسود أموليد", substring = true).assertExists()
+        ui.onNodeWithText("فاتح", substring = true).performClick()
+        ui.onNodeWithText("Light colors", substring = true).assertExists()
+    }
+
+    @Test fun darkAndAmoledIgnoreTheLightVariantWithoutDestroyingIt() {
+        val jade = NeoAppearance(palette = NeoPalette.NILE_JADE, accentHex = "#123456")
+        val luxury = NeoAppearance(palette = NeoPalette.CHAMPAGNE_GOLD)
+        for (mode in listOf(NeoBrightness.DARK, NeoBrightness.AMOLED, NeoBrightness.SYSTEM)) {
+            val a = neoColorScheme(jade.copy(brightness = mode), systemDark = true)
+            val b = neoColorScheme(luxury.copy(brightness = mode), systemDark = true)
+            assertEquals(b.background, a.background)
+            assertEquals(b.primary, a.primary)
+        }
+        assertNotEquals(
+            neoColorScheme(jade.copy(brightness = NeoBrightness.LIGHT), false).background,
+            neoColorScheme(luxury.copy(brightness = NeoBrightness.LIGHT), false).background,
+        )
     }
 
     @Test fun backgroundAndAllSlidersSaveWithoutAffectingBranding() {

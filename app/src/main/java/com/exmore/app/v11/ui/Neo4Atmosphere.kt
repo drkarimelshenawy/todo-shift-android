@@ -63,7 +63,7 @@ fun Neo4Atmosphere(modifier: Modifier = Modifier, appearance: NeoAppearance = Lo
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.surface, c.background))))
         }
         if (appearance.brightness != NeoBrightness.AMOLED && appearance.background != NeoBackground.CLASSIC) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(neo4GradientColors(appearance.palette, dark))))
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(neo4GradientColors(if (dark) NeoPalette.CHAMPAGNE_GOLD else appearance.palette, dark))))
             if (appearance.showEffects) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(c.primary.copy(alpha = if (dark) 0.08f else 0.09f), Color.Transparent))))
             if (appearance.background == NeoBackground.IMAGE) {
                 val alignment = object : Alignment {

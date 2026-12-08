@@ -51,6 +51,8 @@ fun NeoAppearanceStudio(
             mutableStateOf(saved)
         }
     var section by rememberSaveable { mutableStateOf<NeoStudioSection?>(initialSection) }
+    // Old saved navigation targets still open the combined section.
+    val activeSection = if (section == NeoStudioSection.COLORS) NeoStudioSection.THEMES else section
     var accent by rememberSaveable(saved.accentHex) { mutableStateOf(saved.accentHex) }
     var discard by remember { mutableStateOf(false) }
     var previewVisible by rememberSaveable {mutableStateOf(true)}
@@ -129,8 +131,7 @@ fun NeoAppearanceStudio(
             TextButton(onClick={previewVisible=!previewVisible}) {Text(if(previewVisible) neoLabel("إخفاء المعاينة","Hide preview") else neoLabel("إظهار المعاينة","Show preview"))}
             if(previewVisible) Neo4ThemePreview(draft, saved.fontScale)
             val sections = listOf(
-                    NeoStudioSection.THEMES to neoLabel("الهوية", "Identity"),
-                    NeoStudioSection.COLORS to neoLabel("الألوان", "Colors"),
+                    NeoStudioSection.THEMES to studioBilingual("الإضاءة والألوان", "Lighting & Colors"),
                     NeoStudioSection.BACKGROUND to neoLabel("الخلفية", "Background"),
                     NeoStudioSection.TYPE to neoLabel("الخط", "Type"),
                     NeoStudioSection.MOTION to
@@ -140,106 +141,37 @@ fun NeoAppearanceStudio(
                 )
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 sections.forEach { (id, title) ->
-                    FilterChip(selected = section == id, onClick = { section = id }, label = { Text(title) },leadingIcon={Icon(when(id){NeoStudioSection.THEMES->Icons.Rounded.Palette;NeoStudioSection.COLORS->Icons.Rounded.ColorLens;NeoStudioSection.BACKGROUND->Icons.Rounded.Image;NeoStudioSection.TYPE->Icons.Rounded.TextFields;NeoStudioSection.MOTION->Icons.Rounded.Animation;else->Icons.Rounded.Bookmarks},null,Modifier.size(16.dp))})
+                    FilterChip(selected = activeSection == id, onClick = { section = id }, label = { Text(title) },leadingIcon={Icon(when(id){NeoStudioSection.THEMES->Icons.Rounded.Palette;NeoStudioSection.BACKGROUND->Icons.Rounded.Image;NeoStudioSection.TYPE->Icons.Rounded.TextFields;NeoStudioSection.MOTION->Icons.Rounded.Animation;else->Icons.Rounded.Bookmarks},null,Modifier.size(16.dp))})
                 }
             }
-            if(section!=NeoStudioSection.PROFILES) TextButton(onClick={draft=resetStudioSection(draft,section ?: NeoStudioSection.THEMES);accent=draft.accentHex}) {Text(neoLabel("استعادة افتراضي القسم","Reset this section"))}
-            sections.filter { it.first == section }.forEach { (id, _) ->
-                    if (section == id)
+            if(activeSection!=NeoStudioSection.PROFILES) TextButton(onClick={draft=resetStudioSection(draft,activeSection ?: NeoStudioSection.THEMES);accent=draft.accentHex}) {Text(neoLabel("استعادة افتراضي القسم","Reset this section"))}
+            sections.filter { it.first == activeSection }.forEach { (id, _) ->
+                    if (activeSection == id)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (id) {
-                                NeoStudioSection.THEMES -> {
+                                NeoStudioSection.THEMES, NeoStudioSection.COLORS -> {
                                     NeoChoice(
-                                        neoLabel("الهوية", "Identity"),
-                                        listOf("NEO", "NILE_JADE", "MINIMAL", "DARK", "AMOLED"),
-                                        when {
-                                            draft.palette == NeoPalette.NILE_JADE -> "NILE_JADE"
-                                            draft.brightness == NeoBrightness.AMOLED -> "AMOLED"
-                                            draft.brightness == NeoBrightness.DARK -> "DARK"
-                                            draft.palette == NeoPalette.ARCTIC_WHITE -> "MINIMAL"
-                                            else -> "NEO"
-                                        },
-                                        {
-                                            when (it) {
-                                                "NILE_JADE" -> neoEnumLabel(NeoPalette.NILE_JADE)
-                                                "NEO" -> "Neo Luxury"
-                                                "MINIMAL" -> "Minimal Light"
-                                                "DARK" -> "Dark Blue"
-                                                else -> "AMOLED"
-                                            }
-                                        },
-                                    ) { identity ->
-                                        draft =
-                                            draft.copy(
-                                                palette =
-                                                    when (identity) {
-                                                        "NILE_JADE" -> NeoPalette.NILE_JADE
-                                                        "MINIMAL" -> NeoPalette.ARCTIC_WHITE
-                                                        else -> NeoPalette.CHAMPAGNE_GOLD
-                                                    },
-                                                brightness =
-                                                    when (identity) {
-                                                        "NILE_JADE" -> draft.brightness
-                                                        "MINIMAL" -> NeoBrightness.LIGHT
-                                                        "DARK" -> NeoBrightness.DARK
-                                                        "AMOLED" -> NeoBrightness.AMOLED
-                                                        else -> NeoBrightness.SYSTEM
-                                                    },
-                                                background = if (identity == "NILE_JADE") NeoBackground.GRADIENT else NeoBackground.CLASSIC,
-                                                glass = false,
-                                                glow = false,
-                                                cardStyle = NeoCardStyle.FLAT,
-                                                accentHex = "",
-                                            )
-                                        accent = ""
-                                    }
-                                    NeoChoice(
-                                        neoLabel("الإضاءة", "Brightness"),
-                                        NeoBrightness.entries,
+                                        studioBilingual("الإضاءة", "Lighting"),
+                                        listOf(NeoBrightness.SYSTEM, NeoBrightness.LIGHT, NeoBrightness.DARK, NeoBrightness.AMOLED),
                                         draft.brightness,
-                                        { neoEnumLabel(it) },
+                                        { studioLightingLabel(it) },
                                         { draft = draft.copy(brightness = it) },
                                     )
-                                }
-                                NeoStudioSection.COLORS -> {
-                                    NeoChoice(
-                                        neoLabel("مجموعة الألوان", "Color profile"),
-                                        NeoPalette.entries,
-                                        draft.palette,
-                                        { neoEnumLabel(it) },
-                                        {
-                                            draft = draft.copy(palette = it, accentHex = "")
+                                    if (draft.brightness == NeoBrightness.LIGHT) {
+                                        NeoChoice(
+                                            studioBilingual("ألوان الوضع الفاتح", "Light colors"),
+                                            StudioLightColor.entries,
+                                            StudioLightColor.fromPalette(draft.palette),
+                                            { studioBilingual(it.ar, it.en) },
+                                        ) { color ->
+                                            draft = draft.copy(
+                                                palette = color.palette,
+                                                accentHex = "",
+                                                background = if (draft.background == NeoBackground.IMAGE) draft.background
+                                                    else if (color == StudioLightColor.EYE) NeoBackground.GRADIENT else NeoBackground.CLASSIC,
+                                            )
                                             accent = ""
-                                        },
-                                    )
-                                    OutlinedTextField(
-                                        accent,
-                                        {
-                                            accent = it.take(7)
-                                            if (
-                                                accent.isEmpty() ||
-                                                    accent.matches(Regex("#[0-9a-fA-F]{6}"))
-                                            )
-                                                draft = draft.copy(accentHex = accent)
-                                        },
-                                        label = {
-                                            Text(
-                                                neoLabel(
-                                                    "لون مخصص #RRGGBB",
-                                                    "Custom accent #RRGGBB",
-                                                )
-                                            )
-                                        },
-                                        isError = !valid,
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    NeoSlider(
-                                        neoLabel("كثافة اللون", "Color intensity"),
-                                        draft.intensity,
-                                        0f..1f,
-                                    ) {
-                                        draft = draft.copy(intensity = it)
+                                        }
                                     }
                                 }
                                 NeoStudioSection.BACKGROUND -> {
@@ -413,6 +345,28 @@ fun NeoAppearanceStudio(
             }
         }
     }
+}
+
+private enum class StudioLightColor(val ar: String, val en: String, val palette: NeoPalette) {
+    LUXURY("نيو لاكشري", "NeoLuxury", NeoPalette.CHAMPAGNE_GOLD),
+    MINIMAL("مينيمال لايت", "Minimal Light", NeoPalette.ARCTIC_WHITE),
+    EYE("راحة العين", "Eye Comfort", NeoPalette.NILE_JADE);
+
+    companion object {
+        fun fromPalette(palette: NeoPalette) = entries.firstOrNull { it.palette == palette } ?: LUXURY
+    }
+}
+
+@Composable
+private fun studioBilingual(ar: String, en: String): String =
+    if (LocalNeoEnglish.current) en else "$ar · \u2066$en\u2069"
+
+@Composable
+private fun studioLightingLabel(mode: NeoBrightness): String = when (mode) {
+    NeoBrightness.SYSTEM -> studioBilingual("تلقائي", "Auto")
+    NeoBrightness.LIGHT -> studioBilingual("فاتح", "Light")
+    NeoBrightness.DARK -> studioBilingual("أزرق داكن", "Dark Blue")
+    NeoBrightness.AMOLED -> studioBilingual("أسود أموليد", "AMOLED Black")
 }
 
 @Composable
@@ -601,8 +555,7 @@ fun neoEnumLabel(value: Any): String =
 
 internal fun resetStudioSection(p:NeoAppearance,section:NeoStudioSection):NeoAppearance {
     val keys=when(section) {
-        NeoStudioSection.THEMES->listOf("brightness","palette")
-        NeoStudioSection.COLORS->listOf("palette","accentHex","intensity")
+        NeoStudioSection.THEMES, NeoStudioSection.COLORS -> listOf("brightness","palette","accentHex","intensity")
         NeoStudioSection.BACKGROUND->listOf("background","imageTheme","customImageFile","imagePositionX","imagePositionY","imageDim","cardOpacity","glassStrength")
         NeoStudioSection.TYPE->listOf("layoutPreset","typeface","fontScale","density","cardStyle","cornerRadius","iconStyle","glass","glow","showEffects","showDescriptions","showBrand")
         NeoStudioSection.MOTION->listOf("transition","transitionSpeed","motion","reduceMotion","optionalTransitions")

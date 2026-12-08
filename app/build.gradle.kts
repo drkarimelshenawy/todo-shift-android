@@ -17,8 +17,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 99
-        versionName = "4.4.18"
+        versionCode = 100
+        versionName = "4.4.4"
         // Preview remains opt-in until independent security and restore acceptance.
         buildConfigField("boolean", "VAULT_PREVIEW_ENABLED", providers.gradleProperty("EXMORE_VAULT_PREVIEW").orElse("false").map { (it == "true").toString() }.get())
         val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()

@@ -55,5 +55,6 @@ class NeoCalendarNoticesTest {
         assertEquals("NOTICE",ModernOperations.search(db,"Announcement",false).single().type)
         assertTrue(NeoCalendarNotices.visibleOnCalendar(db.dayItems.last(),false))
         assertFalse(NeoCalendarNotices.visibleOnCalendar(linked,false))
+        assertTrue(ModernOperations.search(NeoCalendarNotices.setVisible(db,"n",false),"Announcement",false).isEmpty())
     }
 }

@@ -165,7 +165,7 @@ object ModernOperations {
         if (query.isBlank()) return emptyList()
         val q = query.trim()
         return (db.tasks.filterNot {it.linkedNotePrivateV11(db)}.map { SearchResult("TASK", it.id, it.date, it.title + " " + it.details) } +
-                db.dayItems.filter { !it.notePrivate && it.noteVisible }.map {
+                db.dayItems.filter { !it.notePrivate && it.noteVisible && (it.type != DayItemTypeV11.NOTICE || it.noticeOnCalendar) }.map {
                     SearchResult(
                         when (it.type) { DayItemTypeV11.NOTE -> "NOTE"; DayItemTypeV11.NOTICE -> "NOTICE"; else -> "EVENT" },
                         it.id,

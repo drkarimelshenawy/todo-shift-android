@@ -653,10 +653,9 @@ fun NeoCalendarArea(
                     dayEvents.filter { it.type !in setOf(DayItemTypeV11.NOTE, DayItemTypeV11.NOTICE) }.forEach { event ->
                         TextButton(onClick = { selectedEventId = event.id }) { Text(event.title) }
                     }
-                    dayEvents.filter { it.type == DayItemTypeV11.NOTICE }.forEach { notice ->
+                    dayEvents.filter { it.type == DayItemTypeV11.NOTICE && it.noticeOnCalendar }.forEach { notice ->
                         TextButton(onClick = { sheetDate = null; onOpenDay(date) }) {
-                            Text(neoLabel("تنويه: ", "Notice: ") + notice.title +
-                                if (notice.noticeOnCalendar) "" else neoLabel(" · داخل اليوم فقط", " · Day details only"))
+                            Text(neoLabel("تنويه: ", "Notice: ") + notice.title)
                         }
                     }
                     presentation[key]?.notes.orEmpty().filter { it.type == DayItemTypeV11.NOTE }.forEach { note ->

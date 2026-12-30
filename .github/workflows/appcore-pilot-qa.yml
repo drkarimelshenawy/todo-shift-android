@@ -1,7 +1,7 @@
 name: AppCore ExMore pilot QA (no release)
 on:
   push:
-    branches: [feat/exmore-official-identity-migration]
+    branches: [feat/exmore-official-identity-migration, fix/exmore-durable-update-download-20261230]
     paths:
       - 'app/src/main/java/com/exmore/app/appcore/**'
       - 'app/src/main/java/com/exmore/app/MainActivity.kt'
@@ -37,7 +37,7 @@ jobs:
       - name: Compile and test on supported JVM (no signing or release)
         run: |
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle \
-            :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --stacktrace
+            -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:compileDebugKotlin :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Report every failed test and full suite counts
         if: always()
         run: |
@@ -56,7 +56,7 @@ jobs:
           print('JUnit result:', totals, 'XML files:', len(files))
           PY
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.ref != 'refs/heads/fix/exmore-durable-update-download-20261230'
         with:
           name: exmore-pilot-qa-evidence
           path: |

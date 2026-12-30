@@ -16,7 +16,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 class NeoWidgetIntegrationTest {
     @Test
     fun widgetPlusLaunchesDialogActivityWithoutChangingStoredRecords() {

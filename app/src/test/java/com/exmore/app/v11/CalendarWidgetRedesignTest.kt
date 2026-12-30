@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[28],qualifiers="en-rUS-w400dp-h800dp-mdpi")
+@Config(sdk=[28],qualifiers="en-rUS-w400dp-h800dp-mdpi", shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CalendarWidgetRedesignTest {
     @Test fun externalDaysKeepFaintPaintAndNumbersHaveNoOpaqueBackground() {

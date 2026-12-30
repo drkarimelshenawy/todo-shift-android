@@ -25,7 +25,7 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi", shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class PremiumNavigationActivityTest {
     @get:Rule(order = 0)

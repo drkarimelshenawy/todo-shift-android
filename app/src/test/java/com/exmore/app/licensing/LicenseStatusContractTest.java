@@ -28,6 +28,8 @@ public final class LicenseStatusContractTest {
     @Test public void nonceUsesFull192BitsAndChallengeIsBound()throws Exception{
         String a=LicenseStatusContract.newNonce(),b=LicenseStatusContract.newNonce();assertEquals(32,a.length());assertEquals(24,java.util.Base64.getUrlDecoder().decode(a).length);assertNotEquals(a,b);
         String challenge=LicenseStatusContract.challenge(snapshot(),NONCE);
-        assertEquals("appcore-licensing-status-v1:cashtracker:uid:"+"L".repeat(32)+":"+"a70c773e22bf8ae96250f7e64e46b79e3a94196cc5f520f8b0d44025767e5406"+":"+NONCE+":"+NOW,challenge);
+        var foreign = new LeaseGate.StatusSnapshot("sample.lease.token",new LeaseGate.Claims(1,"cashtracker","uid","a".repeat(64),"L".repeat(32),"C".repeat(32),"trial",10,NOW,EXPIRES,EXPIRES,1),NOW);
+        assertNotEquals(LicenseStatusContract.challenge(foreign,NONCE),challenge);
+        assertEquals("appcore-licensing-status-v1:exmore:uid:"+"L".repeat(32)+":"+"a70c773e22bf8ae96250f7e64e46b79e3a94196cc5f520f8b0d44025767e5406"+":"+NONCE+":"+NOW,challenge);
     }
 }

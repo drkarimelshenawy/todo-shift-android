@@ -17,7 +17,7 @@ import org.robolectric.annotation.LooperMode
 
 /** Real Root -> task editor -> journal failure/CAS -> retry; fixtures only, no phone claim. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi", shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class PremiumActivitySaveTest {
     @get:Rule(order = 0)

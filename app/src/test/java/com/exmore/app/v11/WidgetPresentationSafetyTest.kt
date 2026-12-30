@@ -10,7 +10,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 class WidgetPresentationSafetyTest {
     private val now = LocalDateTime.parse("2026-11-10T10:00:00")
 

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+@Config(sdk = [28], qualifiers = "en-rUS-w360dp-h800dp-mdpi", shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 @LooperMode(LooperMode.Mode.PAUSED)
 class PremiumPaintingActivityTest {
     @get:Rule(order = 0)

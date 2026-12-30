@@ -15,7 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk=[28])
+@Config(sdk=[28], shadows = [com.exmore.app.licensing.LicensedSessionShadow::class])
 class CompletedTaskWidgetTest {
     @Test fun completedRowsAreStruckThroughAndCanBeHiddenWithoutDeletingRecords() {
         val c=RuntimeEnvironment.getApplication();val runtime=V11Runtime(c);val old=runtime.start()

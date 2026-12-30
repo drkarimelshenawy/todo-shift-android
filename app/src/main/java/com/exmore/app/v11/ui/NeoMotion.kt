@@ -1,7 +1,5 @@
 package com.exmore.app.v11.ui
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.LayoutDirection
 import com.exmore.app.v11.*
 
@@ -11,31 +9,6 @@ fun neoDirection(value: NeoDirection, inherited: LayoutDirection): LayoutDirecti
         NeoDirection.RTL -> LayoutDirection.Rtl
         NeoDirection.LTR -> LayoutDirection.Ltr
     }
-
-fun neoTransition(p: NeoAppearance, forward: Boolean = true): ContentTransform {
-    val d = p.motionMillis
-    if (d == 0) return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-    val sign = if (forward) 1 else -1
-    return when (p.transition) {
-        NeoTransition.FADE -> fadeIn(tween(d)) togetherWith fadeOut(tween(d))
-        NeoTransition.SLIDE ->
-            (slideInHorizontally(tween(d)) { it * sign } + fadeIn(tween(d))) togetherWith
-                (slideOutHorizontally(tween(d)) { -it * sign } + fadeOut(tween(d)))
-        NeoTransition.FLIP ->
-            (scaleIn(tween(d), initialScale = .05f) + fadeIn(tween(d))) togetherWith
-                (scaleOut(tween(d), targetScale = .05f) + fadeOut(tween(d)))
-        NeoTransition.ZOOM ->
-            (scaleIn(tween(d), initialScale = .8f) + fadeIn(tween(d))) togetherWith
-                (scaleOut(tween(d), targetScale = 1.2f) + fadeOut(tween(d)))
-        NeoTransition.STACK ->
-            (slideInHorizontally(tween(d)) { it / 3 * sign } +
-                scaleIn(tween(d), initialScale = .9f)) togetherWith
-                (scaleOut(tween(d), targetScale = .9f) + fadeOut(tween(d)))
-        NeoTransition.VERTICAL ->
-            (slideInVertically(tween(d)) { it * sign } + fadeIn(tween(d))) togetherWith
-                (slideOutVertically(tween(d)) { -it * sign } + fadeOut(tween(d)))
-    }
-}
 
 data class NeoNavigationFrame(
     val alpha: Float = 1f,
@@ -50,11 +23,12 @@ fun neoNavigationFrame(
     progress: Float,
     rtl: Boolean,
     runtimeReduced: Boolean,
+    forward: Boolean = true,
 ): NeoNavigationFrame {
     if (p.motionMillis == 0 || runtimeReduced) return NeoNavigationFrame()
     val t = progress.coerceIn(0f, 1f)
     val left = 1f - t
-    val sign = if (rtl) -1f else 1f
+    val sign = neoMotionDirection(if (forward) 1L else -1L, rtl)
     return when (p.transition) {
         NeoTransition.FADE -> NeoNavigationFrame(alpha = t)
         NeoTransition.SLIDE -> NeoNavigationFrame(alpha = .7f + .3f * t, x = left * sign)
@@ -67,6 +41,6 @@ fun neoNavigationFrame(
                 x = .25f * left * sign,
                 scale = .95f + .05f * t,
             )
-        NeoTransition.VERTICAL -> NeoNavigationFrame(alpha = .7f + .3f * t, y = left)
+        NeoTransition.VERTICAL -> NeoNavigationFrame(alpha = .7f + .3f * t, y = left * sign)
     }
 }

@@ -1,10 +1,12 @@
 package com.exmore.app.v11.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.exmore.app.v11.*
@@ -117,21 +119,42 @@ fun NeoTodayPreferences(p: NeoAppearance, update: (NeoAppearance) -> Unit) {
 
 @Composable
 fun NeoMotionPreview(p: NeoAppearance) {
-    var alternate by remember { mutableStateOf(false) }
-    TextButton(onClick = { alternate = !alternate }) {
+    val motion = remember { NeoInteractiveMotion(false) }
+    val duration = if (LocalNeoRuntimeReduced.current || LocalNeoFocus.current) 0 else p.motionMillis
+    val rtl = neoDirection(p.navigationDirection,
+        if (LocalNeoEnglish.current) LayoutDirection.Ltr else LayoutDirection.Rtl) == LayoutDirection.Rtl
+    LaunchedEffect(motion.generation, motion.settle, duration) { motion.finish(duration) {} }
+    TextButton(enabled = !motion.busy, onClick = {
+        val next = !motion.base
+        if (duration == 0) motion.reset(next)
+        else motion.button(next, neoMotionDirection(if (next) 1L else -1L, rtl), 1L)
+    }) {
         Text(neoLabel("معاينة الحركة", "Preview animation"))
     }
-    AnimatedContent(alternate, transitionSpec = { neoTransition(p) }, label = "motionPreview") {
-        value ->
-        Surface(
-            color =
-                if (value) MaterialTheme.colorScheme.primaryContainer
+    Box(Modifier.fillMaxWidth().clipToBounds()) {
+        val target = motion.target
+        val frames = if (target != null && duration > 0)
+            neoPageFrames(p.transition, motion.progress, motion.direction) else null
+        val pages = if (target != null && frames != null)
+            listOf(motion.base to frames.outgoing, target to frames.incoming)
+        else listOf(motion.base to NeoNavigationFrame())
+        pages.forEach { (value, frame) ->
+            Surface(
+                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                    alpha = frame.alpha
+                    translationX = frame.x * size.width
+                    translationY = frame.y * size.height
+                    rotationY = frame.rotationY
+                    scaleX = frame.scale
+                    scaleY = frame.scale
+                    cameraDistance = 12f * density
+                },
+                color = if (value) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHigh
-        ) {
-            Text(
-                if (value) "ExMore" else neoLabel("المعاينة", "Preview"),
-                Modifier.fillMaxWidth().padding(20.dp),
-            )
+            ) {
+                Text(if (value) "ExMore" else neoLabel("المعاينة", "Preview"),
+                    Modifier.fillMaxWidth().padding(20.dp))
+            }
         }
     }
 }

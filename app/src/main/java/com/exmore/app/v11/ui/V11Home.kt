@@ -355,6 +355,9 @@ fun V11Home(
     var calendarManagerRequest by remember { mutableIntStateOf(0) }
 
     val contentAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    val tabOrder = remember { listOf(1, 4, 0, 2, 3) }
+    var previousTab by remember { mutableIntStateOf(navigation.tab) }
+    var forwardTab by remember { mutableStateOf(true) }
 
     LaunchedEffect(
         navigation.tab,
@@ -369,6 +372,10 @@ fun V11Home(
         neoAppearance.performance,
         temporaryFocus,
     ) {
+        if (navigation.tab != previousTab) {
+            forwardTab = tabOrder.indexOf(navigation.tab) > tabOrder.indexOf(previousTab)
+            previousTab = navigation.tab
+        }
         if (
             neoAppearance.motionMillis > 0 &&
                 !temporaryFocus &&
@@ -739,9 +746,12 @@ fun V11Home(
                     neoNavigationFrame(
                         neoAppearance,
                         contentAlpha.value,
-                        androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                        neoDirection(neoAppearance.navigationDirection,
+                            if (LocalNeoEnglish.current) androidx.compose.ui.unit.LayoutDirection.Ltr
+                            else androidx.compose.ui.unit.LayoutDirection.Rtl) ==
                             androidx.compose.ui.unit.LayoutDirection.Rtl,
                         LocalNeoRuntimeReduced.current || temporaryFocus,
+                        forwardTab,
                     )
                 val standaloneInfo = navigation.featureOpen && navigation.feature in setOf("ABOUT", "LEGAL")
                 val notificationPromptAllowed = accountsUnlocked || !securitySettings.anyProtection ||

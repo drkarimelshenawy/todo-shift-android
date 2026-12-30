@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 102,
-  "versionName": "4.4.6",
-  "branch": "fix/exmore-durable-update-download-20261230",
-  "baseline": "d5bb0a8c26cc29a32560b00afaa11b38261c5aa0",
-  "classification": "Durable updater hotfix candidate; distribution not yet approved"
+  "versionCode": 103,
+  "versionName": "4.4.7",
+  "branch": "feat/exmore-compact-navigation",
+  "baseline": "34ccb1e91c2e47fd02bdd509dc11df243db67668",
+  "classification": "UI development only. No APK or distribution."
 }

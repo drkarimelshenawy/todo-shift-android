@@ -26,6 +26,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import com.exmore.app.v11.*
 
+internal class NotesHeaderSlot {
+    var actions by mutableStateOf<(@Composable () -> Unit)?>(null)
+}
+
+internal val LocalNotesHeader = staticCompositionLocalOf<NotesHeaderSlot?> { null }
+
 @Composable
 fun Neo4CompactHeader(
     title: String,
@@ -65,9 +71,14 @@ fun Neo4CompactHeader(
                 }
             val configuration = androidx.compose.ui.platform.LocalConfiguration.current
             val constrained =
-                configuration.screenWidthDp < 340 &&
+                configuration.screenWidthDp < 360 ||
                     androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-            if (p.showBrand) {
+            val page = when (destination) {
+                "Cash Book" -> "Cashbook"
+                "Calendar", "Tasks", "Notes", "Settings" -> destination
+                else -> ""
+            }
+            if (p.showBrand && !(constrained && page.isNotEmpty())) {
                 androidx.compose.foundation.Image(
                     painter = androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_header_icon),
                     contentDescription = null,
@@ -81,8 +92,11 @@ fun Neo4CompactHeader(
                         buildAnnotatedString {
                             withStyle(SpanStyle(color = MaterialTheme.colorScheme.onPrimaryContainer)) { append("Ex") }
                             withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("More") }
+                            if (page.isNotEmpty()) {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append("  $page") }
+                            }
                         },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (constrained) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -97,7 +111,7 @@ fun Neo4CompactHeader(
                     )
                 } else {
                     Text(
-                        title,
+                        page.ifEmpty { title },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -136,6 +150,9 @@ fun Neo4CompactHeader(
                     Icon(androidx.compose.ui.res.painterResource(com.exmore.app.R.drawable.exmore_vault_glyph),
                         neoLabel("الخزنة السرية","ExMore Vault"),Modifier.size(32.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
                 }
+            }
+            if (destination == "Notes") {
+                LocalNotesHeader.current?.actions?.invoke()
             }
             if (neoHasHeaderContextActions(destination))
                 NeoContextActions(destination)

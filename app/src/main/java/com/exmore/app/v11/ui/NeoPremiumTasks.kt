@@ -669,14 +669,100 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                 }
             }
         )
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val slot = LocalNotesHeader.current
+    val useNotesHeader = notesTab && fixedNotesTab == true && slot != null
+    val pageActions: @Composable () -> Unit = {
+        IconButton(onClick={
+                searchExpanded=!searchExpanded
+                if (notesTab) {
+                    if (searchExpanded) scope.launch { listState.scrollToItem(0) }
+                    else noteSearch=""
+                }
+            }) {
+            Icon(if(searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                neoLabel("بحث","Search"))
+        }
+        Box {
+            var sharedMenu by remember {mutableStateOf(false)}
+            IconButton(onClick={sharedMenu=true}) {
+                Icon(Icons.Rounded.MoreVert,neoLabel("الخيارات والفرز","Options and sorting"))
+            }
+            NeoLocalizedMenu(expanded=sharedMenu,onDismissRequest={sharedMenu=false}) {
+                DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.Sort,null)},text={Text(if(notesTab) neoLabel("فرز وعرض الملاحظات","Notes sorting & layout")
+                        else neoLabel("فلاتر المهام","Task filters"))},
+                    onClick={
+                        sharedMenu=false
+                        if(notesTab) noteControlsExpanded=true else filters=true
+                    }
+                )
+                if(notesTab) DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.Archive,null)},text={Text(neoLabel("الأرشيف","Archive"))},
+                    onClick={sharedMenu=false;enterFolder(null);noteFolder="archive";noteTag=null})
+                if(notesTab) DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.DeleteOutline,null)},text={Text(neoLabel("سلة المهملات","Trash"))},
+                    onClick={sharedMenu=false;enterFolder(null);noteFolder="trash";noteTag=null})
+                if(notesTab && noteFolder=="trash") DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.DeleteForever,null)},text={Text(neoLabel("إفراغ سلة المهملات","Empty Trash"))},
+                    enabled=db.dayItems.any{it.type==DayItemTypeV11.NOTE && it.noteTrashed && !it.noteLocked} && !write.pending,
+                    onClick={
+                        sharedMenu=false
+                        pendingPermanentDelete=db.dayItems.filter{it.type==DayItemTypeV11.NOTE && it.noteTrashed && !it.noteLocked}.map{it.id}.toSet()
+                    })
+                if(notesTab) DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.Checklist,null)},text={Text(if(noteSelectionMode) neoLabel("إلغاء تحديد الملاحظات","Exit selection")
+                        else neoLabel("تحديد الملاحظات","Select notes"))},
+                    onClick={
+                        sharedMenu=false
+                        noteSelectionMode=!noteSelectionMode
+                        selectedNotes=emptySet()
+                    }
+                )
+                if(!notesTab) {
+                    DropdownMenuItem(
+                        leadingIcon={Icon(Icons.Rounded.FilterList,null)},text={Text(if(taskControlsExpanded) neoLabel("إخفاء فلاتر المهام السريعة","Hide quick task filters")
+                            else neoLabel("فلاتر المهام السريعة","Quick task filters"))},
+                        onClick={sharedMenu=false;taskControlsExpanded=!taskControlsExpanded}
+                    )
+                    DropdownMenuItem(
+                        leadingIcon={Icon(Icons.Rounded.ContentCopy,null)},text={Text(neoLabel("قوالب المهام","Task templates"))},
+                        onClick={sharedMenu=false;nav.open("TASK_TEMPLATES")}
+                    )
+                    DropdownMenuItem(
+                        leadingIcon={Icon(Icons.Rounded.AttachFile,null)},text={Text(neoLabel("مكتبة المرفقات","Attachments"))},
+                        onClick={sharedMenu=false;nav.open("ATTACHMENTS")}
+                    )
+                    DropdownMenuItem(
+                        leadingIcon={Icon(Icons.Rounded.Undo,null)},text={Text(neoLabel("تراجع عن آخر تعديل","Undo last change"))},
+                        enabled=undo.enabled&&!write.pending,
+                        onClick={sharedMenu=false;undo.perform()}
+                    )
+                }
+                DropdownMenuItem(
+                    leadingIcon={Icon(Icons.Rounded.Settings,null)},text={Text(neoLabel("إعدادات المهام والملاحظات","Tasks & notes preferences"))},
+                    onClick={sharedMenu=false;preferencesOpen=true}
+                )
+            }
+        }
+    }
+    // Only the unlocked, visible library owns the header. Keep callbacks current across edits.
+    if (useNotesHeader && slot != null && !noteSelectionMode && !noteEditor) {
+        val latestActions by rememberUpdatedState(pageActions)
+        DisposableEffect(slot) {
+            slot.actions = { latestActions() }
+            onDispose { slot.actions = null }
+        }
+    }
+    val showContext = !useNotesHeader || noteSelectionMode || noteFolder!="active" || activeFolderId!=null
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNeoTaskCompact provides options.compact,
             LocalNeoTaskMove provides if(options.sort==NeoTaskSort.MANUAL && optionsReady && !settingsBusy) { { id,delta ->
                 saveOptions(options.copy(order=NeoTaskQueries.move(db.tasks,options.order,tasks,id,delta)))
             } } else null) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,bottom=96.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                item(key="task-header") {
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            LazyColumn(Modifier.fillMaxSize(), state=listState, contentPadding = PaddingValues(start=12.dp,end=12.dp,top=8.dp,bottom=96.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                if (showContext || searchExpanded) item(key="task-header") {
+                    if (showContext) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                         if(notesTab && !noteSelectionMode && (noteFolder!="active" || activeFolderId!=null)) {
                             IconButton(onClick={
                                 if(activeFolderId!=null) enterFolder(noteFolders.firstOrNull{it.id==activeFolderId}?.parentId)
@@ -685,7 +771,22 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                                 Icon(Icons.Rounded.ArrowBack,neoLabel("الرجوع للملاحظات","Back to notes"))
                             }
                         }
-                        Text(
+                        if (notesTab && !noteSelectionMode && activeFolderId!=null && noteFolder=="active") {
+                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                val byId = noteFolders.associateBy { it.id }
+                                val seen = mutableSetOf<String>()
+                                val path = generateSequence(byId[activeFolderId]) { byId[it.parentId] }
+                                    .takeWhile { seen.add(it.id) }.toList().asReversed()
+                                TextButton(onClick={enterFolder(null)}) { Text(neoLabel("الملاحظات","Notes")) }
+                                path.forEach { folder ->
+                                    Text("›")
+                                    TextButton(onClick={enterFolder(folder.id)}) { Text(folder.name,maxLines=1) }
+                                }
+                                if(activeFolderId=="__all__") Text(neoLabel("كل الملاحظات","All notes"))
+                                if(activeFolderId=="__unfiled__") Text(neoLabel("بدون مجلد","Unfiled"))
+                            }
+                        } else Text(
                             if(notesTab && noteSelectionMode)
                                 neoLabel("محدد: ","Selected: ")+selectedNotes.size
                             else if(notesTab && noteFolder=="trash") neoLabel("🗑 سلة المهملات · استعادة أو حذف نهائي","🗑 Trash · Restore or permanently delete")
@@ -789,72 +890,7 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                                 }
                             }
                         } else {
-                        IconButton(onClick={searchExpanded=!searchExpanded}) {
-                            Icon(if(searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                                neoLabel("بحث","Search"))
-                        }
-                        Box {
-                            var sharedMenu by remember {mutableStateOf(false)}
-                            IconButton(onClick={sharedMenu=true}) {
-                                Icon(Icons.Rounded.MoreVert,neoLabel("الخيارات والفرز","Options and sorting"))
-                            }
-                            NeoLocalizedMenu(expanded=sharedMenu,onDismissRequest={sharedMenu=false}) {
-                                DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.Sort,null)},text={Text(if(notesTab) neoLabel("فرز وعرض الملاحظات","Notes sorting & layout")
-                                        else neoLabel("فلاتر المهام","Task filters"))},
-                                    onClick={
-                                        sharedMenu=false
-                                        if(notesTab) noteControlsExpanded=true else filters=true
-                                    }
-                                )
-                                if(notesTab) DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.Archive,null)},text={Text(neoLabel("الأرشيف","Archive"))},
-                                    onClick={sharedMenu=false;enterFolder(null);noteFolder="archive";noteTag=null})
-                                if(notesTab) DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.DeleteOutline,null)},text={Text(neoLabel("سلة المهملات","Trash"))},
-                                    onClick={sharedMenu=false;enterFolder(null);noteFolder="trash";noteTag=null})
-                                if(notesTab && noteFolder=="trash") DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.DeleteForever,null)},text={Text(neoLabel("إفراغ سلة المهملات","Empty Trash"))},
-                                    enabled=db.dayItems.any{it.type==DayItemTypeV11.NOTE && it.noteTrashed && !it.noteLocked} && !write.pending,
-                                    onClick={
-                                        sharedMenu=false
-                                        pendingPermanentDelete=db.dayItems.filter{it.type==DayItemTypeV11.NOTE && it.noteTrashed && !it.noteLocked}.map{it.id}.toSet()
-                                    })
-                                if(notesTab) DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.Checklist,null)},text={Text(if(noteSelectionMode) neoLabel("إلغاء تحديد الملاحظات","Exit selection")
-                                        else neoLabel("تحديد الملاحظات","Select notes"))},
-                                    onClick={
-                                        sharedMenu=false
-                                        noteSelectionMode=!noteSelectionMode
-                                        selectedNotes=emptySet()
-                                    }
-                                )
-                                if(!notesTab) {
-                                    DropdownMenuItem(
-                                        leadingIcon={Icon(Icons.Rounded.FilterList,null)},text={Text(if(taskControlsExpanded) neoLabel("إخفاء فلاتر المهام السريعة","Hide quick task filters")
-                                            else neoLabel("فلاتر المهام السريعة","Quick task filters"))},
-                                        onClick={sharedMenu=false;taskControlsExpanded=!taskControlsExpanded}
-                                    )
-                                    DropdownMenuItem(
-                                        leadingIcon={Icon(Icons.Rounded.ContentCopy,null)},text={Text(neoLabel("قوالب المهام","Task templates"))},
-                                        onClick={sharedMenu=false;nav.open("TASK_TEMPLATES")}
-                                    )
-                                    DropdownMenuItem(
-                                        leadingIcon={Icon(Icons.Rounded.AttachFile,null)},text={Text(neoLabel("مكتبة المرفقات","Attachments"))},
-                                        onClick={sharedMenu=false;nav.open("ATTACHMENTS")}
-                                    )
-                                    DropdownMenuItem(
-                                        leadingIcon={Icon(Icons.Rounded.Undo,null)},text={Text(neoLabel("تراجع عن آخر تعديل","Undo last change"))},
-                                        enabled=undo.enabled&&!write.pending,
-                                        onClick={sharedMenu=false;undo.perform()}
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    leadingIcon={Icon(Icons.Rounded.Settings,null)},text={Text(neoLabel("إعدادات المهام والملاحظات","Tasks & notes preferences"))},
-                                    onClick={sharedMenu=false;preferencesOpen=true}
-                                )
-                            }
-                        }
+                            if (!useNotesHeader) pageActions()
                         }
                     }
                     if(fixedNotesTab==null) Row(
@@ -927,37 +963,6 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                         }
                     }
                 } else {
-                    item(key="note-folder-library") {
-                        Row(Modifier.fillMaxWidth(),
-                            verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            val foldersById=noteFolders.associateBy{it.id}
-                            val path=mutableListOf<NeoSmartStore.NoteFolder>()
-                            var current=activeFolderId
-                            val visited=mutableSetOf<String>()
-                            while(current!=null && visited.add(current)) {
-                                val node=foldersById[current] ?: break
-                                path.add(node)
-                                current=node.parentId
-                            }
-                            TextButton(onClick={enterFolder(null)}) {
-                                Text(neoLabel("الملاحظات","Notes"))
-                            }
-                            path.asReversed().forEach {folder ->
-                                Text("›",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(onClick={enterFolder(folder.id)}) {
-                                    Text(folder.name,maxLines=1)
-                                }
-                            }
-                            if(activeFolderId=="__all__")Text(neoLabel("كل الملاحظات","All notes"))
-                            if(activeFolderId=="__unfiled__")Text(neoLabel("بدون مجلد","Unfiled"))
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick={initFolderEditor(null)}) {
-                                Icon(Icons.Rounded.CreateNewFolder,
-                                    neoLabel("إنشاء مجلد هنا","New folder here"))
-                            }
-                        }
-                    }
                     if(libraryEntries.isEmpty()) item {
                         NeoEmptyState(
                             neoLabel("هذا المجلد فارغ","No items here"),
@@ -1362,7 +1367,7 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
         if(!notesTab || !noteSelectionMode) FloatingActionButton(onClick={if(notesTab) {
             newNoteChoice=true
         } else open()},containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary,modifier=Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-            Icon(Icons.Rounded.Add,if(notesTab) neoLabel("إضافة ملاحظة","Add note") else neoLabel("إضافة مهمة","Add task"))
+            Icon(Icons.Rounded.Add,if(notesTab) neoLabel("إضافة ملاحظة أو مجلد","Add note or folder") else neoLabel("إضافة مهمة","Add task"))
         }
         if(notesTab && noteSelectionMode) Surface(
             modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal=8.dp,vertical=8.dp),
@@ -1402,9 +1407,17 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
     if(newNoteChoice) AlertDialog(
         onDismissRequest={newNoteChoice=false},
         icon={Icon(Icons.Rounded.PostAdd,contentDescription=null)},
-        title={Text(neoLabel("اختيار نوع الملاحظة","Choose a document type"))},
+        title={Text(neoLabel("إنشاء جديد","Create new"))},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick={newNoteChoice=false;initFolderEditor(null)},
+                    modifier=Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.CreateNewFolder,null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(neoLabel("إنشاء مجلد","Create folder"))
+                }
                 listOf(
                     Triple(false,neoLabel("ملاحظة عادية","Standard note"),
                         neoLabel("ورقة مرنة للكتابة السريعة والقوائم","Flexible page for quick writing and lists")),

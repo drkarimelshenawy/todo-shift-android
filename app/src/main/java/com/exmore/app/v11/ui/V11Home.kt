@@ -645,6 +645,7 @@ fun V11Home(
 
     BackHandler(enabled = navigation.canBack) { go { navigation.back() } }
 
+    val notesHeader = remember { NotesHeaderSlot() }
     NeoEnvironment(
         appearance = neoAppearance,
         enabled = true,
@@ -655,6 +656,7 @@ fun V11Home(
             premiumBrightness = uiSettings.premiumBrightness,
         ) {
             androidx.compose.runtime.CompositionLocalProvider(
+                LocalNotesHeader provides notesHeader,
                 LocalNeoShellPageHeader provides
                     (navigation.featureOpen && navigation.feature !in setOf("ABOUT", "LEGAL")),
                 LocalNeoLeaveGate provides leaveGate,
@@ -1142,14 +1144,21 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
             androidx.compose.ui.unit.LayoutDirection.Ltr
     ) {
         Surface(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 3.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 4.dp,
         ) {
-            NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp) {
+            // Keep system insets outside the compact bar. Allow two lines at large font scales.
+            val largeLabels = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+            NavigationBar(
+                modifier = Modifier.height(if (largeLabels) 80.dp else 56.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+            ) {
                 listOf(
                     Triple(1, neoLabel("الإدارة المالية", "Finance"), Icons.Rounded.AccountBalanceWallet),
                     Triple(4, neoLabel("المهام", "Tasks"), Icons.Rounded.CheckCircle),
@@ -1161,7 +1170,7 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
                         NavigationBarItem(
                             selected = selectedTab == index,
                             onClick = { onSelectTab(index) },
-                            icon = { Icon(icon, contentDescription = null) },
+                            icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(21.dp)) },
                             label = {
                                 val width =
                                     androidx.compose.ui.platform.LocalConfiguration.current
@@ -1173,12 +1182,13 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
                                 Text(
                                     label,
                                     modifier = Modifier.widthIn(max = width),
-                                    maxLines = 2,
+                                    maxLines = if (largeLabels) 2 else 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     style =
                                         MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = if (large) 10.sp else 11.sp
+                                            fontSize = if (large || width < 73.dp) 10.sp else 11.sp,
+                                            lineHeight = 13.sp
                                         ),
                                     fontWeight =
                                         if (selectedTab == index) FontWeight.Bold

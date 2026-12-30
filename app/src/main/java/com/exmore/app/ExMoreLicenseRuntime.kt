@@ -67,7 +67,8 @@ internal object ExMoreLicenseRuntime {
         val previous=synchronized(lock){runCatching{s.gate.boundLicenseId(s.anchor,binding(s))}.getOrNull()?:readHint(context,s)}
         val renew=code.isBlank()&&previous!=null
         val api=LicenseApi(LicenseApi.EXPECTED_ENDPOINT,s.gate,s.storage,s.device,PlayIntegrityToken(context))
-        val token=LicenseIdentity.token(context,account.email)
+        val email=account.email?.takeIf{it.isNotBlank()}?:error("google_account_required")
+        val token=LicenseIdentity.token(context,email)
         val appCheck=LicenseIdentity.appCheckToken(context)
         val anchor=try{api.authorize(if(renew)"renew" else "activate",code.trim(),previous,s.identity.uid,BuildConfig.VERSION_CODE.toLong(),token,appCheck)}
         catch(e:LicenseApi.HttpFailure){
@@ -101,7 +102,8 @@ internal object ExMoreLicenseRuntime {
         val (s,anchor,snapshot)=request
         val outcome=try{
             val account=LicenseIdentity.current(context)?:error("google_account_required")
-            val token=LicenseIdentity.token(context,account.email,false)
+            val email=account.email?.takeIf{it.isNotBlank()}?:error("google_account_required")
+            val token=LicenseIdentity.token(context,email,false)
             val appCheck=LicenseIdentity.appCheckToken(context)
             val api=LicenseApi(LicenseApi.EXPECTED_ENDPOINT,s.gate,s.storage,s.device,null)
             api.checkStatus(snapshot,token,appCheck)
@@ -130,7 +132,8 @@ internal object ExMoreLicenseRuntime {
             val account=LicenseIdentity.current(context)?:return@synchronized null
             val info=s.gate.displayInfo(s.anchor,binding(s),s.storage.clock())?:return@synchronized null
             if(identity(context)!=s.identity||session!==s)return@synchronized null
-            SettingsInfo(account.email,info,s.confirmedStatus)
+            val email=account.email?.takeIf{it.isNotBlank()}?:return@synchronized null
+            SettingsInfo(email,info,s.confirmedStatus)
         }.getOrNull()
     }
     fun clearForSignOut(c:Context){synchronized(lock){

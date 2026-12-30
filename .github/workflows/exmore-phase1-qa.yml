@@ -1,17 +1,17 @@
-name: ExMore phase 1 original-key test APK
+name: ExMore 4.4.6 update hotfix signed candidate (no release)
 on:
   push:
-    branches: [feat/exmore-final-phase1]
+    branches: [fix/exmore-durable-update-download-20261230]
     paths: ['.github/workflows/exmore-phase1-qa.yml', 'app/src/**', 'app/build.gradle.kts', 'licensing-public-key.properties']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: exmore-phase1-qa
+  group: exmore-update-hotfix-vc102
   cancel-in-progress: true
 jobs:
   candidate:
-    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-final-phase1'
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/fix/exmore-durable-update-download-20261230'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -47,6 +47,21 @@ jobs:
           EXMORE_SIGNING_ALIAS: todoshift
         run: |
           gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:testDebugUnitTest :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+      - name: Record candidate test counts
+        run: |
+          mkdir -p delivery
+          python3 - <<'PY'
+          import glob,json,xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          files = glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')
+          assert files, 'Missing app JUnit evidence'
+          for file in files:
+              root = ET.parse(file).getroot()
+              for key in totals: totals[key] += int(root.get(key, '0'))
+          print('Candidate JUnit result:', totals, 'XML files:', len(files))
+          assert totals['failures'] == totals['errors'] == 0
+          with open('delivery/JUNIT-SUMMARY.json','w') as out: json.dump(totals,out,indent=2)
+          PY
       - name: Assemble candidate after tests pass
         env:
           EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
@@ -61,23 +76,60 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
-          grep -q "package: name='com.exmore.app' versionCode='101' versionName='4.4.5'" delivery/APK-BADGING.txt
-          cp "$APK" delivery/ExMore-4.4.5-vc101-phase1-QA.apk
+          grep -q "package: name='com.exmore.app' versionCode='102' versionName='4.4.6'" delivery/APK-BADGING.txt
+          cp "$APK" delivery/ExMore-4.4.6-vc102-update-hotfix.apk
           (cd delivery && sha256sum *.apk > SHA256SUMS)
           git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
+      - name: Remove signing key immediately after candidate verification
+        run: rm -f "$RUNNER_TEMP/exmore.jks"
+      - name: Download and verify exact signed previous build
+        id: baseline
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir -p baseline
+          curl --fail --location --retry 2 'https://github.com/drkarimelshenawy/todo-shift-android/releases/download/v4.4.4-vc100-appcore-qa/ExMore.apk' -o baseline/ExMore-vc100.apk
+          printf '%s  %s\n' '51da0b15d867b829679100ba58d625e12c4f62fa55bab07bdad9224353012008' baseline/ExMore-vc100.apk | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs baseline/ExMore-vc100.apk > delivery/BASELINE-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/BASELINE-SIGNATURE.txt
+      - name: Enable KVM for disposable upgrade test
+        if: steps.baseline.outcome == 'success'
+        continue-on-error: true
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Upgrade exact 4.4.4 to signed hotfix on Android 35
+        id: upgrade
+        if: steps.baseline.outcome == 'success'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 2048M
+          disable-animations: true
+          script: python3 tools/exmore_update_upgrade_smoke.py baseline/ExMore-vc100.apk delivery/ExMore-4.4.6-vc102-update-hotfix.apk
+      - name: Record Android upgrade outcome without hiding failure
+        if: always()
+        run: |
+          mkdir -p delivery
+          printf '%s\n' 'Baseline signature/hash check: ${{ steps.baseline.outcome }}' 'Android upgrade check: ${{ steps.upgrade.outcome }}' > delivery/ANDROID-UPGRADE-OUTCOME.txt
+          if [ -f upgrade-evidence.json ]; then cp upgrade-evidence.json delivery/; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: ExMore-phase1-vc101-original-key-QA
+          name: ExMore-4.4.6-vc102-update-hotfix-original-key
           path: delivery/
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ExMore-phase1-test-evidence
+          name: ExMore-update-hotfix-test-evidence
           path: |
             app/build/test-results/
-            app/build/reports/tests/
             app/build/reports/lint-results-debug.*
             cashbook-core/build/test-results/
           if-no-files-found: ignore

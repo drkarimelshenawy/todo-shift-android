@@ -24,8 +24,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 101
-        versionName = "4.4.5"
+        versionCode = 102
+        versionName = "4.4.6"
         buildConfigField("String", "LICENSING_KID", "\"$licensingKid\"")
         buildConfigField("String", "LICENSING_SPKI", "\"$licensingSpki\"")
         // Preview remains opt-in until independent security and restore acceptance.

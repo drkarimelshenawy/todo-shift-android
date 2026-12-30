@@ -1,8 +1,8 @@
 {
   "applicationId": "com.exmore.app",
-  "versionCode": 101,
-  "versionName": "4.4.5",
-  "branch": "feat/exmore-final-phase1",
-  "baseline": "1859a23887c27a41556b1394b12ef6b931f84f1a",
-  "classification": "Phase 1 development only; not approved for distribution"
+  "versionCode": 102,
+  "versionName": "4.4.6",
+  "branch": "fix/exmore-durable-update-download-20261230",
+  "baseline": "d5bb0a8c26cc29a32560b00afaa11b38261c5aa0",
+  "classification": "Durable updater hotfix candidate; distribution not yet approved"
 }

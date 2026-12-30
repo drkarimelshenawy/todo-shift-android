@@ -1,0 +1,87 @@
+name: ExMore phase 1 original-key test APK
+on:
+  push:
+    branches: [feat/exmore-final-phase1]
+    paths: ['.github/workflows/exmore-phase1-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: exmore-phase1-qa
+  cancel-in-progress: true
+jobs:
+  candidate:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-final-phase1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore and verify original signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TODOSHIFT_KEYSTORE_B64 }}
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD > "$RUNNER_TEMP/original-certificate.txt"
+          grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
+      - name: Test, lint and compile
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: |
+          gradle --no-daemon --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs='-Xmx3584m -Dfile.encoding=UTF-8' -I tools/premium_qa.init.gradle -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:testDebugUnitTest :cashbook-core:check :app:lintDebug :app:compileReleaseKotlin --stacktrace
+      - name: Assemble candidate after tests pass
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: gradle --no-daemon --max-workers=2 -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:assembleRelease
+      - name: Verify APK identity, original signature and hash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='101' versionName='4.4.5'" delivery/APK-BADGING.txt
+          cp "$APK" delivery/ExMore-4.4.5-vc101-phase1-QA.apk
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ExMore-phase1-vc101-original-key-QA
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ExMore-phase1-test-evidence
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.*
+            cashbook-core/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove transient signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/exmore.jks"

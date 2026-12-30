@@ -22,6 +22,19 @@ import org.robolectric.annotation.LooperMode
 class CompactNotesTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun allFiveDestinationsAreReachable() {
+        val selected = mutableListOf<Int>()
+        compose.setContent {
+            NeoEnvironment(NeoAppearance(language = NeoLanguage.ENGLISH), true, {}) {
+                MaterialTheme { V11PremiumBottomBar(0) { selected.add(it) } }
+            }
+        }
+        listOf("Finance", "Tasks", "Calendar", "Notes", "Settings").forEach {
+            compose.onNodeWithText(it).assertIsDisplayed().performClick()
+        }
+        compose.runOnIdle { org.junit.Assert.assertEquals(listOf(1, 4, 0, 2, 3), selected) }
+    }
+
     @Test fun unlockedLibraryHasOneMenuAndAllCreateOptions() {
         compose.setContent {
             NeoEnvironment(NeoAppearance(language = NeoLanguage.ENGLISH), true, {}) {
@@ -37,6 +50,7 @@ class CompactNotesTest {
         }
         compose.onNodeWithText("ExMore  Notes").assertIsDisplayed()
         compose.onNodeWithText("Notes").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Options and sorting").assertIsDisplayed()
         compose.onNodeWithContentDescription("Search").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("demo")
         compose.onNodeWithContentDescription("Search").performClick()

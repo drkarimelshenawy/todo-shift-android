@@ -790,6 +790,9 @@ fun NeoPremiumTasksScreen(db: V11Database, workplaces: List<Workplace>, onChange
                             if(notesTab && noteSelectionMode)
                                 neoLabel("محدد: ","Selected: ")+selectedNotes.size
                             else if(notesTab && noteFolder=="trash") neoLabel("🗑 سلة المهملات · استعادة أو حذف نهائي","🗑 Trash · Restore or permanently delete")
+                            else if(notesTab && noteFolder=="hidden") neoLabel("المخفية","Hidden")
+                            else if(notesTab && noteFolder=="favorites") neoLabel("المفضلة","Favorites")
+                            else if(notesTab && noteFolder=="pinned") neoLabel("المثبتة","Pinned")
                             else if(notesTab && noteFolder=="archive") neoLabel("الأرشيف","Archive")
                             else if(fixedNotesTab!=null) {
                                 if(notesTab) neoLabel("الملاحظات","Notes") else neoLabel("المهام","Tasks")

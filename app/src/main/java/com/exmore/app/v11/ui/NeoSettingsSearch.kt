@@ -47,7 +47,7 @@ object NeoSettingsSearch {
         hit("اتجاه التقويم", "Calendar grid direction", "GRID_DIRECTION", "LANGUAGE", "rtl ltr"),
         hit("اتجاه أيام الأسبوع", "Weekday direction", "WEEKDAY_DIRECTION", "LANGUAGE", "rtl ltr"),
         hit("أول يوم في الأسبوع", "First weekday", "FIRST_WEEKDAY", "CALENDAR", "السبت الاحد السبت sunday saturday monday"),
-        hit("الإضاءة والألوان", "Lighting & Colors", "APPEARANCE", "APPEARANCE", "theme brightness light dark Dark Blue AMOLED Black NeoLuxury Minimal Light Eye Comfort راحة العين أزرق داكن Nile Jade يشم النيل الهوية ثيم ثيمات مجموعة الألوان"),
+        hit("الإضاءة والألوان", "Lighting & Colors", "APPEARANCE", "APPEARANCE", "theme Mono Midnight Glass Interface theme brightness light dark Dark Blue AMOLED Black NeoLuxury Minimal Light Eye Comfort راحة العين أزرق داكن Nile Jade يشم النيل الهوية ثيم ثيمات مجموعة الألوان"),
         hit("حجم الخط", "Font size", "APPEARANCE", "APPEARANCE", "text typography readable"),
         hit("نوع الخط", "Typeface", "APPEARANCE", "APPEARANCE", "font"),
         hit("كثافة الواجهة", "UI density", "APPEARANCE", "APPEARANCE", "compact layout"),

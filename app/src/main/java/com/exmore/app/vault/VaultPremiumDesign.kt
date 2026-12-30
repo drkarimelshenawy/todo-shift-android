@@ -29,18 +29,22 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.exmore.app.R
+import com.exmore.app.v11.NeoInterfaceTheme
+import com.exmore.app.v11.ui.LocalNeoAppearance
 
 internal val VaultGold=Color(0xFFF2C66C)
 internal val VaultNavy=Color(0xFF071F45)
 internal val VaultDeep=Color(0xFF051422)
 @Composable internal fun premiumDark()=MaterialTheme.colorScheme.background.luminance()<.25f
-@Composable internal fun premiumAccent()=if(premiumDark())VaultGold else Color(0xFF946516)
-@Composable internal fun premiumInk()=if(premiumDark())Color(0xFFF4F6FA) else VaultNavy
-@Composable internal fun premiumMuted()=if(premiumDark())Color(0xFFBCC9D6) else Color(0xFF596575)
-@Composable internal fun premiumBackdrop()=Brush.verticalGradient(if(premiumDark())listOf(Color(0xFF10283F),VaultDeep,Color(0xFF081D30))else listOf(Color(0xFFF8FAFD),Color(0xFFE6EDF7),Color(0xFFF6F8FC)))
+@Composable internal fun customIdentity()=LocalNeoAppearance.current.interfaceTheme!=NeoInterfaceTheme.LEGACY
+@Composable internal fun premiumAccent()=if(customIdentity())MaterialTheme.colorScheme.primary else if(premiumDark())VaultGold else Color(0xFF946516)
+@Composable internal fun premiumInk()=if(customIdentity())MaterialTheme.colorScheme.onSurface else if(premiumDark())Color(0xFFF4F6FA) else VaultNavy
+@Composable internal fun premiumMuted()=if(customIdentity())MaterialTheme.colorScheme.onSurfaceVariant else if(premiumDark())Color(0xFFBCC9D6) else Color(0xFF596575)
+@Composable internal fun premiumBackdrop()=Brush.verticalGradient(if(customIdentity())listOf(MaterialTheme.colorScheme.surface,MaterialTheme.colorScheme.background) else if(premiumDark())listOf(Color(0xFF10283F),VaultDeep,Color(0xFF081D30))else listOf(Color(0xFFF8FAFD),Color(0xFFE6EDF7),Color(0xFFF6F8FC)))
 @Composable internal fun Modifier.premiumSurface():Modifier {
     val dark=premiumDark()
     val backdrop=premiumBackdrop()
+    if(customIdentity()) return background(backdrop)
     return background(backdrop).drawBehind {
         val w=size.width
         val h=size.height
@@ -58,10 +62,12 @@ internal val VaultDeep=Color(0xFF051422)
 @Composable internal fun PremiumPanel(modifier:Modifier=Modifier,highlight:Boolean=false,padding:Dp=12.dp,content:@Composable ColumnScope.()->Unit){
     val dark=premiumDark()
     val shape=RoundedCornerShape(18.dp)
-    val colors=if(dark){
+    val c=MaterialTheme.colorScheme
+    val custom=customIdentity()
+    val colors=if(custom)listOf(if(highlight)c.primaryContainer else c.surfaceContainerHigh,c.surface) else if(dark){
         if(highlight)listOf(Color(0xFF3C3829),Color(0xFF102639))else listOf(Color(0xFF19354C),Color(0xFF0B1E30))
     }else if(highlight)listOf(Color(0xFFFFF8E9),Color(0xFFF2E6CC))else listOf(Color.White,Color(0xFFF5F7FC))
-    val edge=if(highlight)premiumAccent()else if(dark)Color(0xFF385871)else Color.White
+    val edge=if(highlight)premiumAccent()else if(custom)c.outlineVariant else if(dark)Color(0xFF385871)else Color.White
     Column(modifier.shadow(if(dark)2.dp else 5.dp,shape).clip(shape).background(Brush.verticalGradient(colors)).border(1.dp,edge,shape).padding(padding),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
 }
 @Composable internal fun PremiumHero(title:String,subtitle:String,vault:Boolean=true,compact:Boolean=false,modifier:Modifier=Modifier,artHeight:Dp=118.dp){
@@ -98,7 +104,7 @@ internal val VaultDeep=Color(0xFF051422)
     PremiumPanel(modifier.fillMaxWidth(),highlight,padding=8.dp){
         val action=if(onClick!=null)Modifier.clickable(enabled=enabled,onClick=onClick)else Modifier
         Row(Modifier.fillMaxWidth().then(action).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if(premiumDark())Color(0xFF23394D)else Color(0xFFF5EBD8)),contentAlignment=Alignment.Center){
+            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if(customIdentity())MaterialTheme.colorScheme.secondaryContainer else if(premiumDark())Color(0xFF23394D)else Color(0xFFF5EBD8)),contentAlignment=Alignment.Center){
                 Icon(icon,null,Modifier.size(21.dp),tint=premiumAccent())
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -112,6 +118,10 @@ internal val VaultDeep=Color(0xFF051422)
 }
 @Composable internal fun PremiumGoldButton(text:String,onClick:()->Unit,modifier:Modifier=Modifier,enabled:Boolean=true){
     val shape=RoundedCornerShape(15.dp)
+    if(customIdentity()) {
+        Button(onClick=onClick, modifier=modifier.heightIn(min=50.dp),enabled=enabled,shape=shape) { Text(text,fontWeight=FontWeight.Bold) }
+        return
+    }
     Box(modifier.heightIn(min=50.dp).clip(shape).background(Brush.verticalGradient(if(enabled)listOf(Color(0xFFFFE4A3),Color(0xFFD9A43D))else listOf(Color(0xFF66717B),Color(0xFF465360)))).border(1.dp,if(enabled)Color(0xFFFFDB83)else Color(0xFF677481),shape).clickable(enabled=enabled,role=Role.Button,onClick=onClick).padding(12.dp),contentAlignment=Alignment.Center){
         Text(text,fontWeight=FontWeight.Bold,color=if(enabled)VaultDeep else Color.White,textAlign=TextAlign.Center)
     }

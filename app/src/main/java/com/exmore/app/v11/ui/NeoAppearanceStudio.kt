@@ -151,13 +151,26 @@ fun NeoAppearanceStudio(
                             when (id) {
                                 NeoStudioSection.THEMES, NeoStudioSection.COLORS -> {
                                     NeoChoice(
+                                        neoLabel("ثيم الواجهة", "Interface theme"),
+                                        NeoInterfaceTheme.entries,
+                                        draft.interfaceTheme,
+                                        { identity -> when(identity) {
+                                            NeoInterfaceTheme.LEGACY -> neoLabel("ثيمات ExMore الحالية", "Existing ExMore themes")
+                                            NeoInterfaceTheme.MONO -> "Mono"
+                                            NeoInterfaceTheme.MIDNIGHT_GLASS -> "Midnight Glass"
+                                        } },
+                                    ) { identity ->
+                                        draft = draft.withInterfaceTheme(identity)
+                                        accent = draft.accentHex
+                                    }
+                                    NeoChoice(
                                         studioBilingual("الإضاءة", "Lighting"),
                                         listOf(NeoBrightness.SYSTEM, NeoBrightness.LIGHT, NeoBrightness.DARK, NeoBrightness.AMOLED),
                                         draft.brightness,
-                                        { studioLightingLabel(it) },
+                                        { if (draft.interfaceTheme != NeoInterfaceTheme.LEGACY && it == NeoBrightness.DARK) studioBilingual("داكن", "Dark") else studioLightingLabel(it) },
                                         { draft = draft.copy(brightness = it) },
                                     )
-                                    if (draft.brightness == NeoBrightness.LIGHT) {
+                                    if (draft.interfaceTheme == NeoInterfaceTheme.LEGACY && draft.brightness == NeoBrightness.LIGHT) {
                                         NeoChoice(
                                             studioBilingual("ألوان الوضع الفاتح", "Light colors"),
                                             StudioLightColor.entries,
@@ -172,6 +185,18 @@ fun NeoAppearanceStudio(
                                             )
                                             accent = ""
                                         }
+                                    }
+                                    if (draft.interfaceTheme != NeoInterfaceTheme.LEGACY) {
+                                        OutlinedTextField(
+                                            value = accent, onValueChange = { value ->
+                                                accent = value
+                                                if (value.isEmpty() || value.matches(Regex("#[0-9a-fA-F]{6}"))) draft = draft.copy(accentHex = value)
+                                            },
+                                            label = { Text(neoLabel("لون التمييز (اختياري)", "Accent color (optional)")) },
+                                            placeholder = { Text("#639CFF") },
+                                            isError = !valid, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        NeoSlider(neoLabel("شدة اللون", "Color intensity"), draft.intensity, 0f..1f) { draft = draft.copy(intensity = it) }
                                     }
                                 }
                                 NeoStudioSection.BACKGROUND -> {
@@ -305,7 +330,8 @@ fun NeoAppearanceStudio(
                                 }
                                 NeoStudioSection.PROFILES ->
                                     Neo4ProfilesStudio(draft) { profile ->
-                                        draft = profile
+                                        val remembered = draft.themeVisuals + (draft.interfaceTheme to NeoThemeVisuals.from(draft))
+                                        draft = profile.copy(themeVisuals = (remembered + profile.themeVisuals) - profile.interfaceTheme)
                                         accent = profile.accentHex
                                     }
                                 else -> Unit
@@ -314,8 +340,10 @@ fun NeoAppearanceStudio(
                 }
             TextButton(
                 onClick = {
-                    draft = NeoAppearance().preservingLocaleOf(saved)
-                    accent = ""
+                    draft = if (draft.interfaceTheme == NeoInterfaceTheme.LEGACY)
+                        NeoAppearance().preservingLocaleOf(saved).copy(themeVisuals=draft.themeVisuals)
+                    else NeoThemeVisuals.from(neoThemeDefaults(draft.interfaceTheme)).applyTo(draft)
+                    accent = draft.accentHex
                 }
             ) {
                 Text(neoLabel("معاينة المظهر الافتراضي", "Preview default appearance"))
@@ -562,7 +590,7 @@ internal fun resetStudioSection(p:NeoAppearance,section:NeoStudioSection):NeoApp
         else->emptyList()
     }
     val baseline = if (section == NeoStudioSection.TYPE) p.withPreset(NeoAppearance().layoutPreset) else p
-    val result=Neo4AppearanceCodec.encode(baseline);val defaults=Neo4AppearanceCodec.encode(NeoAppearance())
+    val result=Neo4AppearanceCodec.encode(baseline);val defaults=Neo4AppearanceCodec.encode(neoThemeDefaults(p.interfaceTheme))
     keys.forEach {result.put(it,defaults.get(it))}
     return Neo4AppearanceCodec.decode(result,p)
 }

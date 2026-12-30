@@ -50,6 +50,7 @@ fun neo4GradientColors(palette: NeoPalette, dark: Boolean): List<Color> {
 @Composable
 fun Neo4Atmosphere(modifier: Modifier = Modifier, appearance: NeoAppearance = LocalNeoAppearance.current) {
     val c = MaterialTheme.colorScheme
+    val identity = appearance.interfaceTheme
     val dark = c.background.luminance() < 0.3f
     val context = LocalContext.current
     var personal by remember(appearance.customImageFile, appearance.background, appearance.imageTheme) { mutableStateOf<Bitmap?>(null) }
@@ -63,7 +64,11 @@ fun Neo4Atmosphere(modifier: Modifier = Modifier, appearance: NeoAppearance = Lo
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.surface, c.background))))
         }
         if (appearance.brightness != NeoBrightness.AMOLED && appearance.background != NeoBackground.CLASSIC) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(neo4GradientColors(if (dark) NeoPalette.CHAMPAGNE_GOLD else appearance.palette, dark))))
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(when (identity) {
+                NeoInterfaceTheme.MONO -> if (dark) listOf(Color(0xFF101010), Color(0xFF252525)) else listOf(Color.White, Color(0xFFE7E7E7))
+                NeoInterfaceTheme.MIDNIGHT_GLASS -> if (dark) listOf(Color(0xFF0B1428),Color(0xFF1B3459),Color(0xFF101D33)) else listOf(Color(0xFFF7FAFF),Color(0xFFD7E6FA),Color(0xFFEDF4FF))
+                else -> neo4GradientColors(if (dark) NeoPalette.CHAMPAGNE_GOLD else appearance.palette, dark)
+            })))
             if (appearance.showEffects) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(c.primary.copy(alpha = if (dark) 0.08f else 0.09f), Color.Transparent))))
             if (appearance.background == NeoBackground.IMAGE) {
                 val alignment = object : Alignment {

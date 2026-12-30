@@ -52,6 +52,8 @@ enum class NeoBrightness {
     AMOLED,
 }
 
+enum class NeoInterfaceTheme { LEGACY, MONO, MIDNIGHT_GLASS }
+
 enum class NeoPalette {
     MINT_AURA,
     OCEAN_DEPTH,
@@ -253,6 +255,8 @@ data class NeoAppearance(
     val cellSize: NeoCellSize = NeoCellSize.COMFORTABLE,
     val showOutsideDates: Boolean = true,
     val showTomorrow: Boolean = false,
+    val interfaceTheme: NeoInterfaceTheme = NeoInterfaceTheme.LEGACY,
+    val themeVisuals: Map<NeoInterfaceTheme, NeoThemeVisuals> = emptyMap(),
 ) {
     val motionMillis: Int
         get() =

@@ -1156,7 +1156,8 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
         Surface(
             modifier = Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 3.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, if (LocalNeoAppearance.current.interfaceTheme == NeoInterfaceTheme.LEGACY)
+                MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outlineVariant),
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 4.dp,

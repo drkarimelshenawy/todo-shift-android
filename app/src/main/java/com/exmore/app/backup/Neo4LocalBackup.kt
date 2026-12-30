@@ -129,7 +129,7 @@ class Neo4LocalBackup(context: Context) :
                 listOf(NeoAppearanceStore(app).load()) +
                     Neo4Profiles(app).list().map { it.appearance }
             appearances.filter { BackupSection.SETTINGS in scope }
-                .map { it.customImageFile }
+                .flatMap { it.themeImageFiles() }
                 .filter { it.matches(Regex("neo4-theme-[a-zA-Z0-9-]+[.]jpg")) }
                 .distinct()
                 .forEach { name ->

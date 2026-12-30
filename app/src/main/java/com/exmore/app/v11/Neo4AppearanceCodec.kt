@@ -8,7 +8,16 @@ object Neo4AppearanceCodec {
     private fun list(o: JSONObject, key: String, fallback: List<String>): List<String> =
         o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: fallback
     private fun hex(s: String, fallback: String) = s.takeIf { it.matches(Regex("#[0-9a-fA-F]{6}")) } ?: fallback
-    fun encode(p: NeoAppearance): JSONObject = JSONObject().apply {
+    fun encode(p: NeoAppearance): JSONObject = encodeFields(p).apply {
+        put("interfaceTheme", p.interfaceTheme.name)
+        put("themeVisuals", JSONObject().apply {
+            p.themeVisuals.filterKeys { it != p.interfaceTheme }.forEach { (theme, visual) ->
+                val fields = encodeFields(visual.applyTo(NeoAppearance()))
+                put(theme.name, JSONObject().apply { NeoThemeVisuals.keys.forEach { put(it, fields.get(it)) } })
+            }
+        })
+    }
+    private fun encodeFields(p: NeoAppearance): JSONObject = JSONObject().apply {
         put("formatVersion", 1)
         put("uiDirection", p.uiDirection.name)
         put("navigationDirection", p.navigationDirection.name)
@@ -82,6 +91,19 @@ object Neo4AppearanceCodec {
         put("shiftPaints", org.json.JSONObject().apply { p.shiftPaints.forEach { (kind, paint) -> put(kind.name, org.json.JSONObject().put("mode", paint.mode.name).put("first", paint.first).put("second", paint.second).put("direction", paint.direction.name).put("strength", paint.strength.name)) } })
     }
     fun decode(o: JSONObject, defaults: NeoAppearance = NeoAppearance()): NeoAppearance {
+        val theme = enumOrNull<NeoInterfaceTheme>(o.optString("interfaceTheme")) ?: NeoInterfaceTheme.LEGACY
+        val fields = decodeFields(o, defaults)
+        val snapshots = buildMap {
+            val stored = o.optJSONObject("themeVisuals")
+            NeoInterfaceTheme.entries.filter { it != theme }.forEach { id ->
+                stored?.optJSONObject(id.name)?.let { value ->
+                    put(id, NeoThemeVisuals.from(decodeFields(value, neoThemeDefaults(id))))
+                }
+            }
+        }
+        return fields.copy(interfaceTheme=theme, themeVisuals=snapshots)
+    }
+    private fun decodeFields(o: JSONObject, defaults: NeoAppearance): NeoAppearance {
         require(o.optInt("formatVersion", 1) == 1) { "Unsupported appearance format" }
         val p = NeoAppearance(
             uiDirection = enumOrNull<NeoDirection>(o.optString("uiDirection")) ?: when(enumOrNull<NeoLanguage>(o.optString("language")) ?: defaults.language) { NeoLanguage.ARABIC -> NeoDirection.RTL; NeoLanguage.ENGLISH -> NeoDirection.LTR; else -> defaults.uiDirection },

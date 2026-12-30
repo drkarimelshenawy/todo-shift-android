@@ -40,6 +40,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.exmore.app.v11.NeoInterfaceTheme
+import com.exmore.app.v11.NeoAppearance
+import com.exmore.app.v11.ui.LocalNeoAppearance
+import com.exmore.app.v11.ui.neoColorScheme
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -214,7 +219,10 @@ class VaultActivity : FragmentActivity() {
             var theme by remember{mutableStateOf(prefs.getString("theme","dark") ?: "dark")}
             val systemDark=androidx.compose.foundation.isSystemInDarkTheme()
             val appAppearance=remember{com.exmore.app.v11.V11UiSettingsStore(applicationContext).load()}
-            val dark=theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
+            val followIdentity = theme=="app" && appearance.interfaceTheme!=NeoInterfaceTheme.LEGACY
+            val customColors = if(followIdentity) neoColorScheme(appearance,systemDark) else null
+            val dark=if(followIdentity) when(appearance.brightness.name){"DARK","AMOLED"->true;"LIGHT"->false;else->systemDark}
+                else theme=="dark" || ((theme=="system"||theme=="app") && when(appAppearance.premiumBrightness.name){"DARK"->true;"LIGHT"->false;else->systemDark})
             val navy=VaultDeep;val gold=VaultGold
             val motionAllowed = vaultPrismMotionAllowed()
             val visiblePrism = prismRun?.takeIf { showVaultPrism(it.entry, session != null, motionAllowed) }
@@ -223,20 +231,21 @@ class VaultActivity : FragmentActivity() {
                 MutableTransitionState(!fadeGateIn).apply { targetState = true }
             }
             SideEffect {
-                window.statusBarColor=if(visiblePrism != null)0xFF081524.toInt() else if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
+                window.statusBarColor=if(visiblePrism != null)0xFF081524.toInt() else customColors?.background?.toArgb() ?: if(dark)0xFF071625.toInt() else 0xFFF2F6FC.toInt()
                 window.navigationBarColor=window.statusBarColor
                 androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
                     isAppearanceLightStatusBars=!darkBars
                     isAppearanceLightNavigationBars=!darkBars
                 }
             }
-            MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF10283E),surfaceVariant=Color(0xFF1B3448),onSurface=Color(0xFFF4F6FA),onSurfaceVariant=Color(0xFFBCC9D6),outline=Color(0xFF54738A),outlineVariant=Color(0xFF38566E)) else lightColorScheme(primary=VaultNavy,secondary=Color(0xFF987039),background=Color(0xFFF2F6FC),surface=Color.White)){
+            MaterialTheme(colorScheme=customColors ?: if(dark)darkColorScheme(primary=gold,onPrimary=navy,background=navy,surface=Color(0xFF10283E),surfaceVariant=Color(0xFF1B3448),onSurface=Color(0xFFF4F6FA),onSurfaceVariant=Color(0xFFBCC9D6),outline=Color(0xFF54738A),outlineVariant=Color(0xFF38566E)) else lightColorScheme(primary=VaultNavy,secondary=Color(0xFF987039),background=Color(0xFFF2F6FC),surface=Color.White)){
                 val rtl=when(appearance.uiDirection){
                     com.exmore.app.v11.NeoDirection.RTL->true
                     com.exmore.app.v11.NeoDirection.LTR->false
                     else->arabic()
                 }
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides
+                CompositionLocalProvider(LocalNeoAppearance provides if(followIdentity) appearance else NeoAppearance(),
+                    androidx.compose.ui.platform.LocalLayoutDirection provides
                     if(rtl)androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr){
                     VaultTimedClipboard(::copySecret) {
                         Surface(Modifier.fillMaxSize()){

@@ -55,6 +55,7 @@ fun neoColorScheme(appearance: NeoAppearance, systemDark: Boolean): ColorScheme 
             NeoBrightness.LIGHT -> false
             else -> true
         }
+    if (appearance.interfaceTheme != NeoInterfaceTheme.LEGACY) return neoIdentityColors(appearance, dark)
     // Keep the saved light variant for the next switch to light mode.
     val p = if (dark) appearance.copy(palette = NeoPalette.CHAMPAGNE_GOLD, accentHex = "", intensity = NeoAppearance().intensity) else appearance
     // True AMOLED black remains the canvas; foreground surfaces must never blend into it.
@@ -307,7 +308,15 @@ fun Card(
             else elevation,
         border = border ?: if (neo) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         interactionSource = if (neo) source else interactionSource,
-        content = content,
+        content = {
+            if (neo && p.interfaceTheme == NeoInterfaceTheme.MIDNIGHT_GLASS &&
+                p.glass && p.showEffects && p.cardStyle != NeoCardStyle.FLAT) {
+                val c = MaterialTheme.colorScheme
+                Column(Modifier.background(Brush.linearGradient(listOf(
+                    c.primary.copy(alpha = p.glassStrength * .12f), Color.Transparent
+                ))), content = content)
+            } else content()
+        },
     )
 }
 

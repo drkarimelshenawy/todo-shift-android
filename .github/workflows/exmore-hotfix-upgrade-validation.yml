@@ -1,0 +1,65 @@
+name: ExMore vc102 existing-artifact Android 35 diagnosis (no build)
+on:
+  push:
+    branches: [qa/exmore-vc102-existing-artifact-20261230]
+    paths: ['.github/workflows/exmore-hotfix-upgrade-validation.yml', 'tools/exmore_hotfix_upgrade_diagnostic.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: exmore-existing-vc102-upgrade-diagnostic
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/qa/exmore-vc102-existing-artifact-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Retrieve exact previously built signed candidate only
+        uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.6-vc102-update-hotfix-original-key
+          run-id: 52827513394
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Verify candidate and pinned baseline bytes
+        run: |
+          set -euo pipefail
+          test "$(cat candidate/SOURCE-COMMIT.txt)" = '1f97d8b63a681f53ab6d4bfa7686296f67ab5025'
+          printf '%s  %s\n' '6333ee556d531be43f4f0a5d1a39087e107588329b9ae62d5088c65ed5ab347e' candidate/ExMore-4.4.6-vc102-update-hotfix.apk | sha256sum -c -
+          mkdir -p baseline
+          curl --fail --location --retry 2 'https://github.com/drkarimelshenawy/todo-shift-android/releases/download/v4.4.4-vc100-appcore-qa/ExMore.apk' -o baseline/ExMore-vc100.apk
+          printf '%s  %s\n' '51da0b15d867b829679100ba58d625e12c4f62fa55bab07bdad9224353012008' baseline/ExMore-vc100.apk | sha256sum -c -
+          for apk in baseline/*.apk candidate/*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | grep -i 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9'
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Diagnostic upgrade without rooting or clearing app data
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
+          script: python3 tools/exmore_hotfix_upgrade_diagnostic.py baseline/ExMore-vc100.apk candidate/ExMore-4.4.6-vc102-update-hotfix.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ExMore-vc102-existing-artifact-upgrade-diagnosis
+          path: upgrade-diagnostic/
+          if-no-files-found: warn
+          retention-days: 7

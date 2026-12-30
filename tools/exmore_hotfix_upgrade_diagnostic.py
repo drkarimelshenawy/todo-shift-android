@@ -26,6 +26,11 @@ def info(expected):
 def install(path):
     out=adb("install","-r",path,timeout=180)
     assert "Success" in out,redact(out)
+def synthetic_notification_permission():
+    # This disposable emulator has no user account. Establish an ordinary pre-existing notification grant before startup.
+    out=sh("pm","grant",PKG,"android.permission.POST_NOTIFICATIONS",check=False)
+    summary.setdefault("syntheticNotificationPermissionSetup",[]).append(redact(out)[-200:])
+
 def state():
     pid=sh("pidof",PKG,check=False).strip()
     if not re.fullmatch(r"\d+(?: \d+)*",pid): pid=""
@@ -66,9 +71,18 @@ def launch(label,require_gate=True):
         out=sh("am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-n",PKG+"/.MainActivity",timeout=90,check=False)
         record["amStart"]=redact(out)[-1000:]
         stable=0
-        for i in range(15):
+        dismissed=False
+        for i in range(20):
             s=state()
             samples.append(s)
+            if not dismissed and s["pid"] and "GrantPermissionsActivity" in s["focus"]:
+                # A system permission prompt is not an app crash; dismiss only this synthetic overlay.
+                sh("input","keyevent","KEYCODE_BACK",check=False)
+                dismissed=True
+                record["systemPermissionOverlayDismissed"]=True
+                stable=0
+                time.sleep(2)
+                continue
             stable=stable+1 if s["pid"] and s["foreground"] else 0
             if stable>=3: break
             time.sleep(2)
@@ -88,6 +102,7 @@ def launch(label,require_gate=True):
             print("App crash evidence: "+crash[-5000:],flush=True)
 try:
     install(sys.argv[1])
+    synthetic_notification_permission()
     summary["old"]=info(100)
     old_ok=launch("vc100-signed-out",require_gate=False)
     if not old_ok:
@@ -106,6 +121,7 @@ try:
         if not second:
             adb("uninstall",PKG)
             install(sys.argv[2]); info(102)
+            synthetic_notification_permission()
             summary["freshLaunch"]=launch("vc102-fresh-signed-out")
         raise RuntimeError("First upgrade launch was not a stable signed-out license gate; see diagnostics")
     sh("am","force-stop",PKG)

@@ -1,4 +1,4 @@
-name: ExMore vc102 existing-artifact Android 35 diagnosis (no build)
+name: ExMore vc102 existing-artifact Android 36 diagnosis (no build)
 on:
   push:
     branches: [qa/exmore-vc102-existing-artifact-20261230]
@@ -48,7 +48,7 @@ jobs:
       - name: Diagnostic upgrade without rooting or clearing app data
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_7_pro
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ExMore-vc102-existing-artifact-upgrade-diagnosis
+          name: ExMore-vc102-api36-existing-artifact-upgrade-diagnosis
           path: upgrade-diagnostic/
           if-no-files-found: warn
           retention-days: 7

@@ -110,4 +110,20 @@ class SelectiveRestoreTest {
         assertEquals(original.calendars.size, backup.validate(prepared).calendars)
         assertEquals(original, backup.restore(prepared, prepared.token).database)
     }
+
+    @Test fun calendarNoticeBackupRestoresWithoutReplacingIndependentNotes() {
+        val original = V11Runtime(context).start()
+        val note = DayItemV11("independent", "2026-11-29", type=DayItemTypeV11.NOTE,
+            title="Keep",noteCalendarLinked=false)
+        val notice = DayItemV11("notice", "2026-11-29", type=DayItemTypeV11.NOTICE,
+            title="Hidden",details="Calendar only",noticeOnCalendar=false)
+        storage.save(original.copy(dayItems=listOf(note,notice)))
+        val prepared = archive(storage.load(), setOf(BackupSection.CALENDAR))
+        val changedNote = note.copy(title="Changed independently")
+        storage.save(original.copy(dayItems=listOf(changedNote)))
+        val backup=Neo4LocalBackup(context)
+        repeat(2) { backup.restore(prepared,prepared.token,setOf(BackupSection.CALENDAR),RestoreMode.MERGE) }
+        assertEquals(changedNote, storage.load().dayItems.single {it.type==DayItemTypeV11.NOTE})
+        assertEquals(notice, storage.load().dayItems.single {it.type==DayItemTypeV11.NOTICE})
+    }
 }

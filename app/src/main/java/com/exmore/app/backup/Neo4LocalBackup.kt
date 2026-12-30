@@ -86,9 +86,14 @@ class Neo4LocalBackup(context: Context) :
                 if (BackupSection.SALARY !in scope) legacyJson.put("payments", JSONArray())
             }
             sections["data/legacy.json"] = bytes(legacyJson.toString())
-            if(includeHistory && BackupSection.TASKS in scope) {
-                val ids=database.dayItems.filter {it.type==DayItemTypeV11.NOTE}
-                    .map {it.id}
+            val selectedItems = database.dayItems.filter {
+                if (it.type in setOf(DayItemTypeV11.NOTE, DayItemTypeV11.TASK)) BackupSection.TASKS in scope
+                else BackupSection.CALENDAR in scope
+            }
+            val validOwners = selectedItems.map { it.id }.toSet() +
+                if (BackupSection.TASKS in scope) database.tasks.map { it.id }.toSet() else emptySet()
+            if(includeHistory && scope.any { it == BackupSection.TASKS || it == BackupSection.CALENDAR }) {
+                val ids=selectedItems.filter { it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.NOTICE) }.map { it.id }
                 val history=NeoNoteHistoryStore(app).portableSnapshot(ids)
                 sections[NOTE_HISTORY_SECTION]=bytes(history.toString())
             }
@@ -96,12 +101,26 @@ class Neo4LocalBackup(context: Context) :
                 val ledger = Ledger(AndroidLedgerStore(app)); ledger.load()
                 sections["data/cashbook.bin"] = ledger.backup()
             }
-            uiPreferences.filter { BackupSection.SETTINGS in scope || (BackupSection.TASKS in scope && it == NeoSmartStore.NAME) }.forEach {
+            uiPreferences.filter { BackupSection.SETTINGS in scope || (scope.any { section -> section == BackupSection.TASKS || section == BackupSection.CALENDAR } && it == NeoSmartStore.NAME) }.forEach {
                 var captured = capture(prefs(it))
                 if (it == NeoSmartStore.NAME && BackupSection.SETTINGS !in scope) {
                     val original = NeoSmartStore(app).snapshot()
                     val noteMetadata = JSONObject().put("version", 1)
-                    listOf("noteColors", "noteBorders", "notePageBorders", "attachments", "categories", "taskCategories", "noteCategories", "noteFolders", "noteFolderAssignments", "noteFavorites", "notePresentations").forEach { key -> original.opt(key)?.let { value -> noteMetadata.put(key, value) } }
+                    listOf("noteColors", "noteBorders", "notePageBorders", "notePresentations").forEach { key ->
+                        original.optJSONObject(key)?.let { values ->
+                            noteMetadata.put(key, JSONObject().apply {
+                                values.keys().forEach { id -> if (id in validOwners) put(id, values.get(id)) }
+                            })
+                        }
+                    }
+                    original.optJSONArray("attachments")?.let { values ->
+                        noteMetadata.put("attachments", JSONArray((0 until values.length()).map { values.getJSONObject(it) }
+                            .filter { it.getString("owner") in validOwners }))
+                    }
+                    if (BackupSection.TASKS in scope) listOf("categories", "taskCategories", "noteCategories",
+                        "noteFolders", "noteFolderAssignments", "noteFavorites").forEach { key ->
+                        original.opt(key)?.let { value -> noteMetadata.put(key, value) }
+                    }
                     captured = JSONObject().put("data", typed(noteMetadata.toString()))
                 }
                 sections["prefs/$it.json"] = bytes(captured.toString())
@@ -119,7 +138,6 @@ class Neo4LocalBackup(context: Context) :
                         sections["themes/$name"] =
                             file.inputStream().use { readBounded(it, 4 * 1024 * 1024) }
                 }
-            val validOwners = if (BackupSection.TASKS in scope) database.tasks.map { it.id }.toSet() + database.dayItems.map { it.id } else emptySet()
             NeoAttachmentStore(app)
                 .list()
                 .filter { it.owner in validOwners }
@@ -393,7 +411,7 @@ class Neo4LocalBackup(context: Context) :
         all[NOTE_HISTORY_SECTION]?.let {history ->
             NeoNoteHistoryStore(app).validatePortable(
                 json(history),
-                database.dayItems.filter {it.type==DayItemTypeV11.NOTE}
+                database.dayItems.filter {it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.NOTICE)}
                     .map {it.id}.toSet()
             )
         }
@@ -451,7 +469,7 @@ class Neo4LocalBackup(context: Context) :
                 digest.update(key.toByteArray());if(value!=null)digest.update(typed(value).toString().toByteArray())
             }
         }
-        val notes=storage.load().dayItems.filter {it.type==DayItemTypeV11.NOTE}.map {it.id}.sorted()
+        val notes=storage.load().dayItems.filter {it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.NOTICE)}.map {it.id}.sorted()
         digest.update(NeoNoteHistoryStore(app).portableSnapshot(notes).toString().toByteArray())
         val assets=(File(app.filesDir,"attachments").listFiles().orEmpty().filter {it.isFile && NeoAttachmentStore.safeName(it.name)}+
             app.filesDir.listFiles().orEmpty().filter {it.isFile && it.name.matches(Regex("neo4-theme-[a-zA-Z0-9-]+[.]jpg"))}).sortedBy {it.path}
@@ -577,13 +595,26 @@ class Neo4LocalBackup(context: Context) :
             val plan = if (oldDatabase == null) null else SelectiveRestore.plan(JSONObject(storage.exportJson(oldDatabase)), JSONObject(storage.exportJson(originalParsed.database)), scope, mode, fullReplace)
             require(mode != RestoreMode.MERGE || plan?.second?.conflicts == 0) { "Backup has conflicting records. Review and select Replace." }
             val nextDatabase = if (recovery || fullReplace) originalParsed.database else validateDatabase(bytes(plan!!.first.toString()))
+            val restoreOwners = originalParsed.database.dayItems.filter {
+                if (it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.TASK)) BackupSection.TASKS in scope
+                else BackupSection.CALENDAR in scope
+            }.map { it.id }.toSet() +
+                if (BackupSection.TASKS in scope) originalParsed.database.tasks.map { it.id }.toSet() else emptySet()
+            val restoreSmart = originalParsed.sections["prefs/${NeoSmartStore.NAME}.json"]?.let {
+                json(it).optJSONObject("data")?.optString("value")?.takeIf { raw -> raw.isNotBlank() }?.let { raw -> JSONObject(raw) }
+            }
+            val restoreAttachments = restoreSmart?.optJSONArray("attachments")?.let { values ->
+                (0 until values.length()).map { values.getJSONObject(it) }
+                    .filter { it.getString("owner") in restoreOwners }
+            }.orEmpty()
+            val restoreFiles = restoreAttachments.map { "attachments/${it.getString("name")}" }.toSet()
             val selectedSections = originalParsed.sections.filterKeys { name ->
                 when {
                     name == "data/cashbook.bin" -> BackupSection.CASHBOOK in scope
-                    name.startsWith("prefs/") -> BackupSection.SETTINGS in scope || (BackupSection.TASKS in scope && name == "prefs/${NeoSmartStore.NAME}.json")
+                    name.startsWith("prefs/") -> BackupSection.SETTINGS in scope || (scope.any { it == BackupSection.TASKS || it == BackupSection.CALENDAR } && name == "prefs/${NeoSmartStore.NAME}.json")
                     name.startsWith("themes/") -> BackupSection.SETTINGS in scope
-                    name.startsWith("attachments/") -> BackupSection.TASKS in scope
-                    name==NOTE_HISTORY_SECTION -> BackupSection.TASKS in scope
+                    name.startsWith("attachments/") -> name in restoreFiles
+                    name==NOTE_HISTORY_SECTION -> scope.any { it == BackupSection.TASKS || it == BackupSection.CALENDAR }
                     name==com.exmore.app.vault.VaultBackupBridge.SECTION -> false
                     else -> true
                 }
@@ -603,13 +634,24 @@ class Neo4LocalBackup(context: Context) :
                 }
                 selectedSections["data/legacy.json"] = bytes(currentLegacy.toString())
             }
-            if (BackupSection.TASKS in scope && BackupSection.SETTINGS !in scope) {
+            if (scope.any { it == BackupSection.TASKS || it == BackupSection.CALENDAR } && BackupSection.SETTINGS !in scope) {
                 selectedSections["prefs/${NeoSmartStore.NAME}.json"]?.let { raw ->
-                    val incoming = JSONObject(json(raw).getJSONObject("data").getString("value"))
+                    val incoming = restoreSmart ?: JSONObject()
                     val retained = NeoSmartStore(app).snapshot()
                     listOf("noteColors", "noteBorders", "notePageBorders", "attachments", "categories", "taskCategories", "noteCategories", "noteFolders", "noteFolderAssignments", "noteFavorites", "notePresentations").forEach { key ->
                         incoming.opt(key)?.let { value ->
-                            if (key == "noteFolders" && value is JSONArray && mode == RestoreMode.MERGE) {
+                            if (key == "attachments") {
+                                val old = retained.optJSONArray(key) ?: JSONArray()
+                                val all = (0 until old.length()).map { old.getJSONObject(it) }.associateBy { it.getString("name") }.toMutableMap()
+                                restoreAttachments.forEach { item -> all.putIfAbsent(item.getString("name"),item) }
+                                retained.put(key, JSONArray(all.values.toList()))
+                            } else if (key in setOf("noteColors","noteBorders","notePageBorders","notePresentations") && value is JSONObject) {
+                                val old = retained.optJSONObject(key) ?: JSONObject()
+                                value.keys().forEach { id -> if (id in restoreOwners && (mode == RestoreMode.REPLACE || !old.has(id))) old.put(id,value.get(id)) }
+                                retained.put(key, old)
+                            } else if (BackupSection.TASKS !in scope) {
+                                // Calendar-only restore cannot replace the Notes library.
+                            } else if (key == "noteFolders" && value is JSONArray && mode == RestoreMode.MERGE) {
                                 val old = retained.optJSONArray(key) ?: JSONArray()
                                 val ids = (0 until old.length()).map { old.getJSONObject(it).getString("id") }.toSet()
                                 for (index in 0 until value.length()) {
@@ -769,9 +811,11 @@ class Neo4LocalBackup(context: Context) :
             selectedSections[NOTE_HISTORY_SECTION]?.let {raw ->
                 runCatching {
                     val ids=parsed.database.dayItems
-                        .filter{it.type==DayItemTypeV11.NOTE}
+                        .filter{it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.NOTICE)}
                         .map{it.id}.toSet()
-                    val records=NeoNoteHistoryStore(app).validatePortable(json(raw),ids)
+                    val incomingIds = originalParsed.database.dayItems.filter { it.type in setOf(DayItemTypeV11.NOTE,DayItemTypeV11.NOTICE) }.map { it.id }.toSet()
+                    val records=NeoNoteHistoryStore(app).validatePortable(json(raw),incomingIds)
+                        .filterKeys { it in ids && it in restoreOwners }
                     NeoNoteHistoryStore(app).mergePortable(records)
                 }.onFailure {
                     warnings += "Core data restored, but note history could not be re-encrypted; retry the encrypted restore"

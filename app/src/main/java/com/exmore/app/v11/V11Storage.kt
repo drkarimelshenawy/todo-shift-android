@@ -28,7 +28,7 @@ class V11Storage internal constructor(private val prefs: SharedPreferences, priv
         val migrated = V11MigrationEngine.migrate(
             old = oldData,
             effectiveFrom = effectiveFrom
-        )
+        ).let(NeoCalendarNotices::migrateLegacyDays)
 
         FinancialDataValidation.validate(migrated)
         val raw = toJson(migrated).toString()
@@ -423,6 +423,7 @@ class V11Storage internal constructor(private val prefs: SharedPreferences, priv
                         put("noteBackground", item.noteBackground ?: JSONObject.NULL)
                         put("noteCalendarLinked",item.noteCalendarLinked)
                         put("notePreviewHidden",item.notePreviewHidden)
+                        if (item.type == DayItemTypeV11.NOTICE) put("noticeOnCalendar", item.noticeOnCalendar)
                     })
                 }
             })
@@ -935,7 +936,8 @@ class V11Storage internal constructor(private val prefs: SharedPreferences, priv
                 noteTags = o.optString("noteTags", ""),
                 noteBackground = nullableString(o, "noteBackground"),
                 noteCalendarLinked = o.optBoolean("noteCalendarLinked",true),
-                notePreviewHidden = o.optBoolean("notePreviewHidden",false)
+                notePreviewHidden = o.optBoolean("notePreviewHidden",false),
+                noticeOnCalendar = o.optBoolean("noticeOnCalendar", true)
             )
         }
 
@@ -1133,6 +1135,6 @@ class V11Storage internal constructor(private val prefs: SharedPreferences, priv
             tasks = tasks,
             obligations = obligations,
             obligationPayments = obligationPayments
-        )
+        ).let(NeoCalendarNotices::migrateLegacyDays)
     }
 }

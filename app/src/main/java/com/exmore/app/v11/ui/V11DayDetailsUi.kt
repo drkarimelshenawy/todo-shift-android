@@ -44,6 +44,9 @@ fun V11DayDetailsScreen(
 ) {
     val commit = rememberNeoCommit(onDatabaseChange)
     var editingNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingNoticeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var convertItemId by rememberSaveable { mutableStateOf<String?>(null) }
     val noteNavigator = LocalNeoFeatures.current
     val showDayMoney = !LocalV11NeoEnabled.current || (financeAuthorized && financeAmountsVisible)
     var date by remember(initialDate) { mutableStateOf(initialDate) }
@@ -76,6 +79,13 @@ fun V11DayDetailsScreen(
     }
 
     val entries = db.days.filter { it.date == date.toString() }
+    val folderAssignments = remember(db.dayItems) { NeoSmartStore(context.applicationContext).noteFolderAssignments() }
+    val draftStore = remember { NeoNoteDraftStore(context.applicationContext) }
+    val shiftCount = entries.sumOf { it.segments.count { segment -> segment.kind != ShiftKind.OFF } }
+    val taskCount = if (includeTaskContent) db.tasks.count { it.date == date.toString() && !(it.linkedNoteId != null && !includeNoteContent) } +
+        db.dayItems.count { it.date == date.toString() && it.type == DayItemTypeV11.TASK } else 0
+    val noticeCount = db.dayItems.count { it.date == date.toString() && it.type == DayItemTypeV11.NOTICE }
+    val locale = if (LocalNeoEnglish.current) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("ar")
 
     val items =
         db.dayItems
@@ -87,93 +97,47 @@ fun V11DayDetailsScreen(
                     .thenBy { it.createdAt }
             )
 
-    Scaffold(
-        topBar = {
-            Surface(tonalElevation = 2.dp) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .then(
-                                if (LocalV11NeoEnabled.current) Modifier.heightIn(min = 58.dp)
-                                else Modifier.statusBarsPadding().height(58.dp)
-                            )
-                            .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, neoLiteral("رجوع", "Back"))
-                    }
-
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, neoLiteral("رجوع", "Back")) }
                     IconButton(onClick = { date = date.minusDays(1) }) {
                         Icon(Icons.Default.ChevronLeft, neoLiteral("اليوم السابق", "Previous day"))
                     }
-
-                    Spacer(Modifier.weight(1f))
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(date.toString(), fontWeight = FontWeight.Black)
-
-                        if (date == LocalDate.now()) {
-                            Text(
-                                neoLiteral("اليوم", "Today"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF4F709C),
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
+                    Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE، d MMMM yyyy", locale)),
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     IconButton(onClick = { date = date.plusDays(1) }) {
                         Icon(Icons.Default.ChevronRight, neoLiteral("اليوم التالي", "Next day"))
                     }
                 }
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp)
-        ) {
-            if (LocalV11NeoEnabled.current) {
-                val locale = if (LocalNeoEnglish.current) java.util.Locale.ENGLISH else java.util.Locale.forLanguageTag("ar")
-                NeoPremiumBanner(date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE، d MMMM yyyy",locale)),
-                    subtitle = neoLabel("جدول اليوم","Daily schedule"))
-                val shiftCount=entries.sumOf {it.segments.count {s -> s.kind != ShiftKind.OFF}}
-                val taskCount=db.tasks.count {it.date==date.toString()}
-                Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Surface(Modifier.weight(1f),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(neoLabel("$shiftCount شيفت","$shiftCount shifts"),Modifier.padding(12.dp),style=MaterialTheme.typography.labelLarge)
-                    }
-                    Surface(Modifier.weight(1f),shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceVariant) {
-                        Text(neoLabel("$taskCount مهمة","$taskCount tasks"),Modifier.padding(12.dp),style=MaterialTheme.typography.labelLarge)
-                    }
+                HorizontalDivider(Modifier.padding(horizontal = 8.dp))
+                Row(Modifier.fillMaxWidth().padding(7.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Text(neoLabel("$shiftCount شيفتات", "$shiftCount shifts"), style = MaterialTheme.typography.labelMedium)
+                    Text(neoLabel("$taskCount مهام", "$taskCount tasks"), style = MaterialTheme.typography.labelMedium)
+                    Text(neoLabel("$noticeCount تنويه", "$noticeCount notices"), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Text(
-                neoLiteral("الشيفتات", "Shifts"),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            if (entries.flatMap { it.segments }.isEmpty()) {
-                V11EmptyCard(neoLiteral("لا توجد شيفتات في هذا اليوم", "No shifts on this day"))
-            }
-
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(neoLiteral("الشيفتات", "Shifts"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            if (entries.all { it.segments.isEmpty() })
+                Text(neoLiteral("لا توجد شيفتات", "No shifts"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
             entries.forEach { entry ->
                 val calendar = db.calendars.firstOrNull { it.id == entry.calendarId }
 
                 entry.segments.forEach { segment ->
                     val place = workplaces.firstOrNull { it.id == segment.workplaceId }
 
-                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(onClick = { pendingDeleteSegmentId = segment.id }) {
@@ -220,12 +184,10 @@ fun V11DayDetailsScreen(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
 
             val dueObligations = remember(db, date) { V11ObligationEngine.itemsForDate(db, date) }
 
             if (dueObligations.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
 
                 Text(
                     neoLiteral("التزامات اليوم", "Today's commitments"),
@@ -233,7 +195,6 @@ fun V11DayDetailsScreen(
                     fontSize = 18.sp,
                 )
 
-                Spacer(Modifier.height(6.dp))
 
                 dueObligations.forEach { info ->
                     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
@@ -274,128 +235,48 @@ fun V11DayDetailsScreen(
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                V11AddItemButton(
-                    neoLiteral("مهمة", "Task"),
-                    Icons.Default.TaskAlt,
-                    Modifier.weight(1f),
-                ) {
-                    addType = DayItemTypeV11.TASK
-                }
-
-                V11AddItemButton(
-                    neoLiteral("مشوار", "Errand"),
-                    Icons.Default.DirectionsCar,
-                    Modifier.weight(1f),
-                ) {
-                    addType = DayItemTypeV11.ERRAND
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                V11AddItemButton(neoLiteral("مهمة", "Task"), Icons.Default.TaskAlt, Modifier.weight(1f)) { addType = DayItemTypeV11.TASK }
+                V11AddItemButton(neoLiteral("مشوار", "Errand"), Icons.Default.DirectionsCar, Modifier.weight(1f)) { addType = DayItemTypeV11.ERRAND }
+                V11AddItemButton(neoLiteral("تذكير", "Reminder"), Icons.Default.Notifications, Modifier.weight(1f)) { addType = DayItemTypeV11.REMINDER }
+                V11AddItemButton(neoLiteral("تنويه", "Notice"), Icons.Default.Info, Modifier.weight(1f)) { addType = DayItemTypeV11.NOTICE }
             }
-
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                V11AddItemButton(
-                    neoLiteral("تذكير", "Reminder"),
-                    Icons.Default.Notifications,
-                    Modifier.weight(1f),
-                ) {
-                    addType = DayItemTypeV11.REMINDER
-                }
-
-                V11AddItemButton(
-                    neoLiteral("ملاحظة", "Note"),
-                    Icons.Default.Notes,
-                    Modifier.weight(1f),
-                ) {
-                    addType = DayItemTypeV11.NOTE
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
 
             Text(
                 neoLiteral("تنظيم اليوم", "Day organizer"),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Black,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
             )
 
             Spacer(Modifier.height(8.dp))
 
-            if (items.isEmpty()) {
-                V11EmptyCard(
-                    neoLiteral(
-                        "لا توجد مهام أو مشاوير أو تذكيرات",
-                        "No tasks, errands or reminders",
-                    )
-                )
-            }
-
+            if (items.isEmpty()) Text(neoLabel("لا توجد عناصر اليوم", "Nothing scheduled today"),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             items.forEach { item ->
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = {
-                                // Reminder effects follow a confirmed database commit in V11Home.
-
-                                onDatabaseChange(if (item.type == DayItemTypeV11.NOTE)
-                                    db.copy(dayItems = db.dayItems.map { if (it.id == item.id) it.copy(noteTrashed = true) else it })
-                                else V11DayOrganizerController.delete(db, item.id))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (item.type == DayItemTypeV11.NOTICE) {
+                            IconButton(onClick = { commit(NeoCalendarNotices.setVisible(db, item.id, !item.noticeOnCalendar)) {} }) {
+                                Icon(if (item.noticeOnCalendar) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    if (item.noticeOnCalendar) neoLabel("إخفاء التنويه من التقويم", "Hide notice from calendar")
+                                    else neoLabel("إظهار التنويه على التقويم", "Show notice on calendar"))
                             }
-                        ) {
-                            Icon(Icons.Default.Delete, neoLiteral("حذف", "Delete"))
+                        } else if (item.type == DayItemTypeV11.NOTE) {
+                            Icon(Icons.Default.Notes, null, Modifier.padding(8.dp))
+                        } else {
+                            Checkbox(checked = item.completed, onCheckedChange = { commit(V11DayOrganizerController.toggle(db, item.id)) {} })
                         }
-
-                        if (LocalV11NeoEnabled.current && item.type == DayItemTypeV11.NOTE) {
-                            IconButton(onClick = { editingNoteId = item.id }) {
-                                Icon(Icons.Default.Edit, neoLabel("تعديل الملاحظة", "Edit note"))
-                            }
-                            TextButton(onClick = { noteNavigator.open("ATTACHMENTS", item.id) }) {
-                                Text(neoLabel("مرفق", "Attach"))
-                            }
-                        }
-                        if (item.type != DayItemTypeV11.NOTE) {
-                            Checkbox(
-                                checked = item.completed,
-                                onCheckedChange = {
-                                    val updated = V11DayOrganizerController.toggle(db, item.id)
-
-                                    onDatabaseChange(updated)
-                                },
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.End,
-                        ) {
-                            Text(item.title, fontWeight = FontWeight.Bold)
-
-                            if (item.details.isNotBlank()) {
-                                Text(item.details, style = MaterialTheme.typography.bodySmall)
-                            }
-
-                            Text(
-                                itemTypeLabel(item.type),
-                                style = MaterialTheme.typography.labelSmall,
-                                color =
-                                    if (LocalV11NeoEnabled.current)
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    else Color.Gray,
-                            )
-
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                            if (item.details.isNotBlank()) Text(noteDisplayText(item.details), style = MaterialTheme.typography.bodySmall)
+                            Text(if (item.type == DayItemTypeV11.NOTICE)
+                                if (item.noticeOnCalendar) neoLabel("تنويه · ظاهر على التقويم", "Notice · Shown on calendar")
+                                else neoLabel("تنويه · داخل اليوم فقط", "Notice · Day details only")
+                                else itemTypeLabel(item.type),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             item.reminderAt?.let { millis ->
                                 val reminderTime =
                                     java.time.Instant.ofEpochMilli(millis)
@@ -417,12 +298,56 @@ fun V11DayDetailsScreen(
                                 )
                             }
                         }
+                        if (item.type == DayItemTypeV11.NOTICE || item.type == DayItemTypeV11.NOTE) {
+                            IconButton(onClick = {
+                                if (item.type == DayItemTypeV11.NOTICE) editingNoticeId = item.id
+                                else editingNoteId = item.id
+                            }) { Icon(Icons.Default.Edit, neoLabel("تعديل", "Edit")) }
+                            var menu by remember(item.id) { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, neoLabel("خيارات", "Options")) }
+                                DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text(neoLabel("المرفقات", "Attachments")) },
+                                        onClick = { menu = false; noteNavigator.open("ATTACHMENTS", item.id) })
+                                    if (NeoCalendarNotices.canConvert(db, item, item.id in folderAssignments) && runCatching { draftStore.read(item.id) == null }.getOrDefault(false))
+                                        DropdownMenuItem(text = { Text(neoLabel("تحويل إلى تنويه", "Convert to notice")) },
+                                            onClick = { menu = false; convertItemId = item.id })
+                                    DropdownMenuItem(text = { Text(neoLabel("حذف", "Delete")) },
+                                        onClick = { menu = false; deleteItemId = item.id })
+                                }
+                            }
+                        } else IconButton(onClick = { deleteItemId = item.id }) {
+                            Icon(Icons.Default.Delete, neoLabel("حذف", "Delete"))
+                        }
                     }
                 }
             }
+    }
 
-            Spacer(Modifier.height(30.dp))
-        }
+    deleteItemId?.let { id ->
+        val item = db.dayItems.firstOrNull { it.id == id }
+        AlertDialog(onDismissRequest = { deleteItemId = null },
+            title = { Text(neoLabel("تأكيد الحذف", "Confirm deletion")) },
+            text = { Text(item?.title.orEmpty()) },
+            confirmButton = { TextButton(onClick = {
+                val next = if (item?.type == DayItemTypeV11.NOTE) db.copy(dayItems = db.dayItems.map {
+                    if (it.id == id) it.copy(noteTrashed = true, noteTrashedAt = System.currentTimeMillis()) else it
+                }) else V11DayOrganizerController.delete(db, id)
+                commit(next) { deleteItemId = null }
+            }) { Text(neoLabel("حذف", "Delete")) } },
+            dismissButton = { TextButton(onClick = { deleteItemId = null }) { Text(neoLabel("إلغاء", "Cancel")) } })
+    }
+    convertItemId?.let { id ->
+        AlertDialog(onDismissRequest = { convertItemId = null },
+            title = { Text(neoLabel("تحويل إلى تنويه", "Convert to notice")) },
+            text = { Text(neoLabel("سيبقى المحتوى والمرفقات بنفس التاريخ، وسيختفي العنصر من Notes.", "Content and attachments keep the same date; the item will leave Notes.")) },
+            confirmButton = { TextButton(onClick = {
+                val assigned = id in NeoSmartStore(context.applicationContext).noteFolderAssignments()
+                if (db.dayItems.any { it.id == id && NeoCalendarNotices.canConvert(db, it, assigned) } && includeNoteContent && runCatching { draftStore.read(id) == null }.getOrDefault(false))
+                    commit(NeoCalendarNotices.convert(db, id, assigned)) { convertItemId = null }
+                else convertItemId = null
+            }) { Text(neoLabel("تحويل", "Convert")) } },
+            dismissButton = { TextButton(onClick = { convertItemId = null }) { Text(neoLabel("إلغاء", "Cancel")) } })
     }
 
     pendingEditSegmentId?.let { segmentId ->
@@ -566,8 +491,13 @@ fun V11DayDetailsScreen(
             addType = null
         }
     }
+    if (addType == DayItemTypeV11.NOTICE || editingNoticeId != null) {
+        NeoNoticeDialog(db, date, activeCalendarId, db.dayItems.firstOrNull { it.id == editingNoticeId },
+            onDismiss = { addType = null; editingNoticeId = null },
+            onSave = { next -> commit(next) { addType = null; editingNoticeId = null } })
+    }
     addType
-        ?.takeIf { !LocalV11NeoEnabled.current || it != DayItemTypeV11.NOTE }
+        ?.takeIf { it != DayItemTypeV11.NOTICE && (!LocalV11NeoEnabled.current || it != DayItemTypeV11.NOTE) }
         ?.let { type ->
             val recordId = rememberSaveable { java.util.UUID.randomUUID().toString() }
             V11AddDayItemDialog(
@@ -627,10 +557,14 @@ private fun V11AddItemButton(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    FilledTonalButton(onClick = onClick, modifier = modifier) {
-        Icon(icon, null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(text)
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 52.dp),
+        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, modifier = Modifier.size(19.dp))
+            Text(text, style = MaterialTheme.typography.labelMedium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+        }
     }
 }
 
@@ -691,7 +625,6 @@ private fun V11AddDayItemDialogContent(
                 )
 
                 if (type != DayItemTypeV11.NOTE) {
-                    Spacer(Modifier.height(10.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -767,6 +700,7 @@ private fun itemTypeLabel(type: DayItemTypeV11): String =
         DayItemTypeV11.ERRAND -> neoLiteral("مشوار", "Errand")
         DayItemTypeV11.REMINDER -> neoLiteral("تذكير", "Reminder")
         DayItemTypeV11.NOTE -> neoLiteral("ملاحظة", "Note")
+        DayItemTypeV11.NOTICE -> neoLiteral("تنويه", "Notice")
     }
 
 private fun timeText(minute: Int): String {

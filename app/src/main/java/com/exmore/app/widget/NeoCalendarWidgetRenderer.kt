@@ -61,10 +61,10 @@ object NeoCalendarWidgetRenderer {
             views.setImageViewBitmap(R.id.widget_month_paint,Neo4WidgetPainter.monthGrid(db,colors,p,month,rtl,skin.accent,rasterWidth(width),rasterHeight(gridHeight)))
             val indexed=NeoWidgetContentModel.indexedSegments(db)
             val visible=db.calendars.filter { it.visible }.map { it.id }.toSet()
-            val protectNotes = runCatching { V11SecurityStore(context).load().protectNotes }.getOrDefault(true)
+            val protectNotes = runCatching { V11SecurityStore(context).load().let { it.protectNotes || it.protectTasks } }.getOrDefault(true)
             val notesByDate = db.days.filter { it.calendarId in visible }.groupBy({ it.date }, { it.note })
-            val linkedNotesByDate = if (protectNotes) emptyMap() else db.dayItems.filter {
-                it.type == DayItemTypeV11.NOTE && it.noteCalendarLinked && it.noteVisible && !it.notePrivate &&
+            val linkedNotesByDate = db.dayItems.filter {
+                com.exmore.app.v11.NeoCalendarNotices.visibleOnCalendar(it, !protectNotes) &&
                     (it.calendarId == null || it.calendarId in visible)
             }.groupBy({ it.date }, { it.title })
             val workplaceNames = places.associate { it.id to it.name }

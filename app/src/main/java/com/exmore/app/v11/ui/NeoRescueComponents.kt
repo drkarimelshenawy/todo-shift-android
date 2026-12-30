@@ -535,6 +535,7 @@ fun neoSearchCategory(type: String): String =
     when (type) {
         "TASK" -> neoLabel("مهام", "Tasks")
         "NOTE" -> neoLabel("ملاحظات", "Notes")
+        "NOTICE" -> neoLabel("تنويهات", "Notices")
         "EVENT" -> neoLabel("مواعيد", "Events")
         "SHIFT" -> neoLabel("ورديات", "Shifts")
         "PAYMENT" -> neoLabel("دفعات", "Payments")

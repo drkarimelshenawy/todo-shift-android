@@ -130,7 +130,7 @@ private fun NeoRichNoteDialog(date: LocalDate, existing: DayItemV11?, expectedDa
     var hidden by rememberSaveable { mutableStateOf(existing?.noteHidden ?: false) }
     var previewHidden by rememberSaveable { mutableStateOf(existing?.notePreviewHidden ?: false) }
     var documentA4 by rememberSaveable(existing?.id) {mutableStateOf(existing?.noteDocumentA4 ?: initialDocumentA4)}
-    var calendarLinked by rememberSaveable {mutableStateOf(existing?.noteCalendarLinked ?: true)}
+    var calendarLinked by rememberSaveable {mutableStateOf(existing?.noteCalendarLinked ?: false)}
     var linkedDate by rememberSaveable {mutableStateOf(existing?.date ?: date.toString())}
     var linkedCalendar by rememberSaveable {mutableStateOf(existing?.calendarId ?: calendarId)}
     var background by rememberSaveable { mutableStateOf(existing?.noteBackground.orEmpty()) }

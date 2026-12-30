@@ -89,7 +89,8 @@ enum class DayItemTypeV11 {
     TASK,
     ERRAND,
     REMINDER,
-    NOTE
+    NOTE,
+    NOTICE
 }
 
 data class DayItemV11(
@@ -116,6 +117,7 @@ data class DayItemV11(
     /** Null for legacy deleted notes: never silently expire unknown deletion dates. */
     val noteTrashedAt: Long? = null,
     val noteDocumentA4: Boolean = false,
+    val noticeOnCalendar: Boolean = true,
 ) {
     val notePrivate: Boolean get() = type == DayItemTypeV11.NOTE && (noteLocked || noteHidden)
     val noteVisible: Boolean get() = type != DayItemTypeV11.NOTE || (!noteArchived && !noteTrashed && !noteHidden)

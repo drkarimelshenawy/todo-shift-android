@@ -126,7 +126,7 @@ fun NeoCalendarArea(
         remember(db.dayItems, visibleCalendarIds, includeTaskContent, includeNoteContent) {
             db.dayItems
                 .filter {
-                    !it.completed && (when(it.type) {DayItemTypeV11.NOTE -> includeNoteContent;DayItemTypeV11.TASK -> includeTaskContent;else -> true}) && (it.type != DayItemTypeV11.NOTE || (includeNoteContent && it.noteCalendarLinked && it.noteVisible && !it.notePrivate)) && (it.calendarId == null || it.calendarId in visibleCalendarIds)
+                    (!it.completed || it.type == DayItemTypeV11.NOTICE) && (when(it.type) {DayItemTypeV11.NOTE -> includeNoteContent;DayItemTypeV11.TASK -> includeTaskContent;else -> true}) && (it.type != DayItemTypeV11.NOTE || (includeNoteContent && it.noteCalendarLinked && it.noteVisible && !it.notePrivate)) && (it.calendarId == null || it.calendarId in visibleCalendarIds)
                 }
                 .groupBy { it.date }
         }
@@ -188,6 +188,7 @@ fun NeoCalendarArea(
     val noteMetadata = remember(db.dayItems, noteRevision) { noteStore.snapshot() }
     var noteDate by rememberSaveable { mutableStateOf<String?>(null) }
     var editingNoteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var noticeDate by rememberSaveable { mutableStateOf<String?>(null) }
     val editingNote = db.dayItems.firstOrNull { it.id == editingNoteId }
     val navigationDirection = neoDirection(p.navigationDirection,
         if (LocalNeoEnglish.current) androidx.compose.ui.unit.LayoutDirection.Ltr
@@ -567,7 +568,7 @@ fun NeoCalendarArea(
         )
     }
     selectedEventId?.let { id ->
-        val event = db.dayItems.firstOrNull { it.id == id && it.type != DayItemTypeV11.NOTE && (includeTaskContent || it.type != DayItemTypeV11.TASK) }
+        val event = db.dayItems.firstOrNull { it.id == id && it.type !in setOf(DayItemTypeV11.NOTE, DayItemTypeV11.NOTICE) && (includeTaskContent || it.type != DayItemTypeV11.TASK) }
         if (event != null) AlertDialog(
             onDismissRequest = { selectedEventId = null },
             title = { Text(event.title) },
@@ -595,6 +596,11 @@ fun NeoCalendarArea(
             noteDate = null
             editingNoteId = null
         }
+    }
+    noticeDate?.let { key ->
+        NeoNoticeDialog(db, LocalDate.parse(key), creationCalendarId, null,
+            onDismiss = { noticeDate = null; sheetDate = key },
+            onSave = { next -> commit(next) { noticeDate = null; sheetDate = key } })
     }
     sheetDate?.let { key ->
         val date = runCatching { LocalDate.parse(key) }.getOrNull()
@@ -644,10 +650,16 @@ fun NeoCalendarArea(
                             Text(neoLabel("مهمة: ", "Task: ") + task.title)
                         }
                     }
-                    dayEvents.filter { it.type != DayItemTypeV11.NOTE }.forEach { event ->
+                    dayEvents.filter { it.type !in setOf(DayItemTypeV11.NOTE, DayItemTypeV11.NOTICE) }.forEach { event ->
                         TextButton(onClick = { selectedEventId = event.id }) { Text(event.title) }
                     }
-                    presentation[key]?.notes.orEmpty().forEach { note ->
+                    dayEvents.filter { it.type == DayItemTypeV11.NOTICE }.forEach { notice ->
+                        TextButton(onClick = { sheetDate = null; onOpenDay(date) }) {
+                            Text(neoLabel("تنويه: ", "Notice: ") + notice.title +
+                                if (notice.noticeOnCalendar) "" else neoLabel(" · داخل اليوم فقط", " · Day details only"))
+                        }
+                    }
+                    presentation[key]?.notes.orEmpty().filter { it.type == DayItemTypeV11.NOTE }.forEach { note ->
                         Row(Modifier.fillMaxWidth()) {
                             TextButton(
                                 onClick = {
@@ -674,11 +686,10 @@ fun NeoCalendarArea(
                     OutlinedButton(
                         onClick = {
                             sheetDate = null
-                            editingNoteId = null
-                            noteDate = date.toString()
+                            noticeDate = date.toString()
                         }
                     ) {
-                        Text(neoLabel("ملاحظة جديدة", "New note"))
+                        Text(neoLabel("تنويه جديد", "New notice"))
                     }
                     if (p.showCalendarLegend)
                         db.calendars
@@ -764,6 +775,8 @@ internal fun NeoCalendarCell(
     if(pickedShifts.isNotEmpty()) AlertDialog(onDismissRequest={pickedShifts=emptyList()},title={Text(neoLabel("الورديات","Shifts"))},text={Column {pickedShifts.forEach {shift->TextButton(onClick={pickedShifts=emptyList();onOpenShift?.invoke(shift)}) {Text(neoShiftLabel(shift.kind)+" • "+workplaces.firstOrNull {it.id==shift.workplaceId}?.name.orEmpty())}}}},confirmButton={TextButton(onClick={pickedShifts=emptyList()}){Text(neoLabel("إغلاق","Close"))}})
     val p = LocalNeoAppearance.current
     val c = MaterialTheme.colorScheme
+    val displayNotes = notes.filter { it.type == DayItemTypeV11.NOTICE || p.showNotes }
+        .sortedByDescending { it.type == DayItemTypeV11.NOTICE }
     val measured = metrics ?: neoCellMetrics()
     // neoCellMetrics already measures text with the scaled LocalDensity.
     // Multiplying by fontScale again incorrectly pushes captions outside a
@@ -825,10 +838,10 @@ internal fun NeoCalendarCell(
                 }
                 if(weekRowMode) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {shiftCards()} else shiftCards()
                 val noteCards: @Composable () -> Unit = {
-                    notes.take(if(roomy) 8 else 2).forEach {note ->
+                    displayNotes.take(if(roomy) 8 else 2).forEach {note ->
                     Surface(shape=RoundedCornerShape(6.dp),color=c.secondaryContainer,
                         modifier=(if(weekRowMode) Modifier.widthIn(min=110.dp,max=220.dp) else Modifier.fillMaxWidth()).then(if(onOpenNote!=null) Modifier.clickable {onOpenNote(note)} else Modifier)) {
-                        Text(note.title.ifBlank {neoLabel("ملاحظة","Note")},Modifier.padding(if(roomy) 12.dp else 4.dp),
+                        Text(note.title.ifBlank {neoLabel("تنويه","Notice")},Modifier.padding(if(roomy) 12.dp else 4.dp),
                             style=cardText,maxLines=if(roomy) 3 else if(weekRowMode) 2 else 1,overflow=TextOverflow.Ellipsis)
                     }
                     }
@@ -890,7 +903,7 @@ internal fun NeoCalendarCell(
             // On narrow 5/6-week month grids, preserve a minimum caption
             // slot when notes exist. Date remains legible, but must not consume
             // the only line available for the note title.
-            val hasVisibleNote = p.showNotes && notes.isNotEmpty()
+            val hasVisibleNote = displayNotes.isNotEmpty()
             val dateSlot = minOf(
                 scaledDateHeight,
                 maxHeight * if (hasVisibleNote) .34f else .44f,
@@ -1008,7 +1021,7 @@ internal fun NeoCalendarCell(
                     maxLines = 1, softWrap = false,
                 )
             if (!compactCell && captionLines > 0 &&
-                ((p.showNotes && notes.isNotEmpty()) ||
+                ((displayNotes.isNotEmpty()) ||
                     ((p.showShiftNames || p.showWorkplaceNames) && segments.isNotEmpty())))
                 Column(
                     Modifier.align(Alignment.TopStart)
@@ -1019,8 +1032,8 @@ internal fun NeoCalendarCell(
                     verticalArrangement = Arrangement.spacedBy(1.dp),
                 ) {
                     var usedLines = 0
-                    if (p.showNotes && notes.isNotEmpty() && usedLines < captionLines) {
-                        val note = notes.first()
+                    if (displayNotes.isNotEmpty() && usedLines < captionLines) {
+                        val note = displayNotes.first()
                         val noteColor = neoHexColor(
                             noteMetadata.optJSONObject("noteColors")
                                 ?.optString(note.id, "#D8AD55") ?: "#D8AD55"
@@ -1056,8 +1069,8 @@ internal fun NeoCalendarCell(
                                         1.dp, noteColor, RoundedCornerShape(3.dp)
                                     ) else Modifier),
                             )
-                            if (notes.size > 1) Text(
-                                "+${notes.size - 1}",
+                            if (displayNotes.size > 1) Text(
+                                "+${displayNotes.size - 1}",
                                 color = captionInk,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = MaterialTheme.typography.labelSmall.fontSize * captionScale,
@@ -1110,7 +1123,7 @@ internal fun NeoCalendarCell(
                         }
                     }
                 }
-            if (compactCell && notes.isNotEmpty() && (p.showNotes || p.showNoteIcons))
+            if (compactCell && (displayNotes.isNotEmpty() || (p.showNoteIcons && notes.isNotEmpty())))
                 Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(4.dp).background(c.secondary, CircleShape))
             if (compactCell && p.showTaskIndicators && (tasks > 0 || events > 0))
                 Box(Modifier.align(Alignment.BottomStart).padding(3.dp).size(4.dp).background(c.primary, CircleShape))

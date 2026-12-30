@@ -133,7 +133,7 @@ fun NeoModernHub(
     val owners =
         remember(db.tasks, db.dayItems,searchSettings,searchUnlocked) {
             db.tasks.filter { !it.linkedNotePrivateV11(db) && (searchUnlocked || (!searchSettings.protectTasks && !searchSettings.protectTasksOnly && !(searchSettings.protectNotes&&it.linkedNoteId!=null))) }.map { it.id to it.title } +
-                db.dayItems.filter { it.type == DayItemTypeV11.NOTE && !it.notePrivate && it.noteVisible && (searchUnlocked || (!searchSettings.protectTasks&&!searchSettings.protectNotes)) }.map { it.id to it.title }
+                db.dayItems.filter { (it.type == DayItemTypeV11.NOTE && !it.notePrivate && it.noteVisible && (searchUnlocked || (!searchSettings.protectTasks&&!searchSettings.protectNotes))) || (it.type == DayItemTypeV11.NOTICE && (searchUnlocked || !searchSettings.protectCalendar)) }.map { it.id to it.title }
         }
     var owner by rememberSaveable { mutableStateOf(initialOwner ?: owners.firstOrNull()?.first) }
     val attachments = remember { NeoAttachmentStore(context.applicationContext) }
@@ -328,13 +328,14 @@ fun NeoModernHub(
                         (!when(row.type) {
                             "TASK" -> searchSettings.protectTasks || searchSettings.protectTasksOnly || (searchSettings.protectNotes && db.tasks.firstOrNull {it.id==row.id}?.linkedNoteId!=null)
                             "NOTE" -> searchSettings.protectTasks || searchSettings.protectNotes
+                            "NOTICE" -> searchSettings.protectCalendar
                             else -> false
                         } || searchUnlocked) && (searchScope!="CALENDAR" || row.type!="NOTE" || db.dayItems.firstOrNull {it.id==row.id}?.noteCalendarLinked==true) && row.type in when (searchScope) {
                             "TASKS" -> setOf("TASK", "NOTE")
                             "SALARY" -> setOf("PAYMENT")
                             "CASHBOOK" -> emptySet()
                             "SETTINGS" -> emptySet()
-                            else -> setOf("SHIFT", "EVENT", "NOTE")
+                            else -> setOf("SHIFT", "EVENT", "NOTE", "NOTICE")
                         }
                     } + workplaces
                             .filter { searchScope in setOf("CALENDAR", "SALARY") && query.isNotBlank() && it.name.contains(query, true) }

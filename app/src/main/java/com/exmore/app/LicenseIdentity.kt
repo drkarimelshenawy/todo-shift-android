@@ -22,7 +22,8 @@ internal object LicenseIdentity {
     private fun auth(c:Context)=FirebaseAuth.getInstance(app(c))
     fun current(c:Context)=GoogleAccountStore(c).account()
     private fun verified(c:Context)=runCatching{
-        auth(c).currentUser?.takeIf{!it.isAnonymous&&it.isEmailVerified&&it.email.equals(current(c)?.email,true)&&it.providerData.any{p->p.providerId=="google.com"}}
+        val email=current(c)?.email?.takeIf{it.isNotBlank()}?:return@runCatching null
+        auth(c).currentUser?.takeIf{!it.isAnonymous&&it.isEmailVerified&&!it.email.isNullOrBlank()&&it.email.equals(email,true)&&it.providerData.any{p->p.providerId=="google.com"}}
     }.getOrNull()
     fun verifiedUid(c:Context)=verified(c)?.uid
     fun epoch(c:Context)=if(verifiedUid(c)!=null)GoogleAccountStore(c).session() else null

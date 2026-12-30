@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -388,7 +387,7 @@ fun NeoCalendarArea(
                         val date = state.third
                         val start =
                             if (shownView == NeoCalendarView.MONTH)
-                                neoWeekStart(shownMonth.atDay(1), p.firstWeekday)
+                                NeoMonthGrid.start(shownMonth, p.firstWeekday)
                             else if (shownView == NeoCalendarView.WEEK) neoWeekStart(date, p.firstWeekday)
                             else date
                         val weeklyRows = shownView == NeoCalendarView.WEEK && p.weeklyRows
@@ -403,6 +402,8 @@ fun NeoCalendarArea(
                             // Text is ellipsized/clipped inside a cell; full details remain tappable.
                             // Grid spacing comes out of the fixed height. No extra scrolling.
                             val gridGap = if (shownView == NeoCalendarView.MONTH) 3.dp else 2.dp
+                            val columnGap = if (premiumCashBook) 2.dp else 0.dp
+                            val monthInk = neoMonthOutlineColor(MaterialTheme.colorScheme)
                             val rowHeight = fittedCalendarRowHeight(
                                 (maxHeight - gridGap * rows).coerceAtLeast(0.dp),
                                 headerHeight,
@@ -457,91 +458,84 @@ fun NeoCalendarArea(
                                     CompositionLocalProvider(
                                         androidx.compose.ui.platform.LocalLayoutDirection provides gridDirection
                                     ) {
-                                        repeat(rows) { row ->
-                                            Row(
-                                                Modifier.fillMaxWidth().height(rowHeight),
-                                                horizontalArrangement = Arrangement.spacedBy(if (premiumCashBook) 2.dp else 0.dp),
-                                            ) {
-                                                repeat(columns) { col ->
-                                                    val cellDate =
-                                                        start.plusDays((row * columns + col).toLong())
-                                                    val key = cellDate.toString()
-                                                    val monthEdges = NeoMonthGrid.edges(cellDate, shownMonth, p.firstWeekday)
-                                                    val monthInk = MaterialTheme.colorScheme.primary
-                                                    val gridRtl = gridDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-                                                    val day =
-                                                        presentation[key]
-                                                            ?: NeoDayPresentation(emptyList(), 0, 0)
-                                                    if (
-                                                        !p.showOutsideDates &&
-                                                            YearMonth.from(cellDate) != shownMonth &&
-                                                            shownView == NeoCalendarView.MONTH
-                                                    )
-                                                        Spacer(Modifier.weight(1f))
-                                                    else
-                                                        NeoCalendarCell(
-                                                            cellDate,
-                                                            day.entries,
-                                                            day.tasks,
-                                                            day.events,
-                                                            day.notes,
-                                                            workplaces,
-                                                            noteMetadata,
-                                                            cellDate == if (state == page) selectedDate else
-                                                                if (shownView == NeoCalendarView.MONTH)
-                                                                    shownMonth.atDay(minOf(selectedDate.dayOfMonth, shownMonth.lengthOfMonth()))
-                                                                else date,
-                                                            cellDate in paintDates,
-                                                            YearMonth.from(cellDate) != shownMonth,
-                                                            Modifier.weight(1f)
-                                                                .fillMaxHeight()
-                                                                .padding(if (premiumCashBook) .5.dp else 0.dp)
-                                                                .drawWithContent {
-                                                                    drawContent()
-                                                                    if (shownView == NeoCalendarView.MONTH && !premiumCashBook) {
-                                                                        val stroke = 1.5.dp.toPx()
-                                                                        val inset = stroke / 2
-                                                                        fun edge(x1: Float,y1: Float,x2: Float,y2: Float) = drawLine(monthInk, androidx.compose.ui.geometry.Offset(x1,y1), androidx.compose.ui.geometry.Offset(x2,y2), stroke)
-                                                                        if (monthEdges.top) edge(0f,inset,size.width,inset)
-                                                                        if (monthEdges.bottom) edge(0f,size.height-inset,size.width,size.height-inset)
-                                                                        if (if(gridRtl) monthEdges.end else monthEdges.start) edge(inset,0f,inset,size.height)
-                                                                        if (if(gridRtl) monthEdges.start else monthEdges.end) edge(size.width-inset,0f,size.width-inset,size.height)
+                                        val gridModifier = if (shownView == NeoCalendarView.MONTH)
+                                            Modifier.neoMonthOutline(shownMonth, p.firstWeekday,
+                                                gridDirection == androidx.compose.ui.unit.LayoutDirection.Rtl,
+                                                rows, columnGap, gridGap, monthInk)
+                                        else Modifier
+                                        Column(Modifier.fillMaxWidth().then(gridModifier),
+                                            verticalArrangement = Arrangement.spacedBy(gridGap)) {
+                                            repeat(rows) { row ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().height(rowHeight),
+                                                    horizontalArrangement = Arrangement.spacedBy(columnGap),
+                                                ) {
+                                                    repeat(columns) { col ->
+                                                        val cellDate =
+                                                            start.plusDays((row * columns + col).toLong())
+                                                        val key = cellDate.toString()
+                                                        val day =
+                                                            presentation[key]
+                                                                ?: NeoDayPresentation(emptyList(), 0, 0)
+                                                        if (
+                                                            !p.showOutsideDates &&
+                                                                YearMonth.from(cellDate) != shownMonth &&
+                                                                shownView == NeoCalendarView.MONTH
+                                                        )
+                                                            Spacer(Modifier.weight(1f))
+                                                        else
+                                                            NeoCalendarCell(
+                                                                cellDate,
+                                                                day.entries,
+                                                                day.tasks,
+                                                                day.events,
+                                                                day.notes,
+                                                                workplaces,
+                                                                noteMetadata,
+                                                                cellDate == if (state == page) selectedDate else
+                                                                    if (shownView == NeoCalendarView.MONTH)
+                                                                        shownMonth.atDay(minOf(selectedDate.dayOfMonth, shownMonth.lengthOfMonth()))
+                                                                    else date,
+                                                                cellDate in paintDates,
+                                                                YearMonth.from(cellDate) != shownMonth,
+                                                                Modifier.weight(1f)
+                                                                    .fillMaxHeight()
+                                                                    .padding(if (premiumCashBook) .5.dp else 0.dp),
+                                                                inputEnabled = interactive,
+                                                                metrics = cellMetrics,
+                                                                weekdayLabel = if (weeklyRows) cellDate.format(DateTimeFormatter.ofPattern("EEEE", locale)) else null,
+                                                                detailMode = if(shownView==NeoCalendarView.DAY) 2 else if(shownView==NeoCalendarView.WEEK) 1 else 0,
+                                                                weekRowMode = weeklyRows,
+                                                                // Only the cell handles taps. A first tap selects; the
+                                                                // next tap opens details. Child badges must not intercept
+                                                                // that shared contract across month/week/day modes.
+                                                                onOpenNote = null,
+                                                                onOpenShift = null,
+                                                                onOpenTasks = null,
+                                                                onOpenEvents = null,
+                                                                onLongClick = {
+                                                                    tappedDate = null
+                                                                    if (interactive && !paintMode) {
+                                                                        onSelectedDate(cellDate)
+                                                                        sheetDate = key
                                                                     }
                                                                 },
-                                                            inputEnabled = interactive,
-                                                            metrics = cellMetrics,
-                                                            weekdayLabel = if (weeklyRows) cellDate.format(DateTimeFormatter.ofPattern("EEEE", locale)) else null,
-                                                            detailMode = if(shownView==NeoCalendarView.DAY) 2 else if(shownView==NeoCalendarView.WEEK) 1 else 0,
-                                                            weekRowMode = weeklyRows,
-                                                            // Only the cell handles taps. A first tap selects; the
-                                                            // next tap opens details. Child badges must not intercept
-                                                            // that shared contract across month/week/day modes.
-                                                            onOpenNote = null,
-                                                            onOpenShift = null,
-                                                            onOpenTasks = null,
-                                                            onOpenEvents = null,
-                                                            onLongClick = {
-                                                                tappedDate = null
+                                                            ) {
+                                                                if (interactive) onSelectedDate(cellDate)
                                                                 if (interactive && !paintMode) {
-                                                                    onSelectedDate(cellDate)
-                                                                    sheetDate = key
-                                                                }
-                                                            },
-                                                        ) {
-                                                            if (interactive) onSelectedDate(cellDate)
-                                                            if (interactive && !paintMode) {
-                                                                val secondTap = tappedDate == key
-                                                                tappedDate = key
-                                                                if (YearMonth.from(cellDate) != month) {
-                                                                    tappedDate = null
-                                                                    onMonthChange(YearMonth.from(cellDate))
-                                                                }
-                                                                if (secondTap) {
-                                                                    tappedDate = null
-                                                                    onOpenDay(cellDate)
+                                                                    val secondTap = tappedDate == key
+                                                                    tappedDate = key
+                                                                    if (YearMonth.from(cellDate) != month) {
+                                                                        tappedDate = null
+                                                                        onMonthChange(YearMonth.from(cellDate))
+                                                                    }
+                                                                    if (secondTap) {
+                                                                        tappedDate = null
+                                                                        onOpenDay(cellDate)
+                                                                    }
                                                                 }
                                                             }
-                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -789,15 +783,14 @@ internal fun NeoCalendarCell(
             names +
             " • " +
             notes.joinToString { it.title }
+    val opacity = neoCalendarCellOpacity(muted, detailMode, c.background.luminance() < .12f)
     if(detailMode>0) {
         val roomy = detailMode==2
         Surface(
-            modifier.alpha(if (muted) {
-                if (c.background.luminance() < .12f) .72f else .5f
-            } else 1f)
+            modifier.alpha(opacity)
                 .shadow(if(today||chosen) 3.dp else 1.dp,RoundedCornerShape(9.dp))
                 .combinedClickable(enabled=inputEnabled,onClick=onClick,onLongClick=onLongClick)
-                .semantics { contentDescription=description;selected=chosen },
+                .semantics { contentDescription=description;selected=chosen;this[NeoCalendarCellOpacity]=opacity },
             color=c.surface.copy(alpha=if (c.background.luminance()<.12f)
                 p.cardOpacity.coerceAtLeast(.94f) else p.cardOpacity),
             shape=RoundedCornerShape(9.dp),
@@ -856,14 +849,13 @@ internal fun NeoCalendarCell(
     }
     Surface(
         modifier
-            .alpha(if (muted) {
-                if (c.background.luminance() < .12f) .72f else .5f
-            } else 1f)
+            .alpha(opacity)
             .shadow(if (today || chosen) 3.dp else 1.dp, RoundedCornerShape(9.dp), clip = false)
             .clip(RoundedCornerShape(9.dp))
             .semantics {
                 contentDescription = description
                 selected = chosen
+                this[NeoCalendarCellOpacity] = opacity
             }
             .combinedClickable(enabled = inputEnabled, onClick = onClick, onLongClick = onLongClick),
         color = (if (muted) c.surfaceContainerLowest else c.surface).copy(

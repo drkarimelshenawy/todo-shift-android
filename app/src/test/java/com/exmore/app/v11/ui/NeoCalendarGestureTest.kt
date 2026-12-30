@@ -68,6 +68,8 @@ class NeoCalendarGestureTest {
         assertEquals(0f, node.fetchSemanticsNode().config[NeoCalendarMotionProgress], 0f)
         compose.onNodeWithText("November 2026").assertExists()
         assertTrue(commits.isEmpty())
+        val outline = compose.onNode(SemanticsMatcher.keyIsDefined(NeoMonthOutlineInfo))
+        assertTrue(outline.fetchSemanticsNode().config[NeoMonthOutlineInfo].startsWith("2026-11|"))
     }
 
     @Test fun swipeInReversedDirectionAndButtonUseTheSameCalendar() {
@@ -82,6 +84,8 @@ class NeoCalendarGestureTest {
         compose.waitForIdle()
         compose.onNodeWithText("December 2026").assertExists()
         assertEquals(listOf(YearMonth.of(2026,12)), commits)
+        val outline = compose.onNode(SemanticsMatcher.keyIsDefined(NeoMonthOutlineInfo))
+        assertTrue(outline.fetchSemanticsNode().config[NeoMonthOutlineInfo].startsWith("2026-12|"))
         compose.onNodeWithContentDescription("Previous").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("November 2026").assertExists()

@@ -45,11 +45,12 @@ object AutomaticDocumentBackup {
 
 class DocumentBackupWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val c=applicationContext;val p=AutomaticDocumentBackup.prefs(c)
+        val c=applicationContext
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(c))return@withContext Result.retry();val p=AutomaticDocumentBackup.prefs(c)
         if(!AutomaticDocumentBackup.enabled(c)) return@withContext Result.success()
         val selectedTree=p.getString("tree",null) ?: return@withContext Result.failure()
         val binding=p.getString("secret",null) ?: return@withContext Result.failure()
-        fun current() = !isStopped && AutomaticDocumentBackup.enabled(c) && p.getString("tree",null)==selectedTree && p.getString("secret",null)==binding
+        fun current() = !isStopped && com.exmore.app.ExMoreLicenseRuntime.active(c) && AutomaticDocumentBackup.enabled(c) && p.getString("tree",null)==selectedTree && p.getString("secret",null)==binding
         if(p.getBoolean("wifiOnly",false)) {
             val cm=c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             if(cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)!=true) return@withContext Result.retry()

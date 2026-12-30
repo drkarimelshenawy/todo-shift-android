@@ -51,6 +51,7 @@ class GoogleAccountStore(private val context: Context) {
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         // id is the Google-selected account email. Never inspect a JWT as server authorization.
         require(google.id.isNotBlank())
+        kotlinx.coroutines.withContext(Dispatchers.IO) { com.exmore.app.LicenseIdentity.signIn(context,google.idToken,google.id) }
         if (account()?.email != google.id) {
             account()?.email?.let { RecoveryKeyStore.clear(context,it) }
             AutomaticDriveBackup.disable(context); AutomaticUserSync.disable(context)
@@ -99,6 +100,8 @@ class GoogleAccountStore(private val context: Context) {
         check(session()==invalidatedSession && account()?.email==email)
     }
     suspend fun signOut() {
+        com.exmore.app.ExMoreLicenseRuntime.clearForSignOut(context)
+        com.exmore.app.LicenseIdentity.signOut(context)
         account()?.email?.let { RecoveryKeyStore.clear(context,it) }
         AutomaticDriveBackup.disable(context)
         AutomaticUserSync.disable(context)

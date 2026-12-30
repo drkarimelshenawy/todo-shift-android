@@ -56,6 +56,7 @@ object AutomaticUserSync {
 class UserOwnedSyncWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c=applicationContext
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(c))return@withContext Result.retry()
         if(!AutomaticUserSync.enabled(c)) return@withContext Result.success()
         if(SyncVisibility.foreground) return@withContext Result.retry()
         if (AutomaticUserSync.wifiOnly(c)) {
@@ -65,7 +66,7 @@ class UserOwnedSyncWorker(c: Context,p: WorkerParameters): CoroutineWorker(c,p) 
         }
         val email=GoogleAccountStore(c).account()?.email ?: return@withContext Result.success()
         val binding=AutomaticUserSync.binding(c) ?: return@withContext Result.success()
-        fun current() = !isStopped && AutomaticUserSync.isCurrent(c,email,binding)
+        fun current() = !isStopped && com.exmore.app.ExMoreLicenseRuntime.active(c) && AutomaticUserSync.isCurrent(c,email,binding)
         var password: CharArray?=null
         try {
             val request=AuthorizationRequest.builder().setAccount(Account(email,"com.google")).setRequestedScopes(listOf(Scope(CloudScope.DRIVE_APPDATA))).build()

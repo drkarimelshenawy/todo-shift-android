@@ -136,6 +136,7 @@ class MainActivity : FragmentActivity() {
             intent?.hasCategory(android.content.Intent.CATEGORY_LAUNCHER) == true
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF213555), secondary = Color(0xFF4F709C), background = Color(0xFFF7F8FA), surface = Color.White)) {
+                ExMoreLicenseGate(this@MainActivity) {
                 var bootResolved by remember { mutableStateOf(false) }
                 com.exmore.app.v11.ui.ExMoreLaunchFrame(enabled = showOpening && incoming == null, bootResolved = bootResolved) {
                     V11Home(
@@ -143,6 +144,8 @@ class MainActivity : FragmentActivity() {
                         onEntryConsumed = { incoming = null },
                         onBootResolved = { bootResolved = it },
                     )
+                }
+                ExMorePostUpdatePopup(eligible=bootResolved,onVisibility={})
                 }
             }
         }

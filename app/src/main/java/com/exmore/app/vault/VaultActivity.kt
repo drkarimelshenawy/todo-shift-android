@@ -197,6 +197,7 @@ class VaultActivity : FragmentActivity() {
     }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(this)){com.exmore.app.LicenseIdentity.redirect(this);return}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
         if(!com.exmore.app.BuildConfig.VAULT_PREVIEW_ENABLED){finish();return}
@@ -208,6 +209,7 @@ class VaultActivity : FragmentActivity() {
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF081524.toInt()))
         }
         setContent {
+            LaunchedEffect(Unit){while(true){if(!com.exmore.app.ExMoreLicenseRuntime.active(this@VaultActivity)){com.exmore.app.LicenseIdentity.redirect(this@VaultActivity);break};kotlinx.coroutines.delay(1000L)}}
             val prefs=uiPrefs
             var theme by remember{mutableStateOf(prefs.getString("theme","dark") ?: "dark")}
             val systemDark=androidx.compose.foundation.isSystemInDarkTheme()
@@ -283,7 +285,7 @@ class VaultActivity : FragmentActivity() {
         setIntent(intent)
         choosePrism(intent, restored = false)
     }
-    override fun onResume(){super.onResume();active=true;clearOwnedClipboard();armIdle()}
+    override fun onResume(){super.onResume();if(!com.exmore.app.ExMoreLicenseRuntime.active(this)){com.exmore.app.LicenseIdentity.redirect(this);return};active=true;clearOwnedClipboard();armIdle()}
     override fun onPause(){active=false;prismRun=null;fadeGateIn=false;lock();super.onPause()}
     override fun onDestroy(){clearAttachmentHandoff();lock();if(isFinishing)VaultNoteMove.cancel(moveToken);handler.removeCallbacks(clearClip);super.onDestroy()}
     private fun l(ar:String,en:String)=if(arabic())ar else en

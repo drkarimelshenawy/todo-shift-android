@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.google.gms.google-services")
     id("com.google.firebase.crashlytics")
@@ -5,6 +7,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val licenseKey = Properties().apply { rootProject.file("licensing-public-key.properties").inputStream().use { load(it) } }
+val licensingKid = requireNotNull(licenseKey.getProperty("kid")).trim()
+val licensingSpki = requireNotNull(licenseKey.getProperty("spki")).trim()
+require(licensingKid.matches(Regex("[A-Za-z0-9_-]{1,64}")) && licensingSpki.matches(Regex("[A-Za-z0-9_-]{1,2048}")))
 
 android {
     if (providers.gradleProperty("EXMORE_RELEASE_TEST").orNull == "true") testBuildType = "release"
@@ -17,8 +24,10 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 100
-        versionName = "4.4.4"
+        versionCode = 101
+        versionName = "4.4.5"
+        buildConfigField("String", "LICENSING_KID", "\"$licensingKid\"")
+        buildConfigField("String", "LICENSING_SPKI", "\"$licensingSpki\"")
         // Preview remains opt-in until independent security and restore acceptance.
         buildConfigField("boolean", "VAULT_PREVIEW_ENABLED", providers.gradleProperty("EXMORE_VAULT_PREVIEW").orElse("false").map { (it == "true").toString() }.get())
         val googleClient = providers.gradleProperty("EXMORE_GOOGLE_WEB_CLIENT_ID").orElse("").get()
@@ -82,6 +91,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    implementation("com.google.android.play:integrity:1.6.0")
     implementation(project(":cashbook-feature"))
     implementation(project(":cashbook-core"))
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

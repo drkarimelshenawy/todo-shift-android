@@ -11,8 +11,10 @@ import kotlinx.coroutines.*
 /** Contains no record preview and never changes a source record's date or reminder. */
 class ReminderSnoozeActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob()+Dispatchers.Main)
+    override fun onResume(){super.onResume();if(!com.exmore.app.ExMoreLicenseRuntime.active(this))com.exmore.app.LicenseIdentity.redirect(this)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(this)){com.exmore.app.LicenseIdentity.redirect(this);return}
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         val id=intent.getStringExtra(ToDoShiftReminder.EXTRA_ID) ?: return finish()
         val options=arrayOf("5 min / دقائق","10 min / دقائق","15 min / دقائق","30 min / دقائق","60 min / دقائق","Custom / مخصص")

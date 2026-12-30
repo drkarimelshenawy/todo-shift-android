@@ -94,11 +94,12 @@ object AutomaticDriveBackup {
 class UserDriveBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c = applicationContext
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(c))return@withContext Result.retry()
         if (!AutomaticDriveBackup.active(c)) return@withContext Result.failure()
         val schedule = CloudReadinessStore(c).schedule()
         val email = GoogleAccountStore(c).account()?.email ?: return@withContext Result.success()
         val binding = AutomaticDriveBackup.binding(c) ?: return@withContext Result.success()
-        fun current() = !isStopped && AutomaticDriveBackup.isCurrent(c,email,binding)
+        fun current() = !isStopped && com.exmore.app.ExMoreLicenseRuntime.active(c) && AutomaticDriveBackup.isCurrent(c,email,binding)
         if (schedule.frequency == BackupFrequency.DISABLED) return@withContext Result.success()
         if (schedule.wifiOnly) {
             val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager

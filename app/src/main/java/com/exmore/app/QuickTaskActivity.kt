@@ -37,10 +37,13 @@ class QuickTaskActivity : FragmentActivity() {
         else finish()
     }
 
+    override fun onResume(){super.onResume();if(!com.exmore.app.ExMoreLicenseRuntime.active(this))com.exmore.app.LicenseIdentity.redirect(this)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if(!com.exmore.app.ExMoreLicenseRuntime.active(this)){com.exmore.app.LicenseIdentity.redirect(this);return}
         setFinishOnTouchOutside(false)
         setContent {
+            LaunchedEffect(Unit){while(true){if(!com.exmore.app.ExMoreLicenseRuntime.active(this@QuickTaskActivity)){com.exmore.app.LicenseIdentity.redirect(this@QuickTaskActivity);break};kotlinx.coroutines.delay(1000L)}}
             val scope = rememberCoroutineScope()
             var state by remember { mutableStateOf<V11Database?>(null) }
             var workplaces by remember {

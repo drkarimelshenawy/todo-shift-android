@@ -2,7 +2,7 @@ name: ExMore phase 1 original-key test APK
 on:
   push:
     branches: [feat/exmore-final-phase1]
-    paths: ['.github/workflows/exmore-phase1-qa.yml']
+    paths: ['.github/workflows/exmore-phase1-qa.yml', 'app/src/**', 'app/build.gradle.kts', 'licensing-public-key.properties']
   workflow_dispatch:
 permissions:
   contents: read

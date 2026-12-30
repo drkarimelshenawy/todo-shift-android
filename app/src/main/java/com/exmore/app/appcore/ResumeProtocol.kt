@@ -1,6 +1,6 @@
 package com.exmore.app.appcore
 
-/** Pure HTTP resume checks, shared with transport tests. Only strong ETags allow append. */
+/** Pure HTTP resume checks, shared with transport tests. Strong ETags bind Range when supplied; a pinned digest/length and exact range remain mandatory. */
 object ResumeProtocol {
     fun strongETag(value: String?): Boolean = value != null && value.length in 2..512 &&
         value.startsWith('"') && value.endsWith('"') && value.substring(1,value.length-1).none { it == '"' || it.code < 33 || it.code == 127 }

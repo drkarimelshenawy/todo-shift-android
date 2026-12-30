@@ -40,6 +40,7 @@ object AppCoreUpdateDialog {
         if (activity.isFinishing || activity.isDestroyed) return false
         if(showing?.get()?.isShowing == true) return displayedCode == requestedRelease.code
         // Keep controls attached to the actual active transfer; an idle manual check can discover a replacement policy.
+        AppCoreUpdateSession.restore(activity.applicationContext,requestedRelease)
         val session=AppCoreUpdateSession.state.value
         val release=if(session.busy) session.release ?: requestedRelease else requestedRelease
         displayedCode = release.code
@@ -78,6 +79,7 @@ object AppCoreUpdateDialog {
                             if(release.notes.isNotBlank()) Text(release.notes.take(4000))
                             Text(when(s.stage) {
                                 AppCoreUpdateSession.Stage.CONNECTING -> label("جارٍ الاتصال بخادم التنزيل…","Connecting to download server…")
+                                AppCoreUpdateSession.Stage.WAITING_NETWORK -> label("التنزيل محفوظ. بنحاول نكمل لما الاتصال يرجع…","Download saved. Retrying when connected…")
                                 AppCoreUpdateSession.Stage.DOWNLOADING -> label("جارٍ تنزيل التحديث…","Downloading update…")
                                 AppCoreUpdateSession.Stage.DOWNLOADED -> label("اكتمل تنزيل الملف","Download completed")
                                 AppCoreUpdateSession.Stage.HASH -> label("جارٍ التحقق من سلامة الملف…","Verifying file integrity…")
@@ -86,11 +88,11 @@ object AppCoreUpdateDialog {
                                 AppCoreUpdateSession.Stage.CHECKING_POLICY -> label("جارٍ التأكد من استمرار إتاحة التحديث…","Checking update is still available…")
                                 AppCoreUpdateSession.Stage.INSTALL_PERMISSION -> label("اسمح لهذا التطبيق بطلب التثبيت من إعدادات Android، ثم ارجع واضغط تثبيت. لن يتم التثبيت دون موافقتك.","Allow this app to request installation in Android settings, then return and tap Install. Installation requires your consent.")
                                 AppCoreUpdateSession.Stage.INSTALLER_OPENED, AppCoreUpdateSession.Stage.WAITING_INSTALL -> label("بانتظار التثبيت. يُؤكد النجاح بعد تشغيل الإصدار الجديد.","Waiting for installation. Success is confirmed after the new version runs.")
-                                AppCoreUpdateSession.Stage.CANCELLED -> label("أُلغي التنزيل. يمكن استئنافه إذا كان الخادم يدعم ذلك.","Download cancelled. Resume is available when supported by the server.")
+                                AppCoreUpdateSession.Stage.CANCELLED -> label("تم إيقاف التنزيل مؤقتًا. الجزء المُنزّل محفوظ.","Download paused. Downloaded data is retained.")
                                 AppCoreUpdateSession.Stage.ERROR -> label("تعذر إتمام التحديث. تحقق من الاتصال والمساحة وإتاحة الإصدار ثم أعد المحاولة.","Unable to complete update. Check connection, storage and release availability, then retry.")
                                 else -> label("يمكنك متابعة استخدام التطبيق أثناء التنزيل","You can keep using the app while downloading")
                             })
-                            if(s.stage == AppCoreUpdateSession.Stage.DOWNLOADING) {
+                            if(s.stage == AppCoreUpdateSession.Stage.DOWNLOADING || s.stage == AppCoreUpdateSession.Stage.WAITING_NETWORK || (s.received > 0L && s.file == null && !s.busy)) {
                                 if(s.total > 0) {
                                     LinearProgressIndicator(progress={ (s.received.toDouble()/s.total).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth())
                                     Text("${s.received*100/s.total}% • ${android.text.format.Formatter.formatFileSize(activity,s.received)} / ${android.text.format.Formatter.formatFileSize(activity,s.total)}")
@@ -121,8 +123,8 @@ object AppCoreUpdateDialog {
                             if(!s.busy && s.file == null) Button(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),colors=buttonColors,onClick={ AppCoreUpdateSession.start(activity.applicationContext,release) }) {
                                 Text(if(s.stage == AppCoreUpdateSession.Stage.CANCELLED || s.stage == AppCoreUpdateSession.Stage.ERROR) label("استئناف / إعادة المحاولة","Resume / Retry") else label("تحديث الآن","Update now"))
                             }
-                            if(s.busy && s.stage != AppCoreUpdateSession.Stage.CHECKING_POLICY) TextButton(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),colors=textButtonColors,onClick={ AppCoreUpdateSession.cancel() }) { Text(label("إلغاء التنزيل","Cancel download")) }
-                            TextButton(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),colors=textButtonColors,onClick={ dialog.dismiss() }) { Text(if(s.busy) label("متابعة استخدام التطبيق","Keep using the app") else if(release.required) label("الوظائف المحلية","Local functions") else label("لاحقًا","Later")) }
+                            if(s.busy && s.stage != AppCoreUpdateSession.Stage.CHECKING_POLICY) TextButton(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),colors=textButtonColors,onClick={ AppCoreUpdateSession.cancel(activity.applicationContext) }) { Text(label("إيقاف مؤقت","Pause download")) }
+                            TextButton(modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=androidx.compose.foundation.shape.RoundedCornerShape(10.dp),colors=textButtonColors,onClick={ dialog.dismiss() }) { Text(if(s.busy) label("كمّل في الخلفية","Continue in background") else if(release.required) label("الوظائف المحلية","Local functions") else label("لاحقًا","Later")) }
                         }
                     }
                 }

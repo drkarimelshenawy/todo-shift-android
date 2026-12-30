@@ -26,6 +26,7 @@ import com.exmore.app.v11.NeoLanguage
 import com.exmore.app.v11.ui.neoColorScheme
 import com.exmore.app.v11.ui.neoInkOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 object AppCoreUpdateDialog {
     private var displayedCode = 0
@@ -65,6 +66,13 @@ object AppCoreUpdateDialog {
                 CompositionLocalProvider(LocalLayoutDirection provides if(ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                     val session by AppCoreUpdateSession.state.collectAsState()
                     val s = if(session.release?.sha256 == release.sha256) session else AppCoreUpdateSession.State(release,total=release.bytes)
+                    var clock by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+                    LaunchedEffect(s.stage) {
+                        while (s.stage == AppCoreUpdateSession.Stage.DOWNLOADING) {
+                            clock = android.os.SystemClock.elapsedRealtime()
+                            delay(500)
+                        }
+                    }
                     val scope = rememberCoroutineScope()
                     var installError by remember { mutableStateOf(false) }
                     Surface(shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
@@ -74,7 +82,7 @@ object AppCoreUpdateDialog {
                             Text(release.title.ifBlank { label("إصدار جديد متاح","New version available") },style=MaterialTheme.typography.titleMedium)
                             Text(label("الإصدار الحالي: ","Current version: ")+BuildConfig.VERSION_NAME)
                             Text(label("الإصدار الجديد: ","New version: ")+release.version)
-                            Text(android.text.format.Formatter.formatFileSize(activity,release.bytes))
+                            Text(DownloadDisplay.size(release.bytes))
                             if(release.message.isNotBlank()) Text(release.message)
                             if(release.notes.isNotBlank()) Text(release.notes.take(4000))
                             Text(when(s.stage) {
@@ -95,10 +103,16 @@ object AppCoreUpdateDialog {
                             if(s.stage == AppCoreUpdateSession.Stage.DOWNLOADING || s.stage == AppCoreUpdateSession.Stage.WAITING_NETWORK || (s.received > 0L && s.file == null && !s.busy)) {
                                 if(s.total > 0) {
                                     LinearProgressIndicator(progress={ (s.received.toDouble()/s.total).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth())
-                                    Text("${s.received*100/s.total}% • ${android.text.format.Formatter.formatFileSize(activity,s.received)} / ${android.text.format.Formatter.formatFileSize(activity,s.total)}")
+                                    Text("${s.received*100/s.total}% • ${DownloadDisplay.size(s.received)} / ${DownloadDisplay.size(s.total)}")
                                 } else LinearProgressIndicator(Modifier.fillMaxWidth())
-                                s.speed?.let { speed -> Text(android.text.format.Formatter.formatFileSize(activity,speed)+label("/ثانية","/s")) }
-                                s.remainingSeconds?.let { seconds -> Text(label("الوقت المتبقي تقريبيًا: ","Estimated remaining: ")+seconds+label(" ثانية"," s")) }
+                                if (s.stage == AppCoreUpdateSession.Stage.DOWNLOADING) {
+                                    val reading = s.rate.reading(maxOf(clock, android.os.SystemClock.elapsedRealtime()),s.received,s.total)
+                                    val speed = reading.bytesPerSecond?.let(DownloadDisplay::speed) ?: "—"
+                                    Text(label("سرعة التنزيل: ","Download speed: ")+"\u2066"+speed+"\u2069")
+                                    reading.remainingSeconds?.let { seconds ->
+                                        Text(label("الوقت المتبقي تقريبيًا: ","Estimated remaining: ")+seconds+label(" ثانية"," s"))
+                                    }
+                                }
                             } else if(s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                             if(release.required) Text(label("يلزم التحديث للخدمات المتصلة. بياناتك ووظائفك المحلية تظل متاحة.","An update is required for connected services. Local data and functions remain available."))
                             if(installError) Text(label("تعذر فتح التثبيت. أعد المحاولة.","Unable to open installation. Try again."),color=MaterialTheme.colorScheme.error)

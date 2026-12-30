@@ -18,7 +18,7 @@ object AppCoreUpdateSession {
     enum class Stage { IDLE, CONNECTING, WAITING_NETWORK, DOWNLOADING, DOWNLOADED, HASH, COMPATIBILITY, READY,
         CHECKING_POLICY, INSTALL_PERMISSION, INSTALLER_OPENED, WAITING_INSTALL, CANCELLED, ERROR }
     data class State(val release: AppCorePolicyV2.Release? = null, val stage: Stage = Stage.IDLE,
-        val received: Long = 0, val total: Long = 0, val speed: Long? = null, val remainingSeconds: Long? = null,
+        val received: Long = 0, val total: Long = 0, val rate: DownloadRate = DownloadRate(),
         val file: File? = null) {
         val busy get() = stage in setOf(Stage.CONNECTING,Stage.WAITING_NETWORK,Stage.DOWNLOADING,Stage.DOWNLOADED,Stage.HASH,Stage.COMPATIBILITY,Stage.CHECKING_POLICY)
     }
@@ -107,17 +107,18 @@ object AppCoreUpdateSession {
     @Synchronized internal fun workerPhase(id: UUID, phase: AppCoreApkDownload.Phase) {
         if (workerId != id || mutable.value.stage == Stage.CANCELLED) return
         // READY is published only with its verified File in workerReady.
-        if (phase != AppCoreApkDownload.Phase.READY) mutable.value = mutable.value.copy(stage=Stage.valueOf(phase.name))
+        if (phase != AppCoreApkDownload.Phase.READY) mutable.value = mutable.value.copy(stage=Stage.valueOf(phase.name),rate=DownloadRate())
     }
     @Synchronized internal fun workerProgress(id: UUID, count: Long, total: Long, elapsed: Long, initial: Long) {
         if (workerId != id || mutable.value.stage == Stage.CANCELLED) return
-        val speed = if(elapsed >= 2000 && count > initial) (count-initial)*1000/elapsed else null
-        mutable.value = mutable.value.copy(received=count,total=total,speed=speed,
-            remainingSeconds=if(speed != null && speed > 0) (total-count)/speed else null)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val rate = if (mutable.value.stage == Stage.DOWNLOADING)
+            mutable.value.rate.observe(count, elapsed, initial, now) else DownloadRate()
+        mutable.value = mutable.value.copy(received=count,total=total,rate=rate)
     }
     @Synchronized internal fun workerReady(id: UUID, file: File) {
         if (workerId != id || mutable.value.stage == Stage.CANCELLED) return
-        mutable.value = mutable.value.copy(file=file,stage=Stage.READY,received=mutable.value.total,speed=null,remainingSeconds=null)
+        mutable.value = mutable.value.copy(file=file,stage=Stage.READY,received=mutable.value.total,rate=DownloadRate())
     }
     @Synchronized internal fun workerWaiting(id: UUID, retained: Long?) {
         if (workerId != id) return
@@ -127,15 +128,15 @@ object AppCoreUpdateSession {
         }
         if (!mutable.value.busy) return
         mutable.value = mutable.value.copy(stage=Stage.WAITING_NETWORK,received=retained ?: mutable.value.received,
-            speed=null,remainingSeconds=null)
+            rate=DownloadRate())
     }
     @Synchronized internal fun workerFailed(id: UUID, retained: Long) {
         if (workerId != id || mutable.value.stage == Stage.CANCELLED) return
-        mutable.value = mutable.value.copy(stage=Stage.ERROR,received=retained,speed=null,remainingSeconds=null)
+        mutable.value = mutable.value.copy(stage=Stage.ERROR,received=retained,rate=DownloadRate())
     }
     @Synchronized fun cancel(context: Context) {
         if (!mutable.value.busy || mutable.value.stage == Stage.CHECKING_POLICY) return
-        mutable.value = mutable.value.copy(stage=Stage.CANCELLED,speed=null,remainingSeconds=null)
+        mutable.value = mutable.value.copy(stage=Stage.CANCELLED,rate=DownloadRate())
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(AppCoreUpdateWorker.UNIQUE_WORK)
     }
     suspend fun prepareInstall(context: Context): File? = withContext(Dispatchers.IO) {
@@ -148,7 +149,7 @@ object AppCoreUpdateSession {
             require(current.code == r.code && current.sha256 == r.sha256 && current.signerSha256 == r.signerSha256 &&
                 current.url == r.url && current.bytes == r.bytes) { "Policy is no longer available" }
             AppCoreApkDownload.verify(context.applicationContext,file,current,AppCoreApkDownload.Control()) { phase ->
-                mutable.value = mutable.value.copy(stage=Stage.valueOf(phase.name))
+                mutable.value = mutable.value.copy(stage=Stage.valueOf(phase.name),rate=DownloadRate())
             }
             mutable.value = mutable.value.copy(stage=Stage.READY)
             file

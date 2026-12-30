@@ -59,7 +59,7 @@ class NeoCalendarGestureTest {
             moveBy(Offset(-width * .35f, 0f))
         }
         val config = node.fetchSemanticsNode().config
-        assertTrue(config[NeoCalendarMotionProgress] in .05f.. .8f)
+        assertTrue(config[NeoCalendarMotionProgress] in .05f..0.8f)
         assertEquals("2026-12-01", config[NeoCalendarMotionTarget])
         assertTrue(commits.isEmpty())
         compose.onNodeWithText("November 2026").assertExists()
@@ -87,4 +87,33 @@ class NeoCalendarGestureTest {
         compose.onNodeWithText("November 2026").assertExists()
         assertEquals(listOf(YearMonth.of(2026,12), start), commits)
     }
+    @Test fun reducedMotionStillNavigatesButDoesNotChangeDateBeforeRelease() {
+        render(NeoTransition.VERTICAL, reduced = true)
+        val node = compose.onNode(grid)
+        node.performTouchInput {
+            down(center)
+            moveBy(Offset(-width * .4f, 0f))
+        }
+        compose.onNodeWithText("November 2026").assertExists()
+        assertTrue(commits.isEmpty())
+        node.performTouchInput { up() }
+        compose.waitForIdle()
+        compose.onNodeWithText("December 2026").assertExists()
+        assertEquals(listOf(YearMonth.of(2026,12)), commits)
+    }
+
+    @Test fun weekSwipeTargetsTheFollowingWeekWithinTheSameMonth() {
+        render(NeoTransition.ZOOM, view = NeoCalendarView.WEEK)
+        val node = compose.onNode(grid)
+        node.performTouchInput {
+            down(center)
+            moveBy(Offset(-width * .4f, 0f))
+        }
+        assertEquals("2026-11-16", node.fetchSemanticsNode().config[NeoCalendarMotionTarget])
+        node.performTouchInput { up() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("2026-11-16", substring = true).assertExists()
+        assertEquals(listOf(start), commits)
+    }
+
 }

@@ -360,17 +360,21 @@ fun NeoCalendarArea(
                 }
         ) {
             val target = motion.target
-            val frames = if (target != null && duration > 0)
-                neoPageFrames(p.transition, motion.progress, motion.direction) else null
-            val visible = if (frames != null && target != null)
-                listOf(motion.base to frames.outgoing, target to frames.incoming)
-            else listOf(motion.base to NeoNavigationFrame())
-            visible.forEach { (state, frame) ->
+            val transitioning = target != null && duration > 0
+            val visible = if (transitioning && target != null) listOf(motion.base, target)
+                else listOf(motion.base)
+            visible.forEachIndexed { index, state ->
                 key(state) {
                     val interactive = !motion.busy && state == page
                     Box(Modifier.fillMaxSize()
                         .then(if (interactive) Modifier else Modifier.clearAndSetSemantics {})
                         .graphicsLayer {
+                            // Only the render layer reads progress; the calendar grid does not
+                            // recompose and remeasure every cell for every finger movement.
+                            val frame = if (transitioning) {
+                                val frames = neoPageFrames(p.transition, motion.progress, motion.direction)
+                                if (index == 0) frames.outgoing else frames.incoming
+                            } else NeoNavigationFrame()
                             alpha = frame.alpha
                             translationX = frame.x * size.width
                             translationY = frame.y * size.height

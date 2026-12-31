@@ -37,7 +37,8 @@ class NeoPainterMotionUiTest {
                 gridDirection = if (rtl) NeoDirection.RTL else NeoDirection.LTR,
                 calendarView = NeoCalendarView.MONTH, reduceMotion = false,
                 optionalTransitions = true, motion = 2,
-                performance = NeoPerformance.AUTO,
+                // Exercise the real animation regardless of the test device's RAM profile.
+                performance = NeoPerformance.NORMAL, transitionSpeed = NeoSpeed.NORMAL,
             ), true, {}) {
                 V11AppThemeProvider(V11AppTheme.TODO_SHIFT, V11Experience.PREMIUM) {
                     CompositionLocalProvider(LocalV11NeoEnabled provides true) {
@@ -98,10 +99,21 @@ class NeoPainterMotionUiTest {
 
         // A type panel can reverse its exit without moving the rail or losing the brush.
         chip.performClick()
+        // Synchronize the opening composition before freezing the clock. A semantics click
+        // schedules recomposition; it does not guarantee the new button exists in the next call
+        // if autoAdvance is turned off first.
+        types.assertIsDisplayed()
+        val closeTypes = compose.onNodeWithContentDescription("Close shift types")
+        closeTypes.assertIsDisplayed()
+        compose.onNodeWithTag("painter-kind-FULL_DAY").assertIsSelected()
+        val openTypes = bounds(types)
         compose.mainClock.autoAdvance = false
         try {
-            compose.onNodeWithContentDescription("Close shift types").performClick()
-            compose.mainClock.advanceTimeBy(48)
+            closeTypes.performClick()
+            compose.mainClock.advanceTimeBy(96)
+            // Still composed during the exit; the reversal must happen mid-animation.
+            types.assertExists()
+            assertTrue("Type panel must be moving during exit", bounds(types).top > openTypes.top)
             fixedRail()
             chip.performClick()
             compose.mainClock.advanceTimeBy(48)
@@ -128,9 +140,12 @@ class NeoPainterMotionUiTest {
         try {
             fab.performClick()
             compose.mainClock.advanceTimeBy(64)
+            rail.assertExists()
+            compose.onNodeWithContentDescription("Paint shifts").assertExists()
             fixed()
             fab.performClick()
             compose.mainClock.advanceTimeBy(64)
+            compose.onNodeWithContentDescription("Finish painting").assertExists()
             fixed()
             compose.mainClock.advanceTimeBy(400)
         } finally {

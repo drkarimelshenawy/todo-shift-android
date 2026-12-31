@@ -1,6 +1,11 @@
 // Test worker budget only. Does not change app/runtime/signing configuration.
 allprojects {
     tasks.withType(Test).configureEach {
+        // Preserve assertion messages and stack traces in CI, not just source line numbers.
+        testLogging {
+            events 'failed'
+            exceptionFormat 'full'
+        }
         maxHeapSize = '1536m'
         // Isolate static Compose/Robolectric state across test classes; retain every test.
         forkEvery = 1

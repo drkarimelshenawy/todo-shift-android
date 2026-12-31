@@ -2,6 +2,8 @@ package com.exmore.app.v11.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -232,7 +234,7 @@ fun NeoPainterBar(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
             // Shift types are a transient overlay ABOVE the calendar's lower edge.
             // They do not consume height in the permanently reserved workplace slot.
-            AnimatedVisibility(visible = active && typesOpen, enter = panelEnter, exit = panelExit) {
+            NeoPainterPanel(visible = active && typesOpen, enter = panelEnter, exit = panelExit) {
                     Surface(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("painter-shift-types"),
                         shape = RoundedCornerShape(16.dp),
@@ -304,7 +306,7 @@ fun NeoPainterBar(
             }
             // Inline anchored action panel: not another Popup nested inside the painter Popup.
             // Its position is always next to the tools row, regardless of screen width or scrolling.
-            AnimatedVisibility(visible = active && toolsOpen, enter = panelEnter, exit = panelExit) {
+            NeoPainterPanel(visible = active && toolsOpen, enter = panelEnter, exit = panelExit) {
                 val undoAction = LocalNeoUndo.current
                 Surface(
                     modifier = Modifier.widthIn(min = 196.dp, max = 248.dp)
@@ -338,7 +340,7 @@ fun NeoPainterBar(
                 }
             }
             }
-            AnimatedVisibility(visible = active && bulk, enter = panelEnter, exit = panelExit) {
+            NeoPainterPanel(visible = active && bulk, enter = panelEnter, exit = panelExit) {
                 Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 2.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -567,6 +569,17 @@ fun NeoPainterBar(
             },
         )
     }
+}
+
+// Call the unscoped AnimatedVisibility overload outside nested Box/Column DSLs.
+@Composable
+private fun NeoPainterPanel(
+    visible: Boolean,
+    enter: EnterTransition,
+    exit: ExitTransition,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(visible = visible, enter = enter, exit = exit) { content() }
 }
 
 /** Labels are transliterations by product decision, not literal Arabic translations. */

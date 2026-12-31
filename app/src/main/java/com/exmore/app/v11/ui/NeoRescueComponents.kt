@@ -160,6 +160,7 @@ object NeoFeatureCatalog {
                 "Settings",
                 "SECURITY",
             ),
+            NeoFeature("LICENSE","الترخيص والتفعيل","License and activation","Settings","LICENSE","ترخيص تفعيل اشتراك تجربة مجانية license activation subscription trial"),
             NeoFeature("VAULT_SETTINGS","إعدادات الخزنة","Vault settings","Settings","VAULT_SETTINGS","خزنة سرية vault pin recovery fingerprint"),
             NeoFeature(
                 "BACKUP",
@@ -235,7 +236,7 @@ object NeoFeatureRoutePolicy {
     private val dedicatedSettings = setOf(
         "APPEARANCE", "LANGUAGE", "UI_DIRECTION", "NAV_DIRECTION",
         "GRID_DIRECTION", "WEEKDAY_DIRECTION", "WIDGETS",
-        "SECURITY", "VAULT_SETTINGS", "BACKUP", "LEGAL",
+        "SECURITY", "VAULT_SETTINGS", "LICENSE", "BACKUP", "LEGAL",
     )
     fun isSettingsPage(id: String): Boolean =
         id in dedicatedSettings || id in NeoSettingsHierarchy.inlinePages
@@ -244,7 +245,7 @@ object NeoFeatureRoutePolicy {
 object NeoSettingsHierarchy {
     val rootGroups = listOf(
         "APPEARANCE", "LANGUAGE", "SECTIONS", "NOTIFICATIONS", "WIDGETS", "SHORTCUTS",
-        "SECURITY", "VAULT_SETTINGS", "DATA", "ADVANCED", "ABOUT",
+        "SECURITY", "VAULT_SETTINGS", "DATA", "ADVANCED", "LICENSE", "ABOUT",
     )
     val sectionGroups = listOf("CALENDAR", "TASKS", "NOTES", "SALARY", "CASHBOOK")
     val inlinePages = setOf(

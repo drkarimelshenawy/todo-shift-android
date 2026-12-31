@@ -16,6 +16,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.exmore.app.cloud.GoogleAccountStore
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.exmore.app.v11.NeoAppearanceStore
+import com.exmore.app.v11.V11AppTheme
+import com.exmore.app.v11.NeoDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.exmore.app.v11.ui.LocalNeoEnglish
+import com.exmore.app.v11.NeoLanguage
+import com.exmore.app.v11.ui.LocalNeoAppearance
+import androidx.compose.ui.platform.LocalConfiguration
+import com.exmore.app.v11.ui.V11AppThemeProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 
 /** Only the exact signed local lease unlocks the UI; a network error never grants access. */
 @Composable internal fun ExMoreLicenseGate(activity:Activity,content:@Composable ()->Unit){
@@ -28,16 +41,26 @@ import kotlinx.coroutines.*
     var error by remember{mutableStateOf(false)}
     var code by remember{mutableStateOf("")}
     var attempted by remember{mutableStateOf<String?>(null)}
-    val ar=java.util.Locale.getDefault().language=="ar"
-    fun refresh(){verified=LicenseIdentity.verifiedUid(activity)!=null;active=ExMoreLicenseRuntime.active(activity)}
+    var session by remember{mutableStateOf(store.session())}
+    val steps=remember{MutableStateFlow<LicenseCheckStep?>(null)}
+    val step by steps.collectAsState()
+    fun refresh(){
+        val next=store.session()
+        if(session!=next){session=next;code="";error=false}
+        verified=LicenseIdentity.verifiedUid(activity)!=null
+        active=ExMoreLicenseRuntime.active(activity)
+    }
     fun authorize(value:String){
         if(busy)return
-        busy=true;error=false
+        busy=true;error=false;steps.value=LicenseCheckStep.GOOGLE_IDENTITY
         scope.launch{
-            try{withContext(Dispatchers.IO){ExMoreLicenseRuntime.authorize(activity,value)}}
+            try{
+                val accepted=withContext(Dispatchers.IO){ExMoreLicenseRuntime.authorize(activity,value){steps.value=it}}
+                error=!accepted
+            }
             catch(e:CancellationException){throw e}
             catch(_:Exception){error=true}
-            finally{busy=false;refresh()}
+            finally{steps.value=null;busy=false;refresh()}
         }
     }
     DisposableEffect(owner){
@@ -46,9 +69,10 @@ import kotlinx.coroutines.*
         val subscription=store.observeSession{activity.runOnUiThread{refresh()}}
         onDispose{subscription.close();owner.lifecycle.removeObserver(observer)}
     }
-    LaunchedEffect(verified,active){
-        if(verified&&!active&&attempted!=store.session()){
-            attempted=store.session()
+    LaunchedEffect(verified,active,busy,session){
+        if(active){attempted=null;return@LaunchedEffect}
+        if(verified&&!busy&&session!=null&&attempted!=session){
+            attempted=session
             authorize("")
         }
     }
@@ -62,12 +86,16 @@ import kotlinx.coroutines.*
     }
     LaunchedEffect(Unit){while(true){delay(1000L);refresh()}}
     if(active){content();return}
+    ExMoreAccessAppearance {
+    val ar=!LocalNeoEnglish.current
     Surface(Modifier.fillMaxSize()){
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             Image(painterResource(R.drawable.exmore_header_icon),"ExMore",Modifier.size(84.dp))
             Text(if(ar)"تفعيل ExMore" else "Activate ExMore",style=MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
-            if(!verified)Button(enabled=!busy,onClick={
+            if(step!=null){
+                LicenseCheckProgress(checkNotNull(step),ar)
+            }else if(!verified)Button(enabled=!busy,onClick={
                 busy=true;error=false;scope.launch{
                     try{store.signIn(activity);refresh()}
                     catch(e:CancellationException){throw e}
@@ -80,10 +108,50 @@ import kotlinx.coroutines.*
                 OutlinedTextField(value=code,onValueChange={code=it.take(128)},label={Text(if(ar)"كود التفعيل" else "Activation code")},singleLine=true,enabled=!busy)
                 Button(enabled=!busy&&code.isNotBlank(),onClick={authorize(code)}){Text(if(ar)"تفعيل" else "Activate")}
                 TextButton(enabled=!busy,onClick={authorize("")}){Text(if(ar)"فحص الترخيص أو التجربة المجانية" else "Check license or free trial")}
-                TextButton(enabled=!busy,onClick={scope.launch{try{store.signOut()}finally{refresh()}}}){Text(if(ar)"تسجيل الخروج" else "Sign out")}
+                TextButton(enabled=!busy,onClick={busy=true;error=false;scope.launch{try{store.signOut()}catch(e:CancellationException){throw e}catch(_:Exception){error=true}finally{busy=false;refresh()}}}){Text(if(ar)"تسجيل الخروج" else "Sign out")}
             }
-            if(busy)CircularProgressIndicator(Modifier.size(28.dp))
+            if(busy&&step==null)CircularProgressIndicator(Modifier.size(28.dp))
             if(error)Text(if(ar)"تعذر التحقق. تحقق من الاتصال أو الترخيص وحاول مجددًا. بياناتك محفوظة." else "Verification failed. Check your connection or license and retry. Your data is preserved.",color=MaterialTheme.colorScheme.error)
+        }
+    }
+    }
+}
+
+/** Match the saved app appearance without wrapping or overriding the main planner theme. */
+@Composable internal fun ExMoreAccessAppearance(content:@Composable ()->Unit){
+    val context=LocalContext.current
+    val appearance=NeoAppearanceStore(context).load()
+    val english=when(appearance.language){
+        NeoLanguage.ENGLISH->true
+        NeoLanguage.ARABIC->false
+        NeoLanguage.SYSTEM->LocalConfiguration.current.locales[0]?.language!="ar"
+    }
+    val direction=when(appearance.uiDirection){
+        NeoDirection.AUTO->if(english)LayoutDirection.Ltr else LayoutDirection.Rtl
+        NeoDirection.LTR->LayoutDirection.Ltr
+        NeoDirection.RTL->LayoutDirection.Rtl
+    }
+    CompositionLocalProvider(LocalNeoAppearance provides appearance,LocalNeoEnglish provides english,LocalLayoutDirection provides direction){
+        V11AppThemeProvider(V11AppTheme.entries.first(),applySystemBars=false,content=content)
+    }
+}
+
+@Composable private fun LicenseCheckProgress(step:LicenseCheckStep,ar:Boolean){
+    Card(Modifier.fillMaxWidth().testTag("exmore_license_check_progress")){
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text(if(ar)"جاري فحص تسجيل الدخول والترخيص" else "Checking sign-in and license",style=MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress={step.ordinal.toFloat()/LicenseCheckStep.entries.size},modifier=Modifier.fillMaxWidth())
+            val labels=if(ar)listOf("التحقق من حساب Google","فحص سلامة التطبيق","التحقق من الجهاز والترخيص مع الخادم","التحقق من التوقيع والحفظ الآمن") else listOf("Verify Google account","Check app integrity","Verify device and license with server","Verify signature and save securely")
+            LicenseCheckStep.entries.forEachIndexed{index,item->
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    when{
+                        index<step.ordinal->Text("✓",color=MaterialTheme.colorScheme.primary)
+                        item==step->CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
+                        else->Text("○",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(labels[index],style=MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
     }
 }

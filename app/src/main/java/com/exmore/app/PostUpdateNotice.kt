@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.exmore.app.v11.ui.neoLabel
+import com.exmore.app.v11.ui.LocalNeoAppearance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -45,13 +47,13 @@ internal object PostUpdatePolicy {
         if(previous>installed)return 0
         return if(previous in 1 until installed || (previous==0L&&firstInstall>0&&lastUpdate>firstInstall))installed else 0
     }
-    fun parse(fields:JSONObject,expected:Long):PostUpdateNotice {
+    fun parse(fields:JSONObject,expected:Long,expectedName:String?=null):PostUpdateNotice {
         fun num(k:String)=fields.getJSONObject(k).getString("integerValue").toLong()
         fun str(k:String)=fields.getJSONObject(k).getString("stringValue")
         fun bool(k:String)=fields.getJSONObject(k).getBoolean("booleanValue")
         require(expected in 1..MAX_BUILD&&num("schemaVersion")==1L&&str("projectId")=="exmore"&&str("platform")=="android"&&str("channel")=="production"&&num("versionCode")==expected)
         val name=str("versionName");val enabled=bool("enabled");val body=str("body");val intro=bool("developerIntro")
-        require(name.isNotBlank()&&name.length<=50&&body.length<=2000&&if(enabled)body.isNotBlank()else body.isEmpty()&&!intro)
+        require(name.isNotBlank()&&name.length<=50&&(expectedName==null||name==expectedName)&&body.length<=2000&&if(enabled)body.isNotBlank()else body.isEmpty()&&!intro)
         return PostUpdateNotice(expected,name,enabled,body,intro)
     }
 }
@@ -83,7 +85,7 @@ internal class PostUpdateStore(context:Context):PostUpdateSource {
     @Synchronized override fun acknowledge(code:Long):Boolean = pending()==code&&prefs.edit().putLong("pending",0).remove("record_"+code).commit()
     override fun cached(code:Long):PostUpdateNotice?=runCatching {
         val raw=prefs.getString("record_"+code,null)?:return null
-        PostUpdatePolicy.parse(JSONObject(raw).getJSONObject("fields"),code)
+        PostUpdatePolicy.parse(JSONObject(raw).getJSONObject("fields"),code,BuildConfig.VERSION_NAME)
     }.getOrNull()
     /** Fetch only the exact build's public document. No FCM, tokens or business data. */
     override fun fetch(code:Long):PostUpdateNotice? {
@@ -97,8 +99,8 @@ internal class PostUpdateStore(context:Context):PostUpdateSource {
                 while(true){val n=input.read(b);if(n<0)break;require(out.size()+n<=24576);out.write(b,0,n)}
                 out.toString("UTF-8")
             }
-            val record=PostUpdatePolicy.parse(JSONObject(raw).getJSONObject("fields"),code)
-            // A racing background prefetch must never change the installed-build acknowledgement.
+            val record=PostUpdatePolicy.parse(JSONObject(raw).getJSONObject("fields"),code,BuildConfig.VERSION_NAME)
+            // Caching a record must never change the installed-build acknowledgement.
             check(prefs.edit().putString("record_"+code,raw).commit())
             return record
         }finally{c.disconnect()}
@@ -113,13 +115,13 @@ internal class PostUpdateStore(context:Context):PostUpdateSource {
         if(!eligible){notice=null;return@LaunchedEffect}
         val build=runCatching{store.observeInstall()}.getOrDefault(0L)
         if(build<=0)return@LaunchedEffect
-        // On upgrades via the in-app installer the exact data may already be cached.
+        // A previous fetch may have cached this exact build before the user acknowledged it.
         // A direct APK update waits silently for the first successful read, never blocking Home.
         while(store.pending()==build){
             val n=withContext(Dispatchers.IO){store.cached(build)?:runCatching{store.fetch(build)}.getOrNull()}
             if(n!=null){
-                if(n.enabled)notice=n else store.acknowledge(build)
-                break
+                if(n.enabled){notice=n;break}
+                if(store.acknowledge(build))break
             }
             delay(60_000L)
         }
@@ -127,7 +129,9 @@ internal class PostUpdateStore(context:Context):PostUpdateSource {
     val shown=eligible&&notice!=null
     LaunchedEffect(shown){onVisibility(shown)}
     notice?.takeIf{shown}?.let{n->
-        var intro by androidx.compose.runtime.saveable.rememberSaveable(n.versionCode){mutableStateOf(n.developerIntro&&ValueAnimator.areAnimatorsEnabled())}
+        ExMoreAccessAppearance {
+        val motionAllowed=!LocalNeoAppearance.current.reduceMotion && ValueAnimator.areAnimatorsEnabled()
+        var intro by androidx.compose.runtime.saveable.rememberSaveable(n.versionCode){mutableStateOf(n.developerIntro&&motionAllowed)}
         Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false)){
             Surface(shape=RoundedCornerShape(22.dp),color=if(intro)Color(0xFF0A1723) else MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().widthIn(max=420.dp)){
                 if(intro){
@@ -138,14 +142,15 @@ internal class PostUpdateStore(context:Context):PostUpdateSource {
                     }
                 }else Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.primaryContainer){Box(Modifier.size(60.dp),contentAlignment=Alignment.Center){Text("✓",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)}}
-                    Text(if(java.util.Locale.getDefault().language=="ar") "الجديد في هذا التحديث" else "What’s new",style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center)
-                    Text((if(java.util.Locale.getDefault().language=="ar") "الإصدار " else "Version ")+n.versionName,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(neoLabel("الجديد في هذا التحديث","What’s new"),style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center)
+                    Text(neoLabel("الإصدار ","Version ")+n.versionName,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Column(Modifier.fillMaxWidth().heightIn(max=280.dp).verticalScroll(rememberScrollState())){
                         Text(n.body,style=MaterialTheme.typography.bodyMedium)
                     }
-                    Button(onClick={if(store.acknowledge(n.versionCode))notice=null},modifier=Modifier.fillMaxWidth()){Text(if(java.util.Locale.getDefault().language=="ar") "تم" else "Done")}
+                    Button(onClick={if(store.acknowledge(n.versionCode))notice=null},modifier=Modifier.fillMaxWidth()){Text(neoLabel("تم","Done"))}
                 }
             }
+        }
         }
     }
 }

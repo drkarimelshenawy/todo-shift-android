@@ -35,6 +35,7 @@ val neoSettingsGroups =
         Triple("VAULT_SETTINGS", "إعدادات الخزنة", "Vault settings"),
         Triple("DATA", "البيانات والنسخ الاحتياطي", "Data & Backup"),
         Triple("ADVANCED", "خيارات متقدمة", "Advanced options"),
+        Triple("LICENSE", "الترخيص والتفعيل", "License and activation"),
         Triple("ABOUT", "حول التطبيق", "About"),
     )
 
@@ -169,6 +170,10 @@ private fun NeoRescueSettingsContent(
             )
             return
         }
+        "LICENSE" -> {
+            ExMoreLicenseSettings { back() }
+            return
+        }
         "ABOUT" -> {
             ExMoreAboutPage { back() }
             return
@@ -224,7 +229,7 @@ private fun NeoRescueSettingsContent(
                 val icons = listOf(
                     Icons.Rounded.Palette, Icons.Rounded.Language, Icons.Rounded.CalendarMonth,
                     Icons.Rounded.Notifications, Icons.Rounded.Widgets, Icons.Rounded.Apps, Icons.Rounded.Shield,
-                    Icons.Rounded.Lock, Icons.Rounded.CloudUpload, Icons.Rounded.Tune, Icons.Rounded.Info,
+                    Icons.Rounded.Lock, Icons.Rounded.CloudUpload, Icons.Rounded.Tune, Icons.Rounded.VerifiedUser, Icons.Rounded.Info,
                 )
                 val summaries = listOf(
                     neoLabel("الثيمات والخطوط والخلفيات والحركة وشاشة البداية", "Themes, fonts, backgrounds, motion and start screen"),
@@ -237,6 +242,7 @@ private fun NeoRescueSettingsContent(
                     neoLabel("الرمز والبصمة والمظهر والقفل والنسخ المشفرة", "Credential, biometrics, appearance, locking and encrypted backups"),
                     neoLabel("النسخ والاستعادة وسلامة البيانات والتخزين", "Backup, restore, data health and storage"),
                     neoLabel("الأداء والتفضيلات القديمة", "Performance and saved preferences"),
+                    neoLabel("حالة الترخيص والحساب والصلاحية", "License status, account and validity"),
                     neoLabel("الإصدار ومعلومات المطور", "Version and developer information"),
                 )
                 neoSettingsGroups.forEachIndexed { index, (id, ar, en) ->
@@ -258,7 +264,7 @@ private fun NeoRescueSettingsContent(
                     NeoSettingsCompactTile(id, neoLabel(ar, en), summaries[index], icons[index]) {
                         when (id) {
                             "SHORTCUTS" -> savedPage = id
-                            "NOTIFICATIONS", "WIDGETS", "SECURITY", "VAULT_SETTINGS", "ABOUT" -> nav.open(id)
+                            "NOTIFICATIONS", "WIDGETS", "SECURITY", "VAULT_SETTINGS", "LICENSE", "ABOUT" -> nav.open(id)
                             else -> savedPage = "${id}_GROUP"
                         }
                     }

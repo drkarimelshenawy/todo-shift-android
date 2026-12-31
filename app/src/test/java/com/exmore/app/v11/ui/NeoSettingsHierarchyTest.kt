@@ -7,7 +7,7 @@ import org.junit.Test
 class NeoSettingsHierarchyTest {
     @Test fun topLevelGroupsAreUniqueAndOrdered() {
         assertEquals(listOf("APPEARANCE", "LANGUAGE", "SECTIONS", "NOTIFICATIONS", "WIDGETS", "SHORTCUTS",
-            "SECURITY", "VAULT_SETTINGS", "DATA", "ADVANCED", "ABOUT"), NeoSettingsHierarchy.rootGroups)
+            "SECURITY", "VAULT_SETTINGS", "DATA", "ADVANCED", "LICENSE", "ABOUT"), NeoSettingsHierarchy.rootGroups)
         assertEquals(NeoSettingsHierarchy.rootGroups.size, NeoSettingsHierarchy.rootGroups.distinct().size)
         assertEquals(listOf("CALENDAR", "TASKS", "NOTES", "SALARY", "CASHBOOK"), NeoSettingsHierarchy.sectionGroups)
     }
@@ -25,6 +25,8 @@ class NeoSettingsHierarchyTest {
         assertEquals("APPEARANCE_GROUP", NeoSettingsHierarchy.parent("LAUNCH"))
         assertEquals("CASHBOOK_GROUP", NeoSettingsHierarchy.parent("FINANCE_DISPLAY"))
         assertEquals("HOME", NeoSettingsHierarchy.parent("ABOUT"))
+        assertEquals("HOME", NeoSettingsHierarchy.parent("LICENSE"))
+        assertTrue(NeoFeatureRoutePolicy.isSettingsPage("LICENSE"))
         assertFalse(NeoSettingsHierarchy.children("ADVANCED").contains("ABOUT"))
         assertFalse(NeoSettingsHierarchy.children("ADVANCED").contains("HEALTH"))
         assertFalse(NeoSettingsHierarchy.children("ADVANCED").contains("LEGAL"))
@@ -70,6 +72,8 @@ class NeoSettingsHierarchyTest {
             "Launcher shortcuts" to "SHORTCUTS",
             "شاشة بداية التطبيق" to "LAUNCH",
             "Nile Jade" to "APPEARANCE",
+            "الترخيص والتفعيل" to "LICENSE",
+            "License and activation" to "LICENSE",
         )
         queryToRoute.forEach { (query, route) ->
             assertTrue("$query -> $route", NeoSettingsSearch.search(query).any { it.destination == route })

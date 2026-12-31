@@ -23,6 +23,14 @@ class PostUpdatePolicyTest {
         int("schemaVersion",1);str("projectId","exmore");str("platform","android");str("channel","production")
         int("versionCode",build);str("versionName","1.0.9");bool("enabled",enabled);str("body",body);bool("developerIntro",intro)
     }
+    @Test fun exactInstalledVersionAndProject(){
+        assertEquals("1.0.9",PostUpdatePolicy.parse(fields(),10,"1.0.9").versionName)
+        assertTrue(runCatching{PostUpdatePolicy.parse(fields(),10,"1.0.8")}.isFailure)
+        val other=fields().put("projectId",JSONObject().put("stringValue","cashtracker"))
+        assertTrue(runCatching{PostUpdatePolicy.parse(other,10,"1.0.9")}.isFailure)
+        val preview=fields().put("channel",JSONObject().put("stringValue","preview"))
+        assertTrue(runCatching{PostUpdatePolicy.parse(preview,10,"1.0.9")}.isFailure)
+    }
     @Test fun exactRecordAndOptInOnly(){
         assertEquals(PostUpdateNotice(10,"1.0.9",true,"ميزة جديدة",true),PostUpdatePolicy.parse(fields(),10))
         assertFalse(PostUpdatePolicy.parse(fields(enabled=false,intro=false,body=""),10).enabled)

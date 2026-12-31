@@ -9,6 +9,8 @@ import java.io.File
 import android.util.AtomicFile
 import org.json.JSONObject
 
+internal enum class LicenseCheckStep { GOOGLE_IDENTITY, APP_INTEGRITY, DEVICE_AND_SERVER, SIGNED_LEASE }
+
 /** Single local license gate. Normal business actions never call the server. */
 internal object ExMoreLicenseRuntime {
     private val lock=Any()
@@ -60,7 +62,8 @@ internal object ExMoreLicenseRuntime {
         s.denied=true;s.anchor=null;s.storage.clear()
     }
     /** IO thread only. Old account responses cannot commit an anchor after account switch. */
-    fun authorize(c:Context,code:String):Boolean {
+    fun authorize(c:Context,code:String,onStep:(LicenseCheckStep)->Unit={}):Boolean {
+        onStep(LicenseCheckStep.GOOGLE_IDENTITY)
         val context=raw(c)
         val s=synchronized(lock){resolve(context)?:error("licensing_not_configured")}
         val account=LicenseIdentity.current(context)?:error("google_account_required")
@@ -69,13 +72,16 @@ internal object ExMoreLicenseRuntime {
         val api=LicenseApi(LicenseApi.EXPECTED_ENDPOINT,s.gate,s.storage,s.device,PlayIntegrityToken(context))
         val email=account.email?.takeIf{it.isNotBlank()}?:error("google_account_required")
         val token=LicenseIdentity.token(context,email)
+        onStep(LicenseCheckStep.APP_INTEGRITY)
         val appCheck=LicenseIdentity.appCheckToken(context)
+        onStep(LicenseCheckStep.DEVICE_AND_SERVER)
         val anchor=try{api.authorize(if(renew)"renew" else "activate",code.trim(),previous,s.identity.uid,BuildConfig.VERSION_CODE.toLong(),token,appCheck)}
         catch(e:LicenseApi.HttpFailure){
             // A failed new activation never clears an unrelated existing license. A transport failure never revokes.
             if(renew&&LicenseAccessPolicy.authoritativeDenial(e.status,e.code))synchronized(lock){if(identity(context)==s.identity&&session===s)denyCurrent(s)}
             throw e
         }
+        onStep(LicenseCheckStep.SIGNED_LEASE)
         val verifiedDeviceId=s.device.deviceId()
         synchronized(lock){
             check(identity(context)==s.identity&&session===s){"account_changed"}

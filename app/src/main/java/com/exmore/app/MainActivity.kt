@@ -144,8 +144,12 @@ class MainActivity : FragmentActivity() {
                         onEntryConsumed = { incoming = null },
                         onBootResolved = { bootResolved = it },
                     )
+                    // Do not cover the opening animation or the license check with the release notice.
+                    ExMorePostUpdatePopup(
+                        eligible=bootResolved && !com.exmore.app.v11.ui.LocalExMoreOpeningActive.current,
+                        onVisibility={},
+                    )
                 }
-                ExMorePostUpdatePopup(eligible=bootResolved,onVisibility={})
                 }
             }
         }

@@ -37,6 +37,7 @@ def capture(label):
         "crash": ("logcat", "-b", "crash", "-d", "-v", "threadtime"),
         "exit-info": ("shell", "dumpsys", "activity", "exit-info", PKG),
         "activities": ("shell", "dumpsys", "activity", "activities"),
+        "windows": ("shell", "dumpsys", "window", "windows"),
         "processes": ("shell", "ps", "-A"),
         "package": ("shell", "dumpsys", "package", PKG),
     }.items():
@@ -69,6 +70,30 @@ def app_crash(log):
     return bool(re.search(r"FATAL EXCEPTION[^\n]*\n(?:(?!FATAL EXCEPTION)[^\n]*\n){0,8}[^\n]*Process: com\.exmore\.app(?:,|\s|$)", log)
                 or re.search(r"ANR in com\.exmore\.app(?:\s|$)", log))
 
+def dismiss_runtime_permission(activity):
+    # Respond to the actual Android permission prompt, not the app license screen.
+    # Denying an optional permission matches a real user choice.
+    if not any("GrantPermissionsActivity" in line for line in activity.splitlines()
+               if "topResumedActivity" in line or "mResumedActivity" in line):
+        return False
+    if PKG + "/" not in activity:
+        return False
+    shell("uiautomator", "dump", "/sdcard/exmore-permission.xml", timeout=30)
+    xml = ET.fromstring(shell("cat", "/sdcard/exmore-permission.xml"))
+    for node in xml.iter("node"):
+        rid = node.get("resource-id", "")
+        if not re.fullmatch(r"(?:com\.google\.android|com\.android)\.permissioncontroller:id/permission_deny_button", rid):
+            continue
+        if node.get("enabled") != "true":
+            continue
+        bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
+        if len(bounds) == 4:
+            x1, y1, x2, y2 = bounds
+            shell("input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+            print("Responded to Android runtime permission dialog: deny", flush=True)
+            return True
+    return False
+
 def launch(label):
     # A real launcher intent, then observe the same process in the foreground.
     # Never relaunch a crashed app just to turn the check green.
@@ -78,7 +103,7 @@ def launch(label):
     (DIAG / f"{label}-am-start.txt").write_text(out)
     print(f"LAUNCH {label}: {out}", flush=True)
     assert "Status: ok" in out, out
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 120
     stable_since = None
     last_pid = None
     while time.monotonic() < deadline:
@@ -93,6 +118,10 @@ def launch(label):
             raise AssertionError(f"{label}: application process disappeared or restarted ({last_pid} -> {pid})")
         if pid:
             last_pid = pid
+        if pid and not foreground and dismiss_runtime_permission(activity):
+            stable_since = None
+            time.sleep(2)
+            continue
         if pid and foreground:
             if stable_since is None: stable_since = time.monotonic()
             if time.monotonic() - stable_since >= 10:

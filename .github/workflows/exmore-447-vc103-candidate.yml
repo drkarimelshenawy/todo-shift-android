@@ -28,79 +28,35 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Restore and verify original signing key
-        env:
-          KEYSTORE_B64: ${{ secrets.TODOSHIFT_KEYSTORE_B64 }}
-          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
-          umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
-          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD > "$RUNNER_TEMP/original-certificate.txt"
-          grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
-      - name: Require exact previously tested app sources and successful 707-test evidence
+      - name: Verify preserved build provenance and unchanged application code
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tested=9dc11e56bdfb62c8fbd96f9fe581e2cdb30cd3ec
-          git merge-base --is-ancestor "$tested" HEAD
-          git diff --name-only "$tested" HEAD | grep -vE '^(.github/workflows/exmore-447-vc103-candidate.yml|tools/exmore_vc103_upgrade_smoke.py)$' > /tmp/unexpected || true
+          source=cceda9148a1c9686631b32ed4d5582430d08c7ce
+          git merge-base --is-ancestor "$source" HEAD
+          git diff --name-only "$source" HEAD | grep -vE '^(\.github/workflows/exmore-447-vc103-candidate.yml|tools/exmore_vc103_upgrade_smoke.py|tools/exmore_vc103_upgrade_pair.sh)$' > /tmp/unexpected || true
           test ! -s /tmp/unexpected
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52879455706" | jq -e --arg sha "$tested" '.head_sha==$sha'
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/163704313699" | jq -e '[.steps[] | select(.name=="Test, lint and compile" or .name=="Record candidate test counts" or .name=="Verify APK identity, original signature and hash") | .conclusion]==["success","success","success"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52929292343" | jq -e --arg sha "$source" '.head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18315092241" | jq -e '.name=="ExMore-4.4.7-vc103-verified-apk-before-upgrade" and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/163867901980" | jq -e '[.steps[] | select(.name=="Reverify all 707 original JUnit reports before assembly" or .name=="Assemble candidate after tests pass" or .name=="Verify APK identity, original signature and hash") | .conclusion]==["success","success","success"]'
       - uses: actions/download-artifact@v4
         with:
-          name: ExMore-4.4.7-vc103-test-evidence
-          run-id: 52879455706
+          name: ExMore-4.4.7-vc103-verified-apk-before-upgrade
+          run-id: 52929292343
           github-token: ${{ github.token }}
-          path: prior-tests
-      - name: Reverify all 707 original JUnit reports before assembly
-        run: |
-          mkdir -p delivery
-          python3 - <<'PYTEST'
-          import pathlib,json,xml.etree.ElementTree as ET
-          totals=dict(tests=0,failures=0,errors=0,skipped=0)
-          files=list(pathlib.Path('prior-tests/app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-          assert len(files)==155, len(files)
-          for file in files:
-              root=ET.parse(file).getroot()
-              for key in totals: totals[key]+=int(root.get(key,'0'))
-          assert totals==dict(tests=707,failures=0,errors=0,skipped=0),totals
-          pathlib.Path('delivery/JUNIT-SUMMARY.json').write_text(json.dumps(totals,indent=2))
-          pathlib.Path('delivery/TESTED-APP-SOURCE.txt').write_text('9dc11e56bdfb62c8fbd96f9fe581e2cdb30cd3ec\n')
-          print('Reverified prior JUnit reports for identical app source:',totals)
-          PYTEST
-      - name: Assemble candidate after tests pass
-        env:
-          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
-          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
-          EXMORE_SIGNING_ALIAS: todoshift
-        run: gradle --no-daemon --max-workers=2 -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:assembleRelease
-      - name: Verify APK identity, original signature and hash
+          path: delivery
+      - name: Verify the exact preserved signed APK
         run: |
           set -euo pipefail
-          mkdir -p delivery
-          APK=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
+          test "$(cat delivery/SOURCE-COMMIT.txt)" = cceda9148a1c9686631b32ed4d5582430d08c7ce
+          test "$(cat delivery/TESTED-APP-SOURCE.txt)" = 9dc11e56bdfb62c8fbd96f9fe581e2cdb30cd3ec
+          jq -e '.=={"tests":707,"failures":0,"errors":0,"skipped":0}' delivery/JUNIT-SUMMARY.json
+          (cd delivery && sha256sum -c SHA256SUMS)
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs delivery/ExMore-4.4.7-vc103.apk > delivery/APK-SIGNATURE.txt
           grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging delivery/ExMore-4.4.7-vc103.apk > delivery/APK-BADGING.txt
           grep -q "package: name='com.exmore.app' versionCode='103' versionName='4.4.7'" delivery/APK-BADGING.txt
-          cp "$APK" delivery/ExMore-4.4.7-vc103.apk
-          (cd delivery && sha256sum *.apk > SHA256SUMS)
-          git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
-      - name: Remove signing key immediately after candidate verification
-        run: rm -f "$RUNNER_TEMP/exmore.jks"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ExMore-4.4.7-vc103-verified-apk-before-upgrade
-          path: delivery/
-          if-no-files-found: error
-          retention-days: 14
       - name: Download and verify both previous official signed builds
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,16 +87,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: |
-            set +e
-            python3 tools/exmore_vc103_upgrade_smoke.py baseline/ExMore-vc100.apk delivery/ExMore-4.4.7-vc103.apk 100
-            rc100=$?
-            adb uninstall com.exmore.app
-            clean=$?
-            if [ "$clean" -ne 0 ]; then exit "$clean"; fi
-            python3 tools/exmore_vc103_upgrade_smoke.py baseline/ExMore-vc102.apk delivery/ExMore-4.4.7-vc103.apk 102
-            rc102=$?
-            test "$rc100" = 0 && test "$rc102" = 0
+          script: bash tools/exmore_vc103_upgrade_pair.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -148,9 +95,6 @@ jobs:
           path: delivery/
           if-no-files-found: warn
           retention-days: 14
-      - name: Remove transient signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/exmore.jks"
       - name: Publish verified candidate binary only, no AppCore update
         env:
           GH_TOKEN: ${{ github.token }}
@@ -167,6 +111,6 @@ jobs:
             echo 'Candidate tag already exists; refusing to overwrite'
             exit 1
           fi
-          gh release create "$tag" delivery/ExMore-4.4.7-vc103.apk delivery/SHA256SUMS delivery/APK-SIGNATURE.txt delivery/APK-BADGING.txt delivery/SOURCE-COMMIT.txt delivery/JUNIT-SUMMARY.json delivery/TESTED-APP-SOURCE.txt delivery/UPGRADE-vc100.json delivery/UPGRADE-vc102.json -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'ExMore 4.4.7 (vc103) signed candidate' --notes 'Owner acceptance only. No AppCore update, notification, or general license activation.' --prerelease --latest=false
+          gh release create "$tag" delivery/ExMore-4.4.7-vc103.apk delivery/SHA256SUMS delivery/APK-SIGNATURE.txt delivery/APK-BADGING.txt delivery/SOURCE-COMMIT.txt delivery/JUNIT-SUMMARY.json delivery/TESTED-APP-SOURCE.txt delivery/UPGRADE-vc100.json delivery/UPGRADE-vc102.json -R "$GITHUB_REPOSITORY" --target "$(cat delivery/SOURCE-COMMIT.txt)" --title 'ExMore 4.4.7 (vc103) signed candidate' --notes 'Owner acceptance only. No AppCore update, notification, or general license activation.' --prerelease --latest=false
           gh release download "$tag" -R "$GITHUB_REPOSITORY" -p 'ExMore-4.4.7-vc103.apk' -O "$RUNNER_TEMP/download.apk"
           cmp delivery/ExMore-4.4.7-vc103.apk "$RUNNER_TEMP/download.apk"

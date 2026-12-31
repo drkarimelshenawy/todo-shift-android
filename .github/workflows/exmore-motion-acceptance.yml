@@ -1,0 +1,186 @@
+name: ExMore 4.4.7 vc103 signed motion acceptance APK
+on:
+  push:
+    branches: [feat/exmore-compact-navigation]
+    paths: ['.github/workflows/exmore-motion-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: exmore-motion-acceptance
+  cancel-in-progress: false
+jobs:
+  candidate:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-compact-navigation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore and verify original signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.TODOSHIFT_KEYSTORE_B64 }}
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$EXMORE_SIGNING_PASSWORD"
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/exmore.jks"
+          keytool -list -v -keystore "$RUNNER_TEMP/exmore.jks" -alias todoshift -storepass:env EXMORE_SIGNING_PASSWORD > "$RUNNER_TEMP/original-certificate.txt"
+          grep -qi 'AE:CF:41:E3:72:D7:20:4D:AC:F6:EB:B9:3F:02:41:4B:26:5C:8D:97:FD:55:08:02:32:87:AA:2F:C6:DA:6E:A9' "$RUNNER_TEMP/original-certificate.txt"
+      - name: Require successful exact 163-test motion evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tested=1e0faff4a91a6e484e6b5aebdbca1c529c2f95cc
+          git merge-base --is-ancestor "$tested" HEAD
+          git diff --name-only "$tested" HEAD | grep -vxF '.github/workflows/exmore-motion-acceptance.yml' > /tmp/unexpected || true
+          test ! -s /tmp/unexpected
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53034644877" | jq -e --arg sha "$tested" '.head_sha==$sha and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18359316427" | jq -e '.expired==false and .name=="exmore-compact-navigation-test-reports"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: exmore-compact-navigation-test-reports
+          run-id: 53034644877
+          github-token: ${{ github.token }}
+          path: prior-tests
+      - name: Verify all 163 original JUnit reports and both motion cases
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          python3 - <<'PYTEST'
+          import pathlib,json,xml.etree.ElementTree as ET
+          totals=dict(tests=0,failures=0,errors=0,skipped=0)
+          files=list(pathlib.Path('prior-tests').rglob('TEST-*.xml'))
+          assert files, 'No JUnit reports'
+          motion=[]
+          for file in files:
+              root=ET.parse(file).getroot()
+              for key in totals: totals[key]+=int(root.get(key,'0'))
+              if root.get('name','').endswith('.NeoPainterMotionUiTest'):
+                  motion.extend(case.get('name') for case in root.findall('testcase') if not any(case.find(tag) is not None for tag in ('failure','error','skipped')))
+          assert totals==dict(tests=163,failures=0,errors=0,skipped=0),totals
+          assert sorted(motion)==sorted(['darkGlassRtlPainterDoesNotMoveCalendarOrFooter','lightMonoLtrPainterDoesNotMoveCalendarOrFooter']),motion
+          pathlib.Path('delivery/JUNIT-SUMMARY.json').write_text(json.dumps(totals,indent=2))
+          pathlib.Path('delivery/TESTED-APP-SOURCE.txt').write_text('1e0faff4a91a6e484e6b5aebdbca1c529c2f95cc\n')
+          print('Verified motion JUnit evidence:',totals,motion)
+          PYTEST
+      - name: Assemble candidate after tests pass
+        env:
+          EXMORE_SIGNING_FILE: ${{ runner.temp }}/exmore.jks
+          EXMORE_SIGNING_PASSWORD: ${{ secrets.TODOSHIFT_KEYSTORE_PASSWORD }}
+          EXMORE_SIGNING_ALIAS: todoshift
+        run: gradle --no-daemon --max-workers=2 -PEXMORE_VAULT_PREVIEW=true -PEXMORE_REGISTERED_ACCOUNTS_ENABLED=true :app:assembleRelease
+      - name: Verify APK identity, original signature and hash
+        run: |
+          set -euo pipefail
+          mkdir -p delivery
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > delivery/APK-SIGNATURE.txt
+          grep -qi 'aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > delivery/APK-BADGING.txt
+          grep -q "package: name='com.exmore.app' versionCode='103' versionName='4.4.7'" delivery/APK-BADGING.txt
+          cp "$APK" delivery/ExMore-4.4.7-vc103.apk
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+          git rev-parse HEAD > delivery/SOURCE-COMMIT.txt
+      - name: Remove signing key immediately after candidate verification
+        run: rm -f "$RUNNER_TEMP/exmore.jks"
+      - name: Download and verify both previous official signed builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p baseline
+          for entry in '100:v4.4.4-vc100-appcore-qa' '102:v4.4.6-vc102'; do
+            vc=${entry%%:*}; tag=${entry#*:}
+            gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets,isDraft > "baseline/vc$vc.json"
+            asset=$(jq -er '.assets | map(select(.name | endswith(".apk"))) | if length==1 then .[0].name else error("Ambiguous baseline APK") end' "baseline/vc$vc.json")
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$asset" -O "baseline/ExMore-vc$vc.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "baseline/ExMore-vc$vc.apk" > "delivery/BASELINE-vc$vc-SIGNATURE.txt"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' "delivery/BASELINE-vc$vc-SIGNATURE.txt"
+            "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "baseline/ExMore-vc$vc.apk" | grep -F "package: name='com.exmore.app' versionCode='$vc'"
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc103-upgrade-diagnostics
+          run-id: 52930860077
+          github-token: ${{ github.token }}
+          path: prior-vc103
+      - name: Verify exact previous signed vc103 APK for same-version replacement
+        run: |
+          set -euo pipefail
+          (cd prior-vc103 && sha256sum -c SHA256SUMS)
+          cp prior-vc103/ExMore-4.4.7-vc103.apk baseline/ExMore-vc103.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs baseline/ExMore-vc103.apk > delivery/BASELINE-vc103-SIGNATURE.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' delivery/BASELINE-vc103-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging baseline/ExMore-vc103.apk | grep -F "package: name='com.exmore.app' versionCode='103'"
+      - name: Enable KVM for disposable upgrade tests
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Upgrade vc100 and vc102 and replace vc103 in place on Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7_pro
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: |
+            set -e
+            bash tools/exmore_vc103_upgrade_pair.sh
+            adb uninstall com.exmore.app
+            python3 tools/exmore_vc103_upgrade_smoke.py baseline/ExMore-vc103.apk delivery/ExMore-4.4.7-vc103.apk 103
+      - name: Gate artifact on three signed in-place upgrade reports
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTEST'
+          import json,pathlib
+          for vc in (100,102,103):
+              r=json.loads(pathlib.Path(f'delivery/UPGRADE-vc{vc}.json').read_text())
+              assert r['status']=='PASS' and r['baselineVersionCode']==vc and r['candidateVersionCode']==103 and r['syntheticDatabaseRecordsRetained'] and r['syntheticMarkerRetained'],r
+              assert r['old']['uid']==r['new']['uid'] and r['old']['dataDir']==r['new']['dataDir'],r
+          PYTEST
+          (cd delivery && sha256sum -c SHA256SUMS)
+      - name: Deliver signed test APK only as Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc103-motion-acceptance-signed
+          path: |
+            delivery/ExMore-4.4.7-vc103.apk
+            delivery/SHA256SUMS
+            delivery/*.json
+            delivery/*.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve upgrade diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExMore-motion-acceptance-diagnostics
+          path: |
+            delivery/diagnostics-*/
+            delivery/UPGRADE-*.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove transient signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/exmore.jks"

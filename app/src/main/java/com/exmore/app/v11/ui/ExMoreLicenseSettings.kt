@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.exmore.app.ExMoreLicenseRuntime
 import com.exmore.app.licensing.LicenseStatusContract.Outcome
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -27,6 +28,9 @@ import java.util.Locale
     var info by remember{mutableStateOf(ExMoreLicenseRuntime.settingsInfo(context))}
     var checking by remember{mutableStateOf(false)}
     var result by remember{mutableStateOf<Outcome?>(null)}
+    var activating by remember{mutableStateOf(false)}
+    var activationResult by remember{mutableStateOf<Boolean?>(null)}
+    var code by remember{mutableStateOf("")}
     LaunchedEffect(context){
         while(true){
             info=withContext(Dispatchers.IO){ExMoreLicenseRuntime.settingsInfo(context)}
@@ -63,7 +67,7 @@ import java.util.Locale
                         if(current.lastConfirmed==Outcome.ACTIVE)neoLabel("نشط","Active") else neoLabel("لم تُؤكد في هذه الجلسة","Not confirmed in this session"))
                 }
             }
-            OutlinedButton(enabled=!checking,onClick={
+            OutlinedButton(enabled=!checking&&!activating,onClick={
                 checking=true;result=null
                 scope.launch{
                     try{
@@ -76,6 +80,35 @@ import java.util.Locale
             }
             if(result==Outcome.UNKNOWN)Text(neoLabel("لم يتم تأكيد حالة جديدة الآن. قد يكون الفحص الأخير قريبًا أو الاتصال غير متاح؛ لا تتغير صلاحية الترخيص بسبب ذلك.","No new status confirmed. A recent check or unavailable connection may be the reason; license validity is unchanged."),style=MaterialTheme.typography.bodySmall)
             if(result==Outcome.ACTIVE)Text(neoLabel("أكد الخادم أن الترخيص نشط.","The server confirmed the license is active."),style=MaterialTheme.typography.bodySmall)
+            HorizontalDivider()
+            Text(neoLabel("تفعيل كود جديد","Activate a new code"),style=MaterialTheme.typography.titleMedium)
+            OutlinedTextField(value=code,onValueChange={code=it.take(128);activationResult=null},
+                singleLine=true,enabled=!activating&&!checking,modifier=Modifier.fillMaxWidth(),
+                label={Text(neoLabel("كود التفعيل","Activation code"))})
+            Button(enabled=code.isNotBlank()&&!activating&&!checking,onClick={
+                val submitted=code.trim()
+                activating=true;activationResult=null;result=null
+                scope.launch{
+                    try{
+                        activationResult=withContext(Dispatchers.IO){ExMoreLicenseRuntime.authorize(context,submitted)}
+                        if(activationResult==true)code=""
+                    }catch(e:CancellationException){throw e}
+                    catch(_:Exception){activationResult=false}
+                    finally{
+                        activating=false
+                        // The existing lease is preserved on a failed new-code activation.
+                        info=ExMoreLicenseRuntime.settingsInfo(context)
+                    }
+                }
+            },modifier=Modifier.fillMaxWidth()){
+                Text(if(activating)neoLabel("جاري التفعيل…","Activating…") else neoLabel("تفعيل","Activate"))
+            }
+            if(activating)LinearProgressIndicator(Modifier.fillMaxWidth())
+            when(activationResult){
+                true->Text(neoLabel("تم التفعيل بنجاح.","Activation successful."),color=MaterialTheme.colorScheme.primary)
+                false->Text(neoLabel("تعذر تفعيل الكود. راجع الكود والاتصال وحاول مجددًا.","Unable to activate the code. Check the code and connection and retry."),color=MaterialTheme.colorScheme.error)
+                null->Unit
+            }
         }
     }
 }

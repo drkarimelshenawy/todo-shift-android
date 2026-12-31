@@ -14,6 +14,8 @@ internal enum class LicenseCheckStep { GOOGLE_IDENTITY, APP_INTEGRITY, DEVICE_AN
 /** Single local license gate. Normal business actions never call the server. */
 internal object ExMoreLicenseRuntime {
     private val lock=Any()
+    // Never allow two activation/renewal requests to race for the same local signed anchor.
+    private val authorizationLock=java.util.concurrent.locks.ReentrantLock()
     private data class Identity(val uid:String,val epoch:String)
     private data class Session(val identity:Identity,val storage:AndroidLeaseSupport,val gate:LeaseGate,
         val device:AndroidDeviceKey,var deviceId:String?,var anchor:LeaseGate.Anchor?,var denied:Boolean=false,var lastPoll:Long=-1,var statusInFlight:Boolean=false,var confirmedStatus:LicenseStatusContract.Outcome=LicenseStatusContract.Outcome.UNKNOWN)
@@ -63,6 +65,10 @@ internal object ExMoreLicenseRuntime {
     }
     /** IO thread only. Old account responses cannot commit an anchor after account switch. */
     fun authorize(c:Context,code:String,onStep:(LicenseCheckStep)->Unit={}):Boolean {
+        check(authorizationLock.tryLock()){"authorization_in_progress"}
+        try{return authorizeLocked(c,code,onStep)}finally{authorizationLock.unlock()}
+    }
+    private fun authorizeLocked(c:Context,code:String,onStep:(LicenseCheckStep)->Unit):Boolean {
         onStep(LicenseCheckStep.GOOGLE_IDENTITY)
         val context=raw(c)
         val s=synchronized(lock){resolve(context)?:error("licensing_not_configured")}

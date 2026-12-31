@@ -96,6 +96,7 @@ fun NeoCalendarArea(
     modifier: Modifier = Modifier,
     onDatabaseChange: (V11Database) -> Unit = {},
     creationCalendarId: String? = null,
+    bulkPainting: Boolean = false,
 ) {
     val focus = LocalNeoFocus.current || LocalNeoRuntimeReduced.current
     val p = LocalNeoAppearance.current
@@ -171,7 +172,7 @@ fun NeoCalendarArea(
     var selectedShiftId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
     val view = if (paintMode) NeoCalendarView.MONTH else p.calendarView
-    var tappedDate by rememberSaveable(month.toString(), view) { mutableStateOf<String?>(null) }
+    var tappedDate by rememberSaveable(month.toString(), view, paintMode) { mutableStateOf<String?>(null) }
     fun move(step: Long) {
         tappedDate = null
         val date =
@@ -214,8 +215,8 @@ fun NeoCalendarArea(
     val commitMove by rememberUpdatedState<(Long) -> Unit>({ move(it) })
     LaunchedEffect(page, duration, rtl, paintMode) {
         val step = if (page.third >= motion.base.third) 1L else -1L
-        if (paintMode) motion.reset(page)
-        else motion.synchronize(page, neoMotionDirection(step, rtl), duration > 0)
+        if (paintMode && motion.dragging) motion.release(false)
+        motion.synchronize(page, neoMotionDirection(step, rtl), duration > 0)
         if (duration == 0 && motion.dragging) motion.reset(page)
     }
     LaunchedEffect(motion.generation, motion.settle, duration) {
@@ -494,7 +495,7 @@ fun NeoCalendarArea(
                                                                 day.notes,
                                                                 workplaces,
                                                                 noteMetadata,
-                                                                cellDate == if (state == page) selectedDate else
+                                                                !(paintMode && bulkPainting) && cellDate == if (state == page) selectedDate else
                                                                     if (shownView == NeoCalendarView.MONTH)
                                                                         shownMonth.atDay(minOf(selectedDate.dayOfMonth, shownMonth.lengthOfMonth()))
                                                                     else date,
@@ -801,14 +802,14 @@ internal fun NeoCalendarCell(
         val roomy = detailMode==2
         Surface(
             modifier.alpha(opacity)
-                .shadow(if(today||chosen) 3.dp else 1.dp,RoundedCornerShape(9.dp))
+                .shadow(if(today) 3.dp else 1.dp,RoundedCornerShape(9.dp))
                 .combinedClickable(enabled=inputEnabled,onClick=onClick,onLongClick=onLongClick)
-                .semantics { contentDescription=description;selected=chosen;this[NeoCalendarCellOpacity]=opacity },
+                .semantics { contentDescription=description;selected=chosen || painting;this[NeoCalendarCellOpacity]=opacity },
             color=c.surface.copy(alpha=if (c.background.luminance()<.12f)
                 p.cardOpacity.coerceAtLeast(.94f) else p.cardOpacity),
             shape=RoundedCornerShape(9.dp),
             border=BorderStroke(if(chosen||staticTodayBorder||painting) 2.dp else .5.dp,
-                if(chosen) c.secondary else if(staticTodayBorder) neoHexColor(p.todayColor) else c.outlineVariant)
+                if(painting) c.tertiary else if(chosen) c.secondary else if(staticTodayBorder) neoHexColor(p.todayColor) else c.outlineVariant)
         ) {
             Box(Modifier.fillMaxSize()) {
             NeoTodayDecoration(today, date == LocalDate.now().plusDays(1), p)
@@ -863,11 +864,11 @@ internal fun NeoCalendarCell(
     Surface(
         modifier
             .alpha(opacity)
-            .shadow(if (today || chosen) 3.dp else 1.dp, RoundedCornerShape(9.dp), clip = false)
+            .shadow(if (today) 3.dp else 1.dp, RoundedCornerShape(9.dp), clip = false)
             .clip(RoundedCornerShape(9.dp))
             .semantics {
                 contentDescription = description
-                selected = chosen
+                selected = chosen || painting
                 this[NeoCalendarCellOpacity] = opacity
             }
             .combinedClickable(enabled = inputEnabled, onClick = onClick, onLongClick = onLongClick),

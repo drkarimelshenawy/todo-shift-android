@@ -1,6 +1,13 @@
 package com.exmore.app.v11.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,9 +31,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.Popup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +60,8 @@ fun NeoPainterBar(
     onTypeChosen:()->Unit={},
     finishRequest:Int=0,
     onNeedsAttention:()->Unit={},
+    active: Boolean = true,
+    externalFinish: Boolean = false,
 ) {
     val commit = rememberNeoCommit(onCommit)
     val context = LocalContext.current
@@ -91,10 +97,10 @@ fun NeoPainterBar(
     var finishWhenSaved by remember { mutableStateOf(false) }
     val rawCommit = LocalNeoCommitRequest.current
     val draft = runCatching { queue.fold(db) { current, edit -> edit.apply(current) } }
-    LaunchedEffect(db, queue) { onPreview(draft.getOrNull().takeIf { queue.isNotEmpty() }) }
+    LaunchedEffect(db, queue, active) { if (active) onPreview(draft.getOrNull().takeIf { queue.isNotEmpty() }) }
     DisposableEffect(Unit) { onDispose { onPreview(null) } }
     LaunchedEffect(queue, db, write.pending, write.error, queuePaused) {
-        if (queue.isEmpty() || inFlight || write.pending || write.error != null || queuePaused) return@LaunchedEffect
+        if (!active || queue.isEmpty() || inFlight || write.pending || write.error != null || queuePaused) return@LaunchedEffect
         val head = queue.first()
         try {
             val next = head.apply(db)
@@ -113,7 +119,7 @@ fun NeoPainterBar(
         }
     }
     LaunchedEffect(queue, finishWhenSaved, inFlight) {
-        if (finishWhenSaved && queue.isEmpty() && !inFlight) { onPreview(null); onExit() }
+        if (active && finishWhenSaved && queue.isEmpty() && !inFlight) { onPreview(null); onExit() }
     }
     var confirmExit by remember { mutableStateOf(false) }
     var exitDestination by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -129,10 +135,10 @@ fun NeoPainterBar(
             next()
         }
     }
-    LaunchedEffect(finishRequest) {if(finishRequest>0) requestExit {}}
-    LaunchedEffect(queuePaused,error) {if(queuePaused||error!=null) onNeedsAttention()}
-    NeoRegisterLeaveGuard { requestExit(it) }
-    BackHandler {
+    LaunchedEffect(finishRequest, active) {if(active && finishRequest>0) requestExit {}}
+    LaunchedEffect(queuePaused,error,active) {if(active && (queuePaused||error!=null)) onNeedsAttention()}
+    if (active) NeoRegisterLeaveGuard { requestExit(it) }
+    BackHandler(enabled = active) {
         when {
             committing || write.pending || queue.isNotEmpty() -> { finishWhenSaved = true }
             review != null -> review = null
@@ -149,7 +155,7 @@ fun NeoPainterBar(
             error = "Workplace no longer available; select a workplace before painting"
         }
     }
-    if (confirmExit)
+    if (active && confirmExit)
         AlertDialog(
             onDismissRequest = {
                 confirmExit = false
@@ -202,7 +208,7 @@ fun NeoPainterBar(
         }
     }
     LaunchedEffect(request) {
-        if (request > 0 && !bulk && calendar != null && (erase || brushReady)) {
+        if (active && request > 0 && !bulk && calendar != null && (erase || brushReady)) {
             try {
                 val base = queue.fold(db) { current, edit -> edit.apply(current) }
                 queue = queue + NeoPaintEdit.tap(base, clicked, calendar, kind, workplace, erase)
@@ -210,18 +216,23 @@ fun NeoPainterBar(
             } catch (failure: Exception) { error = failure.message }
         }
     }
-    if (selectorVisible) Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shape = RoundedCornerShape(24.dp),
-        shadowElevation = 5.dp,
-    ) {
-        Column(Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 12).coerceAtLeast(280).dp).padding(vertical = 2.dp)) {
+    val motionMs = if (LocalNeoFocus.current || LocalNeoRuntimeReduced.current) 0
+        else LocalNeoAppearance.current.motionMillis.coerceIn(0, 220)
+    val panelEnter = fadeIn(tween(motionMs)) + slideInVertically(tween(motionMs)) { it / 5 }
+    val panelExit = fadeOut(tween(motionMs)) + slideOutVertically(tween(motionMs)) { it / 5 }
+    if (selectorVisible) Box(Modifier.fillMaxSize()) {
+        // Separate transient panels from the permanent 56dp workplace rail.
+        // Neither their measured height nor font scale can move the rail or calendar.
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 56.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
             // Shift types are a transient overlay ABOVE the calendar's lower edge.
             // They do not consume height in the permanently reserved workplace slot.
-            if (typesOpen)
+            AnimatedVisibility(visible = active && typesOpen, enter = panelEnter, exit = panelExit) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("painter-shift-types"),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -240,10 +251,11 @@ fun NeoPainterBar(
                         val selectedFill = place?.let { neoHexColor(it.shiftColors[type.name] ?: it.colorHex) }
                             ?: MaterialTheme.colorScheme.secondaryContainer
                         FilterChip(
-                            modifier = Modifier.heightIn(min = 48.dp),
+                            modifier = Modifier.height(48.dp).testTag("painter-kind-${type.name}"),
+                            enabled = active && typesOpen,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (kind == type && !erase) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline),
-                            selected = kind == type && !erase,
+                            border = BorderStroke(1.dp, if (brushReady && kind == type && !erase) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline),
+                            selected = brushReady && kind == type && !erase,
                             onClick = {
                                 kind = type
                                 brushReady = true
@@ -272,7 +284,7 @@ fun NeoPainterBar(
                                         )
                                 )
                             },
-                            label = { Text(workplaces.firstOrNull {it.id==workplace}?.shiftNames?.get(type.name) ?: premiumShiftLabel(type)) },
+                            label = { Text(workplaces.firstOrNull {it.id==workplace}?.shiftNames?.get(type.name) ?: premiumShiftLabel(type), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 labelColor = MaterialTheme.colorScheme.onSurface,
@@ -282,17 +294,18 @@ fun NeoPainterBar(
                         )
                     }
                             }
-                            IconButton(onClick={typesOpen=false}) {
+                            IconButton(enabled = active && typesOpen, onClick={typesOpen=false}) {
                                 Icon(Icons.Rounded.Close, neoLabel("إغلاق أنواع الشيفتات","Close shift types"), Modifier.size(20.dp))
                             }
                         }
                     }
+            }
             // Inline anchored action panel: not another Popup nested inside the painter Popup.
             // Its position is always next to the tools row, regardless of screen width or scrolling.
-            if (toolsOpen) {
+            AnimatedVisibility(visible = active && toolsOpen, enter = panelEnter, exit = panelExit) {
                 val undoAction = LocalNeoUndo.current
                 Surface(
-                    modifier = Modifier.align(Alignment.End).widthIn(min = 196.dp, max = 248.dp)
+                    modifier = Modifier.widthIn(min = 196.dp, max = 248.dp)
                         .padding(horizontal = 8.dp, vertical = 3.dp).testTag("painter_tools_menu"),
                     shape = RoundedCornerShape(14.dp),
                     shadowElevation = 6.dp,
@@ -300,7 +313,7 @@ fun NeoPainterBar(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column {
-                        val undoEnabled = undoAction.enabled && queue.isEmpty() && !write.pending
+                        val undoEnabled = active && toolsOpen && undoAction.enabled && queue.isEmpty() && !write.pending
                         Row(Modifier.fillMaxWidth().clickable(enabled = undoEnabled) {
                             toolsOpen = false; undoAction.perform()
                         }.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -310,7 +323,7 @@ fun NeoPainterBar(
                             Text(neoLabel("تراجع", "Undo"))
                         }
                         HorizontalDivider()
-                        val multipleEnabled = queue.isEmpty() && !write.pending
+                        val multipleEnabled = active && toolsOpen && queue.isEmpty() && !write.pending
                         Row(Modifier.fillMaxWidth().clickable(enabled = multipleEnabled) {
                             toolsOpen = false; onBulk(!bulk); onClear()
                         }.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -322,10 +335,50 @@ fun NeoPainterBar(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            }
+            AnimatedVisibility(visible = active && bulk, enter = panelEnter, exit = panelExit) {
+                Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 2.dp) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        neoLabel("المحدد: ${dates.size}", "Selected: ${dates.size}"),
+                        Modifier.weight(1f).padding(horizontal = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    TextButton(
+                        enabled = active && dates.isNotEmpty() && !write.pending,
+                        onClick = { apply(dates) },
+                    ) {
+                        Text(neoLabel("مراجعة ${dates.size}", "Review ${dates.size}"))
+                    }
+                }
+                }
+            }
+            if (active && (error != null || queuePaused)) Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 2.dp) {
+            Column {
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (queuePaused) Row {
+                TextButton(onClick = { error = null; queuePaused = false }) { Text(neoLabel("إعادة المحاولة", "Retry")) }
+                TextButton(enabled = !inFlight, onClick = { queue = emptyList(); queuePaused = false; error = null; finishWhenSaved = false }) {
+                    Text(neoLabel("تجاهل الرسم غير المحفوظ", "Discard unsaved painting"))
+                }
+            }
+            }
+            }
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .height(56.dp).padding(top = 4.dp, bottom = 4.dp)
+                .testTag("painter-workplace-rail"),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            shape = RoundedCornerShape(24.dp),
+            shadowElevation = 2.dp,
+        ) {
+            Row(Modifier.fillMaxSize().padding(end = if (externalFinish) 56.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val favoriteWorkplace = saved.optString("favoriteWorkplace")
                     val favoriteKind =
@@ -333,12 +386,15 @@ fun NeoPainterBar(
                             .getOrNull()
                     if (favoriteKind != null && workplaces.any { it.id == favoriteWorkplace })
                         AssistChip(
+                            modifier = Modifier.height(44.dp),
+                            enabled = active,
                             onClick = {
                                 workplace = favoriteWorkplace
                                 kind = favoriteKind
                                 brushReady = true
                                 erase = false
                                 typesOpen = false
+                                toolsOpen = false
                                 runCatching {
                                         store.update {
                                             it.put("paintWorkplace", favoriteWorkplace)
@@ -348,19 +404,22 @@ fun NeoPainterBar(
                                     .onFailure { error = it.message }
                             },
                             label = {
-                                Text("★ " + workplaces.first { it.id == favoriteWorkplace }.name)
+                                Text("★ " + workplaces.first { it.id == favoriteWorkplace }.name, maxLines = 1)
                             },
                         )
                     workplaces.forEach { place ->
                         val color = neoHexColor(place.colorHex)
                         FilterChip(
-                            modifier = Modifier.testTag("painter-workplace-${place.id}"),
+                            modifier = Modifier.height(44.dp).testTag("painter-workplace-${place.id}"),
+                            enabled = active,
                             selected = workplace == place.id && !erase,
                             onClick = {
+                                val sameBrush = workplace == place.id && !erase
+                                if (!sameBrush) brushReady = false
                                 workplace = place.id
-                                brushReady = false
                                 erase = false
-                                typesOpen = true // A different workplace must reopen its available shift kinds.
+                                toolsOpen = false
+                                typesOpen = if (sameBrush) !typesOpen else true
                                 runCatching { store.update { it.put("paintWorkplace", place.id) } }
                                     .onFailure { error = it.message }
                             },
@@ -374,60 +433,40 @@ fun NeoPainterBar(
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                                     selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
                                 ),
-                            label = { Text(place.name, maxLines = 1) },
+                            label = { Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
-                    FilledIconToggleButton(
+                    if (workplaces.isEmpty()) TextButton(enabled = active, onClick = { navigator.open("WORKPLACES") }) {
+                        Text(neoLabel("أضف مكان عمل", "Add workplace"), maxLines = 1)
+                    }
+                }
+                FilledIconToggleButton(
+                    modifier = Modifier.size(44.dp),
+                    enabled = active,
                     checked = erase,
                     onCheckedChange = {
                         erase = it
                         typesOpen = false
+                        toolsOpen = false
                     },
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Backspace, neoLabel("ممحاة", "Eraser"))
                 }
                 Box {
-                    IconButton(onClick = { toolsOpen = !toolsOpen; if (toolsOpen) typesOpen = false },
-                        modifier = Modifier.testTag("painter_tools_anchor")) {
+                    IconButton(enabled = active, onClick = { toolsOpen = !toolsOpen; if (toolsOpen) typesOpen = false },
+                        modifier = Modifier.size(44.dp).testTag("painter_tools_anchor")) {
                         Icon(Icons.Rounded.MoreVert, neoLabel("أدوات الرسم", "Painting tools"))
                     }
 
                 }
-                    if (workplaces.isEmpty())
-                        TextButton(onClick = { navigator.open("WORKPLACES") }) {
-                            Text(
-                                neoLabel("أضف مكان عمل من الإعدادات", "Add a workplace in Settings")
-                            )
-                        }
-                }
-                IconButton(onClick = { requestExit {} }) {
+                if (!externalFinish) IconButton(enabled = active, onClick = { requestExit {} }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Rounded.Check, neoLabel("تم", "Done"))
                 }
             }
-            if (bulk)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        neoLabel("المحدد: ${dates.size}", "Selected: ${dates.size}"),
-                        Modifier.weight(1f).padding(horizontal = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    TextButton(
-                        enabled = dates.isNotEmpty() && !write.pending,
-                        onClick = { apply(dates) },
-                    ) {
-                        Text(neoLabel("مراجعة ${dates.size}", "Review ${dates.size}"))
-                    }
-                }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (queuePaused) Row {
-                TextButton(onClick = { error = null; queuePaused = false }) { Text(neoLabel("إعادة المحاولة", "Retry")) }
-                TextButton(enabled = !inFlight, onClick = { queue = emptyList(); queuePaused = false; error = null; finishWhenSaved = false }) {
-                    Text(neoLabel("تجاهل الرسم غير المحفوظ", "Discard unsaved painting"))
-                }
-            }
+
         }
     }
-    review?.let { preview ->
+    if (active) review?.let { preview ->
         AlertDialog(
             onDismissRequest = { if (!committing) review = null },
             title = { Text(neoLabel("مراجعة الرسم", "Review painting")) },

@@ -2,6 +2,12 @@ package com.exmore.app.v11.ui
 
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -73,6 +79,7 @@ fun V11CalendarScreen(
     var selectedWorkplace by remember { mutableStateOf<Workplace?>(null) }
     var selectedPaintKind by remember { mutableStateOf<ShiftKind?>(null) }
     var paintMode by rememberSaveable { mutableStateOf(false) }
+    var paintSession by rememberSaveable { mutableIntStateOf(0) }
     var selectorVisible by rememberSaveable {mutableStateOf(false)}
     var finishPainterRequest by remember {mutableIntStateOf(0)}
     var painterRequestedWorkplace by rememberSaveable { mutableStateOf<String?>(null) }
@@ -112,8 +119,9 @@ fun V11CalendarScreen(
             when (quickAction) {
                 NeoQuickAction.ADD_SHIFT -> {
                     openDay = null
+                    if (!paintMode) paintSession++
                     paintMode = true
-                selectorVisible = true
+                    selectorVisible = true
                     paletteOpen = false
                     paintDates = emptySet()
                     modernPaintRequest = 0
@@ -166,11 +174,10 @@ fun V11CalendarScreen(
             else MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = if (LocalV11NeoEnabled.current) 6.dp else 10.dp)) {
         Column(
             modifier =
                 Modifier.fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = if (LocalV11NeoEnabled.current) 6.dp else 10.dp)
         ) {
             NeoCalendarArea(
                 month = month,
@@ -180,6 +187,7 @@ fun V11CalendarScreen(
                 selectedDate = selectedDate,
                 paintMode = paintMode,
                 paintDates = paintDates,
+                bulkPainting = bulkPaint,
                 onSelectedDate = { date ->
                     selectedDate = date
                     if (paintMode) {
@@ -203,30 +211,7 @@ fun V11CalendarScreen(
             // This slot is ALWAYS reserved, even while the workplace painter is closed.
             // Opening the bar cannot resize the calendar or cover its final week.
             if (LocalV11NeoEnabled.current) {
-                Box(Modifier.fillMaxWidth().height(56.dp)) {
-                    FloatingActionButton(onClick={
-                        if(paintMode) {finishPainterRequest++}
-                        else {painterRequestedWorkplace=null;paintMode=true;selectorVisible=true;paintDates=emptySet();bulkPaint=false}
-                    },modifier=Modifier.align(Alignment.CenterEnd).size(48.dp).testTag("calendar-paint-fab")) {
-                        Icon(
-                            if(paintMode) Icons.Default.Check else Icons.Default.Add,
-                            if(paintMode) neoLabel("إنهاء الرسم", "Finish painting") else neoLabel("رسم الشيفتات", "Paint shifts")
-                        )
-                    }
-                    if(paintMode) androidx.compose.ui.window.Popup(
-                        alignment=Alignment.BottomCenter,
-                        // Anchor the workplace strip in the reserved space below the calendar.
-                        offset=androidx.compose.ui.unit.IntOffset(0,0),
-                        onDismissRequest={},
-                        properties=androidx.compose.ui.window.PopupProperties(focusable=false,dismissOnClickOutside=false),
-                    ) {
-                        NeoPainterBar(db,workplaces,activeCalendar?.id,paintDates,selectedDate,modernPaintRequest,bulkPaint,
-                            {bulkPaint=it},{paintDates=emptySet()},onDatabaseChange,
-                            {paintMode=false;selectorVisible=false;paintDates=emptySet();modernPaintRequest=0;paintPreview=null;finishPainterRequest=0},
-                            onPreview={paintPreview=it},initialWorkplaceId=painterRequestedWorkplace,
-                            selectorVisible=selectorVisible,onTypeChosen={/* Keep workplace controls visible; NeoPainterBar closes only the type chooser. */},finishRequest=finishPainterRequest,onNeedsAttention={selectorVisible=true})
-                    }
-                }
+                Spacer(Modifier.fillMaxWidth().height(56.dp).testTag("calendar-painter-slot"))
             } else if (paintMode) {
                 V11PaintStatusBar(
                     workplace = selectedWorkplace,
@@ -241,6 +226,66 @@ fun V11CalendarScreen(
                     },
                 )
             }
+        }
+        if (LocalV11NeoEnabled.current) {
+            val motionMs = if (LocalNeoFocus.current || LocalNeoRuntimeReduced.current) 0
+                else LocalNeoAppearance.current.motionMillis.coerceIn(0, 220)
+            AnimatedVisibility(
+                visible = paintMode,
+                modifier = Modifier.matchParentSize(),
+                enter = fadeIn(tween(motionMs)),
+                exit = fadeOut(tween(motionMs)),
+            ) {
+                // A fresh session on reopening even if the previous fade has not finished.
+                val session = paintSession
+                key(session) {
+                    NeoPainterBar(
+                        db, workplaces, activeCalendar?.id, paintDates, selectedDate, modernPaintRequest, bulkPaint,
+                        { bulkPaint = it }, { paintDates = emptySet() }, onDatabaseChange,
+                        {
+                            if (paintSession == session) {
+                                paintMode = false; selectorVisible = false; paintDates = emptySet()
+                                modernPaintRequest = 0; paintPreview = null; finishPainterRequest = 0
+                            }
+                        },
+                        onPreview = { if (paintMode && paintSession == session) paintPreview = it },
+                        initialWorkplaceId = painterRequestedWorkplace,
+                        selectorVisible = selectorVisible || !paintMode,
+                        finishRequest = finishPainterRequest,
+                        onNeedsAttention = { if (paintMode) selectorVisible = true },
+                        active = paintMode,
+                        externalFinish = true,
+                    )
+                }
+            }
+            Box(Modifier.align(Alignment.BottomEnd).height(56.dp), contentAlignment = Alignment.CenterEnd) {
+                val actionColor by animateColorAsState(
+                    if (paintMode) Color.Transparent else MaterialTheme.colorScheme.primaryContainer,
+                    animationSpec = tween(motionMs), label = "painter-action-color",
+                )
+                val actionShadow by animateDpAsState(if (paintMode) 0.dp else 4.dp, tween(motionMs), label = "painter-action-shadow")
+                Surface(
+                    onClick = {
+                        if (paintMode) finishPainterRequest++
+                        else {
+                            paintSession++
+                            painterRequestedWorkplace = null; paintMode = true; selectorVisible = true
+                            paintDates = emptySet(); bulkPaint = false
+                        }
+                    },
+                    modifier = Modifier.size(48.dp).testTag("calendar-paint-fab"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = actionColor,
+                    contentColor = if (paintMode) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = actionShadow,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(
+                        if (paintMode) Icons.Default.Check else Icons.Default.Add,
+                        if (paintMode) neoLabel("إنهاء الرسم", "Finish painting") else neoLabel("رسم الشيفتات", "Paint shifts"),
+                    ) }
+                }
+            }
+        }
         }
     }
 

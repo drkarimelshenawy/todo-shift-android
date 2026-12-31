@@ -76,11 +76,11 @@ class PremiumPaintingActivityTest {
         ui.await("Review 1")
         compose.activityRule.scenario.recreate()
         ui.await("Review 1")
-        ui.click("Done")
+        ui.click("Finish painting")
         ui.await("Discard selected dates?")
         ui.click("Keep editing")
         ui.await("Review 1")
-        ui.click("Done")
+        ui.click("Finish painting")
         ui.await("Discard selected dates?")
         ui.click("Discard")
         ui.until { !ui.has("Eraser") }
@@ -103,7 +103,7 @@ class PremiumPaintingActivityTest {
         ui.until { runtime.start().days.any { it.segments.isNotEmpty() } }
         val first = runtime.start()
         assertEquals(first.calendars.first().id, first.days.single().calendarId)
-        ui.click("Done")
+        ui.click("Finish painting")
         ui.until { !ui.has("Eraser") }
         ui.clickDay(LocalDate.now().toString())
         assertEquals(first.days, runtime.start().days)

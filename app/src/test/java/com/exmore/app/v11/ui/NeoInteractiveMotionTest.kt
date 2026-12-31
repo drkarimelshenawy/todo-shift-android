@@ -90,4 +90,67 @@ class NeoInteractiveMotionTest {
         assertNull(neoSwipeStep(32f, 64f, false))
         assertEquals(1f, neoDragProgress(500f, 400f), 0f)
     }
+    @Test fun retainedLayersMatchTheFinalAnimatedFrameAfterCommitInEveryEffect() = runBlocking {
+        for (style in NeoTransition.entries) for (sign in listOf(-1f, 1f)) {
+            val motion = NeoInteractiveMotion("base")
+            // These represent retained graphicsLayer blocks from before recomposition.
+            val outgoing = { motion.frameFor("base", style, true) }
+            val incoming = { motion.frameFor("next", style, true) }
+            val commits = mutableListOf<Long>()
+            assertTrue(motion.begin())
+            motion.seek("next", 1f, sign, 1L)
+            val finalFrame = incoming()
+            assertEquals(NeoNavigationFrame(), finalFrame)
+            assertEquals(0f, outgoing().alpha, 0f)
+            motion.release(true)
+            motion.finish(0) {
+                // Check even before the parent's navigation callback completes.
+                assertEquals(finalFrame, incoming())
+                assertEquals(0f, outgoing().alpha, 0f)
+                commits.add(it)
+            }
+            assertEquals(finalFrame, incoming())
+            assertEquals(0f, outgoing().alpha, 0f)
+            assertEquals(listOf(1L), commits)
+        }
+    }
+
+    @Test fun retainedLayersMatchCancellationAndIgnoreAReversedTarget() = runBlocking {
+        for (style in NeoTransition.entries) for (sign in listOf(-1f, 1f)) {
+            val motion = NeoInteractiveMotion(0)
+            assertTrue(motion.begin())
+            motion.seek(1, .5f, sign, 1)
+            val baseLayer = { motion.frameFor(0, style, true) }
+            val abandonedLayer = { motion.frameFor(1, style, true) }
+            motion.seek(-1, .4f, -sign, -1)
+            assertEquals(0f, abandonedLayer().alpha, 0f)
+            val reversedLayer = { motion.frameFor(-1, style, true) }
+            assertEquals(neoPageFrames(style, .4f, -sign).incoming, reversedLayer())
+            motion.release(false)
+            motion.finish(0) { fail("Canceled swipe must not commit") }
+            assertEquals(neoPageFrames(style, 0f, -sign).outgoing, baseLayer())
+            assertEquals(0f, reversedLayer().alpha, 0f)
+            assertEquals(0f, abandonedLayer().alpha, 0f)
+        }
+    }
+
+    @Test fun buttonsReducedMotionAndExternalTargetUseTheSameKeyedLayers() = runBlocking {
+        for (style in NeoTransition.entries) for (sign in listOf(-1f, 1f)) {
+            val motion = NeoInteractiveMotion(0)
+            motion.button(1, sign, 1)
+            assertEquals(NeoNavigationFrame(), motion.frameFor(0, style, false))
+            assertEquals(0f, motion.frameFor(1, style, false).alpha, 0f)
+            motion.finish(0) { assertEquals(1L, it) }
+            assertEquals(NeoNavigationFrame(), motion.frameFor(1, style, true))
+            assertEquals(0f, motion.frameFor(0, style, true).alpha, 0f)
+            motion.begin()
+            motion.seek(2, .6f, sign, 1)
+            val before = motion.frameFor(2, style, true)
+            motion.synchronize(2, sign, true)
+            assertEquals(before, motion.frameFor(2, style, true))
+            motion.finish(0) { fail("Externally selected target must not commit twice") }
+            assertEquals(NeoNavigationFrame(), motion.frameFor(2, style, true))
+            assertEquals(0f, motion.frameFor(1, style, true).alpha, 0f)
+        }
+    }
 }

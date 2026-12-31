@@ -133,27 +133,27 @@ fun NeoMotionPreview(p: NeoAppearance) {
     }
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         val target = motion.target
-        val frames = if (target != null && duration > 0)
-            neoPageFrames(p.transition, motion.progress, motion.direction) else null
-        val pages = if (target != null && frames != null)
-            listOf(motion.base to frames.outgoing, target to frames.incoming)
-        else listOf(motion.base to NeoNavigationFrame())
-        pages.forEach { (value, frame) ->
-            Surface(
-                modifier = Modifier.fillMaxWidth().graphicsLayer {
-                    alpha = frame.alpha
-                    translationX = frame.x * size.width
-                    translationY = frame.y * size.height
-                    rotationY = frame.rotationY
-                    scaleX = frame.scale
-                    scaleY = frame.scale
-                    cameraDistance = 12f * density
-                },
-                color = if (value) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Text(if (value) "ExMore" else neoLabel("المعاينة", "Preview"),
-                    Modifier.fillMaxWidth().padding(20.dp))
+        val pages = if (target != null && duration > 0)
+            listOf(motion.base, target) else listOf(motion.base)
+        pages.forEach { value ->
+            key(value) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().graphicsLayer {
+                        val frame = motion.frameFor(value, p.transition, duration > 0)
+                        alpha = frame.alpha
+                        translationX = frame.x * size.width
+                        translationY = frame.y * size.height
+                        rotationY = frame.rotationY
+                        scaleX = frame.scale
+                        scaleY = frame.scale
+                        cameraDistance = 12f * density
+                    },
+                    color = if (value) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(if (value) "ExMore" else neoLabel("المعاينة", "Preview"),
+                        Modifier.fillMaxWidth().padding(20.dp))
+                }
             }
         }
     }

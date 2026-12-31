@@ -120,4 +120,50 @@ class NeoCalendarGestureTest {
         assertEquals(listOf(start), commits)
     }
 
+    private fun verifyMonthHandoffs(style: NeoTransition, rtl: Boolean) {
+        render(style, rtl)
+        val node = compose.onNode(grid)
+        val outline = compose.onNode(SemanticsMatcher.keyIsDefined(NeoMonthOutlineInfo))
+        fun check(month: YearMonth) {
+            compose.waitForIdle()
+            assertEquals(0f, node.fetchSemanticsNode().config[NeoCalendarMotionProgress], 0f)
+            assertEquals("", node.fetchSemanticsNode().config[NeoCalendarMotionTarget])
+            assertTrue(outline.fetchSemanticsNode().config[NeoMonthOutlineInfo].startsWith("$month|"))
+        }
+        val next = YearMonth.of(2026, 12)
+        val direction = if (rtl) 1f else -1f
+        node.performTouchInput {
+            down(center)
+            moveBy(Offset(direction * width * .4f, 0f))
+        }
+        assertEquals("2026-12-01", node.fetchSemanticsNode().config[NeoCalendarMotionTarget])
+        node.performTouchInput { cancel() }
+        check(start)
+        assertTrue(commits.isEmpty())
+        node.performTouchInput {
+            down(center)
+            moveBy(Offset(direction * width * .4f, 0f))
+            up()
+        }
+        check(next)
+        compose.onNodeWithText("December 2026").assertExists()
+        node.performTouchInput {
+            down(center)
+            moveBy(Offset(-direction * width * .4f, 0f))
+            up()
+        }
+        check(start)
+        compose.onNodeWithContentDescription("Next").performClick()
+        check(next)
+        compose.onNodeWithContentDescription("Previous").performClick()
+        check(start)
+        assertEquals(listOf(next, start, next, start), commits)
+    }
+
+    @Test fun fadeHandoffsLtr() = verifyMonthHandoffs(NeoTransition.FADE, false)
+    @Test fun slideHandoffsRtl() = verifyMonthHandoffs(NeoTransition.SLIDE, true)
+    @Test fun flipHandoffsLtr() = verifyMonthHandoffs(NeoTransition.FLIP, false)
+    @Test fun zoomHandoffsRtl() = verifyMonthHandoffs(NeoTransition.ZOOM, true)
+    @Test fun stackHandoffsLtr() = verifyMonthHandoffs(NeoTransition.STACK, false)
+    @Test fun verticalHandoffsRtl() = verifyMonthHandoffs(NeoTransition.VERTICAL, true)
 }

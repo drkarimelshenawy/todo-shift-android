@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import com.exmore.app.v11.NeoTransition
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -70,6 +71,24 @@ internal class NeoInteractiveMotion<T>(initial: T) {
 
     val busy get() = dragging || settle != null
 
+    /**
+     * Resolve the role by the page key at layer-read time, not by the index
+     * from composition. An old layer can still be drawn during the handoff.
+     */
+    fun frameFor(page: T, transition: NeoTransition, animated: Boolean): NeoNavigationFrame {
+        val outgoing = base
+        val incoming = target
+        if (!animated || incoming == null) {
+            return if (page == outgoing) NeoNavigationFrame() else NeoNavigationFrame(alpha = 0f)
+        }
+        val frames = neoPageFrames(transition, progress, direction)
+        return when (page) {
+            outgoing -> frames.outgoing
+            incoming -> frames.incoming
+            else -> NeoNavigationFrame(alpha = 0f)
+        }
+    }
+
     fun begin(): Boolean {
         if (busy) return false
         dragging = true
@@ -78,67 +97,85 @@ internal class NeoInteractiveMotion<T>(initial: T) {
 
     fun seek(next: T, fraction: Float, sign: Float, step: Long) {
         if (!dragging) return
-        if (fraction == 0f) {
-            target = null
-            progress = 0f
-            commitStep = null
-            return
+        Snapshot.withMutableSnapshot {
+            if (fraction <= 0f || next == base) {
+                target = null
+                progress = 0f
+                commitStep = null
+            } else {
+                target = next
+                progress = fraction.coerceIn(0f, 1f)
+                direction = sign
+                commitStep = step
+            }
         }
-        target = next
-        progress = fraction.coerceIn(0f, 1f)
-        direction = sign
-        commitStep = step
     }
 
     fun release(accept: Boolean) {
         if (!dragging) return
-        dragging = false
         if (target == null) { reset(base); return }
-        generation++
-        settle = if (accept) 1f else 0f
-        if (!accept) commitStep = null
+        Snapshot.withMutableSnapshot {
+            dragging = false
+            generation++
+            settle = if (accept) 1f else 0f
+            if (!accept) commitStep = null
+        }
     }
 
     fun button(next: T, sign: Float, step: Long) {
-        if (!begin()) return
-        target = next
-        direction = sign
-        progress = 0f
-        commitStep = step
-        release(true)
+        if (busy || next == base) return
+        Snapshot.withMutableSnapshot {
+            target = next
+            direction = sign
+            progress = 0f
+            commitStep = step
+            generation++
+            settle = 1f
+        }
     }
 
     /** An external calendar update wins over an in-flight gesture. */
     fun synchronize(actual: T, sign: Float, animate: Boolean) {
         if (actual == base) return
         if (!animate) { reset(actual); return }
-        target = actual
-        progress = 0f
-        direction = sign
-        dragging = false
-        commitStep = null
-        generation++
-        settle = 1f
+        Snapshot.withMutableSnapshot {
+            // If the external selection is already the incoming page, keep
+            // its current transform instead of restarting from zero.
+            if (target != actual) {
+                target = actual
+                progress = 0f
+                direction = sign
+            }
+            dragging = false
+            commitStep = null
+            generation++
+            settle = 1f
+        }
     }
 
     fun reset(actual: T) {
-        base = actual
-        target = null
-        progress = 0f
-        dragging = false
-        settle = null
-        commitStep = null
+        Snapshot.withMutableSnapshot {
+            base = actual
+            target = null
+            progress = 0f
+            dragging = false
+            settle = null
+            commitStep = null
+            generation++
+        }
     }
 
     suspend fun finish(durationMillis: Int, onCommit: (Long) -> Unit) {
         val end = settle ?: return
         val next = target ?: return
-        if (durationMillis > 0) {
+        val token = generation
+        if (durationMillis > 0 && progress != end) {
             val duration = (durationMillis * abs(end - progress)).roundToInt().coerceAtLeast(1)
             animate(progress, end, animationSpec = tween(duration, easing = FastOutSlowInEasing)) { value, _ ->
-                progress = value
+                if (generation == token) progress = value
             }
         }
+        if (generation != token || target != next || settle != end) return
         val step = commitStep
         reset(if (end == 1f) next else base)
         if (end == 1f && step != null) onCommit(step)

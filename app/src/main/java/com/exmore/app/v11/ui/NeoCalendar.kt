@@ -258,7 +258,7 @@ fun NeoCalendarArea(
                     )
                 }
                 Text(
-                    neoMonthTitle(month, LocalNeoEnglish.current),
+                    neoMonthTitle(if (duration > 0) motion.base.first else month, LocalNeoEnglish.current),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
@@ -363,7 +363,7 @@ fun NeoCalendarArea(
             val transitioning = target != null && duration > 0
             val visible = if (transitioning && target != null) listOf(motion.base, target)
                 else listOf(motion.base)
-            visible.forEachIndexed { index, state ->
+            visible.forEach { state ->
                 key(state) {
                     val interactive = !motion.busy && state == page
                     Box(Modifier.fillMaxSize()
@@ -371,10 +371,7 @@ fun NeoCalendarArea(
                         .graphicsLayer {
                             // Only the render layer reads progress; the calendar grid does not
                             // recompose and remeasure every cell for every finger movement.
-                            val frame = if (transitioning) {
-                                val frames = neoPageFrames(p.transition, motion.progress, motion.direction)
-                                if (index == 0) frames.outgoing else frames.incoming
-                            } else NeoNavigationFrame()
+                            val frame = motion.frameFor(state, p.transition, duration > 0)
                             alpha = frame.alpha
                             translationX = frame.x * size.width
                             translationY = frame.y * size.height

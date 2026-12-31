@@ -1189,6 +1189,7 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
                     val shape = RoundedCornerShape(18.dp)
                     val ink = if (selected) scheme.onSecondaryContainer else scheme.onSurface
                     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp)) {
+                        val itemWidth = maxWidth
                         Column(
                             Modifier.fillMaxSize()
                                 .clip(shape)
@@ -1207,7 +1208,7 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = if (density.fontScale > 1.3f || maxWidth < 73.dp) 10.sp else 11.sp,
+                                    fontSize = if (density.fontScale > 1.3f || itemWidth < 73.dp) 10.sp else 11.sp,
                                     lineHeight = 13.sp,
                                 ),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,

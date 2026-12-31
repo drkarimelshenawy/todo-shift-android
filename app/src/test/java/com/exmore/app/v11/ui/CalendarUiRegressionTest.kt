@@ -3,6 +3,7 @@ package com.exmore.app.v11.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,7 @@ class CalendarUiRegressionTest {
             ) {
                 V11AppThemeProvider(V11AppTheme.TODO_SHIFT, V11Experience.PREMIUM) {
                     CompositionLocalProvider(LocalV11NeoEnabled provides true) {
-                        Box(Modifier.width(width.dp).height(600.dp)) {
+                        Box(Modifier.width(width.dp).height(600.dp).testTag("calendar-fixture")) {
                             NeoCalendarArea(
                                 YearMonth.from(date),
                                 db,
@@ -236,5 +237,12 @@ class CalendarUiRegressionTest {
             "The month must not become vertically scrollable",
             compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty(),
         )
+    }
+    @Test fun topGapUsesExistingPaddingWithoutMovingTheBottomEdge() {
+        render(ShiftKind.MORNING, false)
+        val fixture = compose.onNodeWithTag("calendar-fixture", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val card = compose.onNodeWithTag("calendar-card", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertEquals(with(compose.density) { 3.dp.toPx() }, card.top - fixture.top, 1f)
+        org.junit.Assert.assertEquals(fixture.bottom, card.bottom, 1f)
     }
 }

@@ -2,6 +2,12 @@ package com.exmore.app.v11.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -1148,27 +1154,29 @@ private fun V11GlobalHeader(
 
 @Composable
 internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
-    // The five navigation destinations have fixed physical positions across locales.
+    // Preserve physical order and consume the system navigation inset exactly once.
     CompositionLocalProvider(
         androidx.compose.ui.platform.LocalLayoutDirection provides
             androidx.compose.ui.unit.LayoutDirection.Ltr
     ) {
+        val scheme = MaterialTheme.colorScheme
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val largeLabels = density.fontScale > 1.15f
         Surface(
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = 8.dp, vertical = 3.dp),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+            modifier = Modifier.navigationBarsPadding()
+                .padding(start = 8.dp, end = 8.dp, top = 3.dp)
+                .fillMaxWidth().testTag("exmore-bottom-bar"),
+            shape = RoundedCornerShape(26.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, if (LocalNeoAppearance.current.interfaceTheme == NeoInterfaceTheme.LEGACY)
-                MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outlineVariant),
-            color = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 4.dp,
+                scheme.surface else scheme.outlineVariant),
+            color = scheme.surface,
+            contentColor = scheme.onSurface,
+            shadowElevation = 3.dp,
         ) {
-            // Keep system insets outside the compact bar. Allow two lines at large font scales.
-            val largeLabels = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-            NavigationBar(
-                modifier = Modifier.height(if (largeLabels) 80.dp else 56.dp),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                containerColor = Color.Transparent,
-                tonalElevation = 0.dp,
+            Row(
+                Modifier.fillMaxWidth().height(if (largeLabels) 80.dp else 56.dp)
+                    .padding(horizontal = 5.dp, vertical = 4.dp).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 listOf(
                     Triple(1, neoLabel("الإدارة المالية", "Finance"), Icons.Rounded.AccountBalanceWallet),
@@ -1176,51 +1184,39 @@ internal fun V11PremiumBottomBar(selectedTab: Int, onSelectTab: (Int) -> Unit) {
                     Triple(0, neoLabel("التقويم", "Calendar"), Icons.Rounded.CalendarMonth),
                     Triple(2, neoLabel("الملاحظات", "Notes"), Icons.Rounded.Edit),
                     Triple(3, neoLabel("الإعدادات", "Settings"), Icons.Rounded.Settings),
-                )
-                    .forEach { (index, label, icon) ->
-                        NavigationBarItem(
-                            selected = selectedTab == index,
-                            onClick = { onSelectTab(index) },
-                            icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(21.dp)) },
-                            label = {
-                                val width =
-                                    androidx.compose.ui.platform.LocalConfiguration.current
-                                        .screenWidthDp
-                                        .dp / 5 - 2.dp
-                                val large =
-                                    androidx.compose.ui.platform.LocalDensity.current.fontScale >
-                                        1.3f
-                                Text(
-                                    label,
-                                    modifier = Modifier.widthIn(max = width),
-                                    maxLines = if (largeLabels) 2 else 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    style =
-                                        MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = if (large || width < 73.dp) 10.sp else 11.sp,
-                                            lineHeight = 13.sp
-                                        ),
-                                    fontWeight =
-                                        if (selectedTab == index) FontWeight.Bold
-                                        else FontWeight.Normal,
-                                )
-                            },
-                            alwaysShowLabel = true,
-                            colors =
-                                NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurface,
+                ).forEach { (index, label, icon) ->
+                    val selected = selectedTab == index
+                    val shape = RoundedCornerShape(18.dp)
+                    val ink = if (selected) scheme.onSecondaryContainer else scheme.onSurface
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp)) {
+                        Column(
+                            Modifier.fillMaxSize()
+                                .clip(shape)
+                                .background(if (selected) scheme.secondaryContainer else Color.Transparent)
+                                .selectable(selected = selected, role = Role.Tab, onClick = { onSelectTab(index) })
+                                .testTag("exmore-tab-$index")
+                                .padding(horizontal = 2.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(21.dp), tint = ink)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                label,
+                                maxLines = if (largeLabels) 2 else 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = if (density.fontScale > 1.3f || maxWidth < 73.dp) 10.sp else 11.sp,
+                                    lineHeight = 13.sp,
                                 ),
-                        )
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = ink,
+                            )
+                        }
                     }
+                }
             }
         }
     }
 }
-
-
-

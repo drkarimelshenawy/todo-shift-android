@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -226,6 +227,9 @@ fun NeoCalendarArea(
     val frameColors = MaterialTheme.colorScheme
     Column(
         modifier.fillMaxSize()
+            // Reallocate 3dp of existing top padding; the grid and bottom edge stay put.
+            .padding(top = 3.dp)
+            .testTag("calendar-card")
             .shadow(4.dp, RoundedCornerShape(24.dp), clip = false)
             .border(1.dp, frameColors.outlineVariant, RoundedCornerShape(24.dp))
             .background(
@@ -234,7 +238,7 @@ fun NeoCalendarArea(
                 ),
                 RoundedCornerShape(24.dp),
             )
-            .padding(5.dp)
+            .padding(start = 5.dp, end = 5.dp, top = 2.dp, bottom = 5.dp)
     ) {
         Column(Modifier.fillMaxWidth()) {
             // Month controls keep the previous month at the visual right in Arabic,

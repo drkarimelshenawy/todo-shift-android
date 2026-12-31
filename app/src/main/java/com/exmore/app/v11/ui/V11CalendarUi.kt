@@ -111,6 +111,7 @@ fun V11CalendarScreen(
         if (quickActionId > 0)
             when (quickAction) {
                 NeoQuickAction.ADD_SHIFT -> {
+                    openDay = null
                     paintMode = true
                 selectorVisible = true
                     paletteOpen = false
@@ -118,6 +119,7 @@ fun V11CalendarScreen(
                     modernPaintRequest = 0
                 }
                 NeoQuickAction.TODAY -> {
+                    openDay = null
                     selectedDate = LocalDate.now()
                     onMonthChange(YearMonth.from(selectedDate))
                 }
@@ -142,7 +144,23 @@ fun V11CalendarScreen(
                 ?: db.calendars.sortedBy { it.order }.firstOrNull()
         }
 
-    Scaffold(
+    // Day details replace the calendar route instead of being a second full-size
+    // sibling drawn on top of the still interactive month grid.
+    val day = openDay
+    if (day != null) {
+        Surface(Modifier.fillMaxSize().testTag("calendar-day-route"), color = MaterialTheme.colorScheme.background) {
+            V11DayDetailsScreen(
+                financeAuthorized = financeAuthorized,
+                financeAmountsVisible = financeAmountsVisible,
+                initialDate = day,
+                db = db,
+                workplaces = workplaces,
+                activeCalendarId = activeCalendarId,
+                onBack = { openDay = null },
+                onDatabaseChange = onDatabaseChange,
+            )
+        }
+    } else Scaffold(
         containerColor =
             if (LocalV11NeoEnabled.current) androidx.compose.ui.graphics.Color.Transparent
             else MaterialTheme.colorScheme.background,
@@ -270,19 +288,6 @@ fun V11CalendarScreen(
                     Text(neoLabel(neoLiteral("إغلاق", "Close"), "Close"))
                 }
             },
-        )
-    }
-
-    openDay?.let { day ->
-        V11DayDetailsScreen(
-            financeAuthorized = financeAuthorized,
-            financeAmountsVisible = financeAmountsVisible,
-            initialDate = day,
-            db = db,
-            workplaces = workplaces,
-            activeCalendarId = activeCalendarId,
-            onBack = { openDay = null },
-            onDatabaseChange = onDatabaseChange,
         )
     }
 

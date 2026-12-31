@@ -85,4 +85,29 @@ class NeoMonthOutlineTest {
             for (mode in 1..2) assertEquals(if (dark) .72f else .5f, neoCalendarCellOpacity(true,mode,dark), 0f)
         }
     }
+    @Test fun roundedPerimeterFollowsCardCornersAndIsMirroredWithoutClipping() {
+        for (month in listOf(YearMonth.of(2026,2), YearMonth.of(2026,11), YearMonth.of(2026,8), YearMonth.of(2026,12))) {
+            for (weekday in 1..7) {
+                val rows = NeoMonthGrid.dates(month, weekday).size / 7
+                fun corners(rtl: Boolean) = neoRoundedMonthCorners(
+                    neoMonthOutlinePoints(NeoMonthGrid.outline(month, weekday, rtl),
+                        rows, 350f, 480f, 2f, 3f, 2f), 350f, 480f, 2f, 18f, 5f)
+                val left = corners(false)
+                val right = corners(true)
+                assertTrue(left.size >= 4)
+                assertEquals(left.size, right.size)
+                left.zip(right).forEach { (a,b) ->
+                    listOf(a.vertex to b.vertex, a.enter to b.enter, a.exit to b.exit).forEach { (p,q) ->
+                        assertEquals(350f - p.x, q.x, .001f)
+                        assertEquals(p.y, q.y, .001f)
+                        assertTrue(p.x in 1f..349f && p.y in 1f..479f)
+                    }
+                    val radius = (a.enter - a.vertex).getDistance()
+                    val outer = a.vertex.x in listOf(1f,349f) && a.vertex.y in listOf(1f,479f)
+                    assertEquals(if (outer) 18f else 5f, radius, .001f)
+                    assertEquals(radius, (a.exit - a.vertex).getDistance(), .001f)
+                }
+            }
+        }
+    }
 }

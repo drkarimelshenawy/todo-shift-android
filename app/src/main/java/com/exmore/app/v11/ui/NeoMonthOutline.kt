@@ -61,6 +61,35 @@ internal fun neoMonthOutlinePoints(
     }
 }
 
+/** Tangent points for a round corner; collinear unit grid edges are collapsed
+ * first so long outer edges can follow the parent card's radius. */
+internal data class NeoOutlineCorner(val vertex: Offset, val enter: Offset, val exit: Offset)
+
+internal fun neoRoundedMonthCorners(
+    points: List<Offset>, width: Float, height: Float, stroke: Float,
+    outerRadius: Float, stepRadius: Float,
+): List<NeoOutlineCorner> {
+    val turns = points.filterIndexed { i, p ->
+        val prev = points[(i + points.size - 1) % points.size]
+        val next = points[(i + 1) % points.size]
+        !(prev.x == p.x && p.x == next.x || prev.y == p.y && p.y == next.y)
+    }
+    return turns.mapIndexed { i, p ->
+        val before = turns[(i + turns.size - 1) % turns.size] - p
+        val after = turns[(i + 1) % turns.size] - p
+        val a = before.getDistance()
+        val b = after.getDistance()
+        val inset = stroke / 2f
+        val atSide = p.x <= inset || p.x >= width - inset
+        val atTopOrBottom = p.y <= inset || p.y >= height - inset
+        val desired = if (atSide && atTopOrBottom) outerRadius else stepRadius
+        val radius = minOf(desired, a / 2f, b / 2f).coerceAtLeast(0f)
+        NeoOutlineCorner(p,
+            if (a > 0f) p + before * (radius / a) else p,
+            if (b > 0f) p + after * (radius / b) else p)
+    }
+}
+
 /** The outline is drawn once over the entire month grid. It follows this page's
  * own dates and transform, including the two calendars shown during a swipe. */
 internal fun Modifier.neoMonthOutline(
@@ -74,15 +103,28 @@ internal fun Modifier.neoMonthOutline(
             val stroke = neoMonthOutlineWidth.toPx()
             val points = neoMonthOutlinePoints(vertices, rows, size.width, size.height,
                 columnGap.roundToPx().toFloat(), rowGap.roundToPx().toFloat(), stroke)
+            // The 24dp card has 5dp side/bottom padding and 1dp half-stroke.
+            // Its inset circular corner is therefore 18dp. Small step corners
+            // are rounded independently, without changing the underlying cells.
+            val corners = neoRoundedMonthCorners(points, size.width, size.height,
+                stroke, 18.dp.toPx(), 5.dp.toPx())
             val path = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                points.drop(1).forEach { lineTo(it.x, it.y) }
-                close()
+                if (corners.isNotEmpty()) {
+                    moveTo(corners.first().enter.x, corners.first().enter.y)
+                    corners.forEach { corner ->
+                        lineTo(corner.enter.x, corner.enter.y)
+                        // Circular quarter-arc approximation, not a clipped miter.
+                        val c1 = corner.enter + (corner.vertex - corner.enter) * .55228475f
+                        val c2 = corner.exit + (corner.vertex - corner.exit) * .55228475f
+                        cubicTo(c1.x, c1.y, c2.x, c2.y, corner.exit.x, corner.exit.y)
+                    }
+                    close()
+                }
             }
             onDrawWithContent {
                 drawContent()
                 if (size.width >= stroke && size.height >= stroke) {
-                    drawPath(path, ink, style = Stroke(width = stroke, join = StrokeJoin.Miter))
+                    drawPath(path, ink, style = Stroke(width = stroke, join = StrokeJoin.Round))
                 }
             }
         }

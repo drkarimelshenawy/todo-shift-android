@@ -170,7 +170,7 @@ fun V11DayDetailsScreen(
 
                                 segment.timeRange()?.let { range ->
                                     Text(
-                                        "${timeText(range.startMinute)} - ${timeText(range.endMinute)}",
+                                        "${neoDayTimeText(range.startMinute, LocalNeoEnglish.current)} - ${neoDayTimeText(range.endMinute, LocalNeoEnglish.current)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color =
                                             if (LocalV11NeoEnabled.current)
@@ -703,11 +703,10 @@ private fun itemTypeLabel(type: DayItemTypeV11): String =
         DayItemTypeV11.NOTICE -> neoLiteral("تنويه", "Notice")
     }
 
-private fun timeText(minute: Int): String {
-    if (minute == 1440) return "24:00"
-
-    val h = minute / 60
-    val m = minute % 60
-
-    return "%02d:%02d".format(h, m)
+internal fun neoDayTimeText(minute: Int, english: Boolean): String {
+    val days = minute / 1440
+    val clock = minute % 1440
+    val text = "%02d:%02d".format(clock / 60, clock % 60)
+    return if (days == 0) text else
+        "$text (+$days ${if (english) if (days == 1) "day" else "days" else "يوم"})"
 }

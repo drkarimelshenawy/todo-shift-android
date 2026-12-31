@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.exmore.app.v11.*
 import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -55,5 +56,64 @@ class NeoNoticeDayUiTest {
         compose.onNodeWithText("Confirm deletion").assertExists()
         compose.onNodeWithText("Delete").performClick()
         compose.runOnIdle { assertTrue(result.dayItems.isEmpty()) }
+    }
+    private fun verifyDayRoute(theme: NeoInterfaceTheme, brightness: NeoBrightness, rtl: Boolean, filled: Boolean) {
+        val initial = YearMonth.from(date)
+        val day = date.toString()
+        val db = V11Database(
+            calendars = listOf(AppCalendarV11("a", "Work", "#123456")),
+            days = if (filled) listOf(DayEntryV11("entry", day, "a", listOf(ShiftSegmentV11("shift", ShiftKind.FULL_DAY)))) else emptyList(),
+            dayItems = if (filled) listOf(DayItemV11("notice", day, type = DayItemTypeV11.NOTICE, title = "Fixture notice")) else emptyList(),
+        )
+        compose.setContent {
+            var month by remember { mutableStateOf(initial) }
+            NeoEnvironment(neoThemeDefaults(theme).copy(language = NeoLanguage.ENGLISH, brightness = brightness,
+                uiDirection = if (rtl) NeoDirection.RTL else NeoDirection.LTR,
+                gridDirection = if (rtl) NeoDirection.RTL else NeoDirection.LTR,
+                calendarView = NeoCalendarView.MONTH, reduceMotion = true), true, {}) {
+                V11AppThemeProvider(V11AppTheme.TODO_SHIFT, V11Experience.PREMIUM) {
+                    CompositionLocalProvider(LocalV11NeoEnabled provides true) {
+                        Column(Modifier.width(360.dp).height(650.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                V11CalendarScreen(month, date, db, emptyList(), V11UiSettings(), "a",
+                                    {}, { month = it }, {}, {})
+                            }
+                            V11PremiumBottomBar(0) {}
+                        }
+                    }
+                }
+            }
+        }
+        val outline = SemanticsMatcher.keyIsDefined(NeoMonthOutlineInfo)
+        val cell = compose.onNodeWithContentDescription(day, substring = true)
+        val monthNode = compose.onNode(outline)
+        monthNode.assertExists()
+        val originalBounds = monthNode.fetchSemanticsNode().boundsInRoot
+        cell.performClick()
+        cell.performClick()
+        compose.onNodeWithTag("calendar-day-route").assertIsDisplayed()
+        compose.onNode(outline, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("calendar-paint-fab").assertDoesNotExist()
+        compose.onNodeWithTag("exmore-tab-0").assertIsSelected()
+        if (filled) compose.onNodeWithText("Fixture notice").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        monthNode.assertExists()
+        assertEquals(originalBounds, monthNode.fetchSemanticsNode().boundsInRoot)
+        cell.assertIsSelected()
+        compose.onNodeWithTag("calendar-day-route").assertDoesNotExist()
+        compose.onNodeWithTag("calendar-paint-fab").assertExists()
+    }
+
+    @Test fun emptyMonthDayRouteReplacesGridAndReturnsInLightMono() =
+        verifyDayRoute(NeoInterfaceTheme.MONO, NeoBrightness.LIGHT, false, false)
+
+    @Test fun populatedRtlDayRouteReplacesGridAndReturnsInDarkGlass() =
+        verifyDayRoute(NeoInterfaceTheme.MIDNIGHT_GLASS, NeoBrightness.DARK, true, true)
+
+    @Test fun overnightShiftTimeNeverUsesAnInvalidClockHour() {
+        assertEquals("09:00", neoDayTimeText(540, true))
+        assertEquals("09:00 (+1 day)", neoDayTimeText(1980, true))
+        assertEquals("00:00 (+1 day)", neoDayTimeText(1440, true))
+        assertEquals("09:00 (+1 يوم)", neoDayTimeText(1980, false))
     }
 }

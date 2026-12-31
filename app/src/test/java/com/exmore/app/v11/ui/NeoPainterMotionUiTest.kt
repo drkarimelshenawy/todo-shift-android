@@ -96,6 +96,23 @@ class NeoPainterMotionUiTest {
             fixedRail()
         }
 
+        // A type panel can reverse its exit without moving the rail or losing the brush.
+        chip.performClick()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("Close shift types").performClick()
+            compose.mainClock.advanceTimeBy(48)
+            fixedRail()
+            chip.performClick()
+            compose.mainClock.advanceTimeBy(48)
+            fixedRail()
+            compose.mainClock.advanceTimeBy(400)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.onNodeWithTag("painter-kind-FULL_DAY").assertIsSelected()
+        compose.onNodeWithContentDescription("Close shift types").performClick()
+
         tools.performClick()
         compose.onNodeWithText("Multiple dates").performClick()
         fixedRail()

@@ -221,6 +221,8 @@ fun NeoPainterBar(
     val panelEnter = fadeIn(tween(motionMs)) + slideInVertically(tween(motionMs)) { it / 5 }
     val panelExit = fadeOut(tween(motionMs)) + slideOutVertically(tween(motionMs)) { it / 5 }
     if (selectorVisible) Box(Modifier.fillMaxSize()) {
+        // Keep the existing chip colors throughout an exit fade. Callbacks reject
+        // inactive sessions instead of switching the chips to disabled colors mid-frame.
         // Separate transient panels from the permanent 56dp workplace rail.
         // Neither their measured height nor font scale can move the rail or calendar.
         Column(
@@ -252,11 +254,11 @@ fun NeoPainterBar(
                             ?: MaterialTheme.colorScheme.secondaryContainer
                         FilterChip(
                             modifier = Modifier.height(48.dp).testTag("painter-kind-${type.name}"),
-                            enabled = active && typesOpen,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, if (brushReady && kind == type && !erase) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline),
                             selected = brushReady && kind == type && !erase,
                             onClick = {
+                                if (!active || !typesOpen) return@FilterChip
                                 kind = type
                                 brushReady = true
                                 erase = false
@@ -294,7 +296,7 @@ fun NeoPainterBar(
                         )
                     }
                             }
-                            IconButton(enabled = active && typesOpen, onClick={typesOpen=false}) {
+                            IconButton(onClick={if (active) typesOpen=false}) {
                                 Icon(Icons.Rounded.Close, neoLabel("إغلاق أنواع الشيفتات","Close shift types"), Modifier.size(20.dp))
                             }
                         }
@@ -345,8 +347,8 @@ fun NeoPainterBar(
                         style = MaterialTheme.typography.labelMedium,
                     )
                     TextButton(
-                        enabled = active && dates.isNotEmpty() && !write.pending,
-                        onClick = { apply(dates) },
+                        enabled = dates.isNotEmpty() && !write.pending,
+                        onClick = { if (active && bulk) apply(dates) },
                     ) {
                         Text(neoLabel("مراجعة ${dates.size}", "Review ${dates.size}"))
                     }
@@ -374,7 +376,7 @@ fun NeoPainterBar(
             shape = RoundedCornerShape(24.dp),
             shadowElevation = 2.dp,
         ) {
-            Row(Modifier.fillMaxSize().padding(end = if (externalFinish) 56.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize().padding(start = 4.dp, end = if (externalFinish) 56.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -387,8 +389,8 @@ fun NeoPainterBar(
                     if (favoriteKind != null && workplaces.any { it.id == favoriteWorkplace })
                         AssistChip(
                             modifier = Modifier.height(44.dp),
-                            enabled = active,
                             onClick = {
+                                if (!active) return@AssistChip
                                 workplace = favoriteWorkplace
                                 kind = favoriteKind
                                 brushReady = true
@@ -411,9 +413,10 @@ fun NeoPainterBar(
                         val color = neoHexColor(place.colorHex)
                         FilterChip(
                             modifier = Modifier.height(44.dp).testTag("painter-workplace-${place.id}"),
-                            enabled = active,
+                            shape = RoundedCornerShape(14.dp),
                             selected = workplace == place.id && !erase,
                             onClick = {
+                                if (!active) return@FilterChip
                                 val sameBrush = workplace == place.id && !erase
                                 if (!sameBrush) brushReady = false
                                 workplace = place.id
@@ -436,15 +439,15 @@ fun NeoPainterBar(
                             label = { Text(place.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
-                    if (workplaces.isEmpty()) TextButton(enabled = active, onClick = { navigator.open("WORKPLACES") }) {
+                    if (workplaces.isEmpty()) TextButton(onClick = { if (active) navigator.open("WORKPLACES") }) {
                         Text(neoLabel("أضف مكان عمل", "Add workplace"), maxLines = 1)
                     }
                 }
                 FilledIconToggleButton(
                     modifier = Modifier.size(44.dp),
-                    enabled = active,
                     checked = erase,
                     onCheckedChange = {
+                        if (!active) return@FilledIconToggleButton
                         erase = it
                         typesOpen = false
                         toolsOpen = false
@@ -453,13 +456,13 @@ fun NeoPainterBar(
                     Icon(Icons.AutoMirrored.Rounded.Backspace, neoLabel("ممحاة", "Eraser"))
                 }
                 Box {
-                    IconButton(enabled = active, onClick = { toolsOpen = !toolsOpen; if (toolsOpen) typesOpen = false },
+                    IconButton(onClick = { if (active) { toolsOpen = !toolsOpen; if (toolsOpen) typesOpen = false } },
                         modifier = Modifier.size(44.dp).testTag("painter_tools_anchor")) {
                         Icon(Icons.Rounded.MoreVert, neoLabel("أدوات الرسم", "Painting tools"))
                     }
 
                 }
-                if (!externalFinish) IconButton(enabled = active, onClick = { requestExit {} }, modifier = Modifier.size(44.dp)) {
+                if (!externalFinish) IconButton(onClick = { if (active) requestExit {} }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Rounded.Check, neoLabel("تم", "Done"))
                 }
             }

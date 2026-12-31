@@ -1,0 +1,79 @@
+name: Deliver verified ExMore 4.4.7 vc103 without rebuild
+on:
+  push:
+    branches: [feat/exmore-compact-navigation]
+    paths: ['.github/workflows/exmore-447-vc103-deliver-verified.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: exmore-vc103-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-compact-navigation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source and successful upgrade job provenance
+        run: |
+          set -euo pipefail
+          source=cceda9148a1c9686631b32ed4d5582430d08c7ce
+          qa=58162f4980d52d9969a3f6c3902bf92cf778c265
+          git merge-base --is-ancestor "$source" HEAD
+          git merge-base --is-ancestor "$qa" HEAD
+          git diff --name-only "$source" HEAD | grep -vE '^(\.github/workflows/exmore-447-vc103-(candidate|deliver-verified)\.yml|tools/exmore_vc103_upgrade_(smoke\.py|pair\.sh))$' > /tmp/unexpected || true
+          test ! -s /tmp/unexpected
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52930860077" | jq -e --arg qa "$qa" '.head_sha==$qa'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/163873049459" | jq -e '[.steps[] | select(.name=="Verify the exact preserved signed APK" or .name=="Upgrade signed vc100 and vc102 on Android 35" or .name=="Run actions/upload-artifact@v4") | .conclusion]==["success","success","success"]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18315607998" | jq -e '.expired==false and .digest=="sha256:918cca3262efa3462ebeab9cbbdf5a8f00cf34e5b7d2ad4ee2b840c577f85d4f" and .workflow_run.id==52930860077'
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/feat/exmore-compact-navigation" --jq .object.sha)
+          test "$current" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ExMore-4.4.7-vc103-upgrade-diagnostics
+          run-id: 52930860077
+          github-token: ${{ github.token }}
+          path: delivery
+      - name: Reverify preserved binary and reports, no build or tests
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;35.0.0'
+          cd delivery
+          sha256sum -c SHA256SUMS
+          echo '8d1967dd461063be6b1c75d36b366d2d19a700d57e8a8222c2a921e1480d8d56  ExMore-4.4.7-vc103.apk' | sha256sum -c -
+          test "$(stat -c %s ExMore-4.4.7-vc103.apk)" = 23823408
+          test "$(cat SOURCE-COMMIT.txt)" = cceda9148a1c9686631b32ed4d5582430d08c7ce
+          test "$(cat TESTED-APP-SOURCE.txt)" = 9dc11e56bdfb62c8fbd96f9fe581e2cdb30cd3ec
+          jq -e '.=={"tests":707,"failures":0,"errors":0,"skipped":0}' JUNIT-SUMMARY.json
+          for vc in 100 102; do
+            jq -e --argjson vc "$vc" '.status=="PASS" and .baselineVersionCode==$vc and .candidateVersionCode==103 and .syntheticMarkerRetained and .syntheticDatabaseRecordsRetained and (.old.uid==.new.uid) and (.old.dataDir==.new.dataDir) and .oldLaunch.foregroundStableSeconds>=10 and .newLaunch.foregroundStableSeconds>=10' "UPGRADE-vc$vc.json"
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs ExMore-4.4.7-vc103.apk > APK-SIGNATURE.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: aecf41e372d7204dacf6ebb93f02414b265c8d97fd5508023287aa2fc6da6ea9' APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging ExMore-4.4.7-vc103.apk > APK-BADGING.txt
+          grep -F "package: name='com.exmore.app' versionCode='103' versionName='4.4.7'" APK-BADGING.txt
+          echo "$GITHUB_SHA" > DELIVERY-COMMIT.txt
+      - name: Create candidate prerelease at current verified branch head
+        run: |
+          set -euo pipefail
+          tag=v4.4.7-vc103-candidate
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing release; refusing to overwrite."
+            exit 1
+          fi
+          # Current branch head has identical application sources to SOURCE-COMMIT.
+          # Keep exact APK source provenance in its own asset.
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title 'ExMore 4.4.7 (vc103) signed candidate' --notes 'Owner acceptance only. APK built from cceda914; Android 35 upgrades and synthetic data retention verified at 58162f4. Delivery tag contains only subsequent QA/delivery workflow changes. No AppCore update, notification, or general license activation.' --draft --prerelease --latest=false
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" delivery/ExMore-4.4.7-vc103.apk delivery/SHA256SUMS delivery/APK-SIGNATURE.txt delivery/APK-BADGING.txt delivery/SOURCE-COMMIT.txt delivery/JUNIT-SUMMARY.json delivery/TESTED-APP-SOURCE.txt delivery/UPGRADE-vc100.json delivery/UPGRADE-vc102.json delivery/DELIVERY-COMMIT.txt
+          gh release edit "$tag" -R "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p 'ExMore-4.4.7-vc103.apk' -O "$RUNNER_TEMP/download.apk"
+          cmp delivery/ExMore-4.4.7-vc103.apk "$RUNNER_TEMP/download.apk"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e '.draft==false and .prerelease==true and any(.assets[]; .name=="ExMore-4.4.7-vc103.apk" and .state=="uploaded" and .digest=="sha256:8d1967dd461063be6b1c75d36b366d2d19a700d57e8a8222c2a921e1480d8d56")'

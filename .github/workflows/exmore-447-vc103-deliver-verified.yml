@@ -42,6 +42,13 @@ jobs:
           run-id: 52930860077
           github-token: ${{ github.token }}
           path: delivery
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Reverify preserved binary and reports, no build or tests
         run: |
           set -euo pipefail

@@ -49,8 +49,12 @@ class V11Storage internal constructor(private val prefs: SharedPreferences, priv
             StorageRead.Missing -> error("Cannot save before explicit initialization or migration")
             is StorageRead.Loaded -> com.exmore.app.integration.SalaryCashSync.validateWrite(current.data, db)
         }
-        FinancialDataValidation.validate(db)
-        val raw = toJson(db).toString()
+        // Persist the same canonical representation that load() returns. Otherwise
+        // a legacy day note becomes a notice only on read and a subsequent CAS
+        // compares a different snapshot from the one that was just committed.
+        val canonical = NeoCalendarNotices.migrateLegacyDays(db)
+        FinancialDataValidation.validate(canonical)
+        val raw = toJson(canonical).toString()
         fromJson(JSONObject(raw))
         check(prefs.edit().putString(KEY_DATABASE, contentCipher?.encode(raw) ?: raw).commit()) { "Unable to persist database" }
     }

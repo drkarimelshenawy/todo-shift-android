@@ -12,7 +12,7 @@ concurrency:
 jobs:
   candidate:
     if: github.repository == 'drkarimelshenawy/todo-shift-android' && github.ref == 'refs/heads/feat/exmore-compact-navigation'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +59,7 @@ jobs:
               root = ET.parse(file).getroot()
               for key in totals: totals[key] += int(root.get(key, '0'))
           print('Candidate JUnit result:', totals, 'XML files:', len(files))
-          assert totals['failures'] == totals['errors'] == 0
+          assert totals["tests"] >= 707 and totals["failures"] == totals["errors"] == totals["skipped"] == 0
           with open('delivery/JUNIT-SUMMARY.json','w') as out: json.dump(totals,out,indent=2)
           PY
       - name: Assemble candidate after tests pass

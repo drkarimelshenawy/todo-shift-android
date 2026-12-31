@@ -40,9 +40,12 @@ class PremiumUxUiTest {
         day.performClick();compose.runOnIdle {assertEquals(1,opens)}
         day.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("New note").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("New notice").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("New note").assertExists()
+        compose.onNodeWithText("New notice").assertExists()
+        compose.onNodeWithText("New note").assertDoesNotExist()
+        compose.onNodeWithText("New notice").performClick()
+        compose.onNodeWithText("Add notice").assertExists()
     }
     @Test fun completedTitleHasStrikeThroughAndTitleClickDoesNotToggle() {
         var toggles=0;var edits=0

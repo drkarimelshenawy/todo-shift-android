@@ -64,8 +64,8 @@ object V11DayController {
                     id = UUID.randomUUID().toString(),
                     date = date,
                     calendarId = calendarId,
-                    segments = listOf(segment),
-                    note = note
+                    // A shift comment belongs to the shift, not a calendar Notice.
+                    segments = listOf(segment)
                 )
             } else {
                 db.days.map {

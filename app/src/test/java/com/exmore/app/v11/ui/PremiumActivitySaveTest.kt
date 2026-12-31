@@ -122,8 +122,11 @@ class PremiumActivitySaveTest {
 
     @Test
     fun noteAutosaveAndRecordIdSurviveActualActivityRecreation() {
-        ui.longClickDay(java.time.LocalDate.now().toString())
-        ui.click("New note")
+        // Calendar creation is now Notice-only. Exercise the same autosaving
+        // Notes editor through the actual independent Notes navigation.
+        ui.click("Notes")
+        ui.click("Add note or folder")
+        ui.click("Standard note")
         ui.input("Note title", "Retained calendar draft")
         compose.activityRule.scenario.recreate()
         ui.await("Retained calendar draft")
@@ -148,5 +151,28 @@ class PremiumActivitySaveTest {
             }
         }
         assertEquals(1, runtime.start().dayItems.count { it.id == savedId })
+        val saved = runtime.start().dayItems.single { it.id == savedId }
+        assertEquals(DayItemTypeV11.NOTE, saved.type)
+        assertFalse(saved.noteCalendarLinked)
+    }
+
+    @Test
+    fun calendarNoticeDraftSurvivesActivityRecreationAndSaveCreatesOnlyNotice() {
+        val date = java.time.LocalDate.now().toString()
+        ui.longClickDay(date)
+        ui.click("New notice")
+        ui.input("Notice", "Retained notice draft")
+        compose.activityRule.scenario.recreate()
+        ui.await("Retained notice draft")
+        ui.click("Save")
+        val runtime = V11Runtime(RuntimeEnvironment.getApplication())
+        ui.until { runtime.start().dayItems.any { it.title == "Retained notice draft" } }
+        val saved = runtime.start().dayItems.single { it.title == "Retained notice draft" }
+        assertEquals(DayItemTypeV11.NOTICE, saved.type)
+        assertEquals(date, saved.date)
+        assertTrue(saved.noticeOnCalendar)
+        compose.activityRule.scenario.recreate()
+        assertEquals(saved, runtime.start().dayItems.single { it.id == saved.id })
+        assertFalse(runtime.start().dayItems.any { it.type == DayItemTypeV11.NOTE })
     }
 }

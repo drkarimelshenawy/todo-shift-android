@@ -463,7 +463,7 @@ fun V11Home(
         writeScope.launch {
             var committed = false
             try {
-                withContext(Dispatchers.IO) {
+                val persisted = withContext(Dispatchers.IO) {
                     com.exmore.app.backup
                         .Neo4LocalBackup(context.applicationContext)
                         .commitDatabase(expected, value)
@@ -473,7 +473,7 @@ fun V11Home(
                     undoHistory.add(expected)
                     if (undoHistory.size > 20) undoHistory.removeAt(0)
                 } else if (undoHistory.isNotEmpty()) undoHistory.removeAt(undoHistory.lastIndex)
-                db = value
+                db = persisted
 
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled

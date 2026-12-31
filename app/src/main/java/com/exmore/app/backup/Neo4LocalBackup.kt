@@ -928,11 +928,12 @@ class Neo4LocalBackup(context: Context) :
         dataGate {
             recoverIfNeeded()
             check(storage.load() == expected) { "Data changed; draft retained" }
-            NeoNewReferenceGuard.validate(expected, next) {
+            val canonical = com.exmore.app.v11.NeoCalendarNotices.migrateLegacyDays(next)
+            NeoNewReferenceGuard.validate(expected, canonical) {
                 legacy.load().workplaces.map { it.id }.toSet()
             }
-            FinancialDataValidation.validate(next)
-            com.exmore.app.integration.SalaryCashSync.validateWrite(expected, next)
+            FinancialDataValidation.validate(canonical)
+            com.exmore.app.integration.SalaryCashSync.validateWrite(expected, canonical)
             val previous = JSONObject().put("todo_shift_v11", capture(prefs("todo_shift_v11")))
             previous.put(
                 NeoCommittedEffects.STORE_NAME,
@@ -943,9 +944,9 @@ class Neo4LocalBackup(context: Context) :
             writeAtomic(journal, snapshot)
             try {
                 checkpoint("journal")
-                NeoCommittedEffects(app).prepare(expected, next)
+                NeoCommittedEffects(app).prepare(expected, canonical)
                 checkpoint("effects")
-                storage.save(next)
+                storage.save(canonical)
                 checkpoint("database")
                 journal.delete()
                 check(!journal.baseFile.exists()) { "Unable to finalize database commit" }
@@ -957,7 +958,7 @@ class Neo4LocalBackup(context: Context) :
                 }
                 throw failure
             }
-            next
+            canonical
         }
 
     /** Text and decorative metadata share the existing rollback journal and restore gate. */

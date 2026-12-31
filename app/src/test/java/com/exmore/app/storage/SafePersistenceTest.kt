@@ -286,9 +286,53 @@ class SafePersistenceTest {
     @Test fun confirmedSnapshotSavePreservesUnrelatedRecords() {
         val current = MemoryPrefs().apply { seed(json()) }
         val before = V11Storage(current.prefs).load()
-        val next = before.copy(days = before.days.mapIndexed { index, day -> if (index == 0) day.copy(note = "edited") else day })
+        val next = before.copy(days = before.days.mapIndexed { index, day ->
+            if (index == 0) day.copy(segments = day.segments.map { it.copy(note = "edited shift") }) else day
+        })
         runtime(MemoryPrefs(), current).saveIfCurrent(before, next)
-        assertEquals(next, V11Storage(current.prefs).load())
-        assertEquals(before.days.drop(1), next.days.drop(1))
+        val loaded = V11Storage(current.prefs).load()
+        assertEquals(next, loaded)
+        assertEquals(before.days.drop(1), loaded.days.drop(1))
+        assertEquals(before.dayItems, loaded.dayItems)
+    }
+
+    @Test fun legacyDayNoteCommitMigratesOncePreservingAllOtherRecordsAndCanonicalCas() {
+        val standalone = DayItemV11("standalone", dates.first(), type = DayItemTypeV11.NOTE,
+            title = "Standalone note", details = "Keep exact content", noteCalendarLinked = false)
+        val initial = fixture().copy(dayItems = listOf(standalone))
+        val current = MemoryPrefs().apply { seed(json(initial)) }
+        val store = V11Storage(current.prefs)
+        val runtime = runtime(MemoryPrefs(), current)
+        val before = store.load()
+        val legacyText = "edited day\nsecond line"
+        val next = before.copy(days = before.days.mapIndexed { index, day ->
+            if (index == 0) day.copy(note = legacyText) else day
+        })
+        runtime.saveIfCurrent(before, next)
+        val loaded = store.load()
+        val notice = loaded.dayItems.single { it.type == DayItemTypeV11.NOTICE }
+        assertEquals(legacyText, notice.details)
+        assertEquals(before.days.first().date, notice.date)
+        assertEquals(before.days.first().calendarId, notice.calendarId)
+        assertEquals(before.days, loaded.days)
+        assertEquals(standalone, loaded.dayItems.single { it.type == DayItemTypeV11.NOTE })
+        assertEquals("", JSONObject(current.values["database"] as String).getJSONArray("days").getJSONObject(0).getString("note"))
+        runtime.saveIfCurrent(loaded, loaded)
+        assertEquals(loaded, store.load())
+        assertEquals(1, store.load().dayItems.count { it.type == DayItemTypeV11.NOTICE })
+    }
+
+    @Test fun newShiftCommentDoesNotCreateDuplicateCalendarNotice() {
+        val initial = fixture()
+        val current = MemoryPrefs().apply { seed(json(initial)) }
+        val store = V11Storage(current.prefs)
+        val before = store.load()
+        val next = V11DayController.addSegment(before, "2026-11-30", "calendar-a",
+            ShiftKind.FULL_DAY, "place-a", note = "Shift-specific comment")
+        runtime(MemoryPrefs(), current).saveIfCurrent(before, next)
+        val loaded = store.load()
+        assertEquals(next, loaded)
+        assertEquals("Shift-specific comment", loaded.days.single { it.date == "2026-11-30" }.segments.single().note)
+        assertTrue(loaded.dayItems.isEmpty())
     }
 }

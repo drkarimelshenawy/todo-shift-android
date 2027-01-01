@@ -2,7 +2,7 @@ name: ExMore compact navigation validation and explicit signed candidate
 on:
   push:
     branches: [feat/exmore-compact-navigation]
-    paths: ['app/**', '.github/workflows/exmore-compact-navigation.yml']
+    paths: ['app/**', 'tools/exmore_vc103_upgrade_smoke.py', '.github/workflows/exmore-compact-navigation.yml']
 permissions:
   contents: read
   actions: read

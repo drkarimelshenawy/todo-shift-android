@@ -137,10 +137,27 @@ def launch(label):
     raise AssertionError(f"{label}: app never reached a stable foreground process; last PID={last_pid}")
 
 def root():
-    adb("root")
-    adb("wait-for-device", timeout=90)
-    assert "uid=0" in shell("id"), "Disposable emulator root unavailable"
-    assert shell("getprop", "sys.boot_completed").strip() == "1"
+    # adbd can already be root, or close its transport while restarting for
+    # "adb root". Wait for a usable, booted root shell rather than relying on
+    # the acknowledgement from that transient connection.
+    deadline = time.monotonic() + 90
+    last_error = "root shell not ready"
+    while time.monotonic() < deadline:
+        try:
+            adb("wait-for-device", timeout=15)
+            uid = shell("id", "-u", timeout=10).strip()
+            if uid == "0":
+                if shell("getprop", "sys.boot_completed", timeout=10).strip() == "1":
+                    return
+                last_error = "emulator not boot-completed"
+            else:
+                adb("root", timeout=15)
+                last_error = "waiting for restarted adbd"
+        except (RuntimeError, subprocess.TimeoutExpired) as e:
+            last_error = str(e)
+            print(f"Waiting for emulator root transport: {last_error}", flush=True)
+        time.sleep(2)
+    raise AssertionError(f"Disposable emulator root unavailable: {last_error}")
 
 def seed(uid):
     # Only synthetic data, never touches Google / license / account preferences.

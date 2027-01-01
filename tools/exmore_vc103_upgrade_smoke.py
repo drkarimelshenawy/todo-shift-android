@@ -5,11 +5,13 @@ import xml.etree.ElementTree as ET
 
 PKG = "com.exmore.app"
 BASELINE = int(sys.argv[3])
-CANDIDATE = 103
+CANDIDATE = int(sys.argv[4]) if len(sys.argv) > 4 else 103
+LABEL = sys.argv[5] if len(sys.argv) > 5 else f"vc{BASELINE}"
+assert re.fullmatch(r"[A-Za-z0-9-]+", LABEL), "Invalid report label"
 TARGET = pathlib.Path("delivery")
 TARGET.mkdir(exist_ok=True)
-EVIDENCE = TARGET / f"UPGRADE-vc{BASELINE}.json"
-DIAG = TARGET / f"diagnostics-vc{BASELINE}"
+EVIDENCE = TARGET / f"UPGRADE-{LABEL}.json"
+DIAG = TARGET / f"diagnostics-{LABEL}"
 DIAG.mkdir(exist_ok=True)
 TOKEN = f"exmore-upgrade-fixture-vc{BASELINE}"
 DATA = f"/data/user/0/{PKG}"
